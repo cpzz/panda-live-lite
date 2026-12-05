@@ -1,0 +1,97 @@
+import type { LanguagePreference } from "../shared/settings";
+
+export type Locale = "zh" | "en";
+export type { LanguagePreference };
+
+/** Minimal English table for preview and workbench UI strings. */
+const EN: Record<string, string> = {
+  "页签 {0}": "Tab {0}",
+  文档标签: "Document tabs",
+  关闭: "Close",
+  "关闭 {0}": "Close {0}",
+  "打开 Markdown 文件": "Open Markdown file",
+  打开文件: "Open file",
+  "选择文件树根目录": "Choose file tree root",
+  打开文件夹: "Open folder",
+  设置: "Settings",
+  文件树: "File tree",
+  文件: "Files",
+  "选择根目录": "Choose root folder",
+  折叠: "Collapse",
+  展开: "Expand",
+  "未选择文件夹": "No folder selected",
+  "点击「打开文件夹」选择 Markdown 目录。": "Click Open folder to choose a Markdown directory.",
+  大纲: "Outline",
+  "显示大纲": "Show outline",
+  "隐藏大纲": "Hide outline",
+  "当前文档没有标题。": "This document has no headings.",
+  只读: "Read-only",
+  行: "lines",
+  "未打开文件": "No file open",
+  设置分区: "Settings sections",
+  外观: "Appearance",
+  数学: "Math",
+  隐私: "Privacy",
+  关于: "About",
+  主题: "Theme",
+  浅色: "Light",
+  深色: "Dark",
+  正文字号: "Font size",
+  图片最大宽度: "Max image width",
+  界面语言: "Language",
+  跟随系统: "Follow system",
+  "解析 $…$ 单美元内联公式": "Parse $...$ single-dollar inline math",
+  "KaTeX 宏（每行一条）": "KaTeX macros (one per line)",
+  日志级别: "Log level",
+  "本应用不上传文件内容；所有解析均在本地完成。":
+    "File contents are never uploaded; all parsing happens locally.",
+  "基于 Wails 的只读 Markdown 预览器。": "A read-only Markdown viewer built with Wails.",
+  版本: "Version",
+  技术栈: "Stack",
+  能力: "Features",
+  "Markdown / GFM / KaTeX / 代码高亮 / MyST": "Markdown / GFM / KaTeX / Code highlight / MyST",
+  加载中: "Loading",
+  "欢迎使用 Panda Live Lite": "Welcome to Panda Live Lite",
+  "打开 Markdown 文件或选择文件夹开始只读预览。":
+    "Open a Markdown file or choose a folder to start reading.",
+  渲染失败: "Render failed",
+};
+
+/** Chinese is the source language; missing English falls back to Chinese. */
+let currentLocale: Locale = "zh";
+
+/** Preference → concrete locale; `system` follows the OS language (non-Chinese → English). */
+export function resolveLocale(
+  preference: LanguagePreference,
+  systemLanguage: string,
+): Locale {
+  if (preference === "zh") return "zh";
+  if (preference === "en") return "en";
+  return systemLanguage.toLowerCase().startsWith("zh") ? "zh" : "en";
+}
+
+export function setLocale(locale: Locale): void {
+  currentLocale = locale;
+}
+
+export function getLocale(): Locale {
+  return currentLocale;
+}
+
+/**
+ * Translate UI text: Chinese source is the key, English looked up in the table.
+ * Interpolation uses `{0}`, `{1}` placeholders, e.g. `t("Tab {0}", index + 1)`.
+ */
+export function t(key: string, ...args: Array<string | number>): string {
+  const template = currentLocale === "en" ? (EN[key] ?? key) : key;
+  if (args.length === 0) return template;
+  return template.replace(/\{(\d+)\}/g, (match, index: string) => {
+    const value = args[Number(index)];
+    return value === undefined ? match : String(value);
+  });
+}
+
+/** Format time in the current locale; used by notices and session info. */
+export function localeTag(): string {
+  return currentLocale === "zh" ? "zh-CN" : "en-US";
+}

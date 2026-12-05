@@ -1,0 +1,1214 @@
+.markdown-body {
+  /* 正文占满渲染面板宽度，居中由面板内边距决定。 */
+  margin: 0 auto;
+  color: var(--fg);
+  font-size: var(--prose-font-size, 15px);
+  line-height: 1.72;
+  word-wrap: break-word;
+}
+
+.markdown-body > *:first-child {
+  margin-top: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 1.6em 0 0.55em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown-body h1 {
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.85em;
+}
+
+.markdown-body h2 {
+  padding-bottom: 0.24em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.45em;
+}
+
+.markdown-body h3 {
+  font-size: 1.22em;
+}
+
+.markdown-body h4 {
+  font-size: 1.1em;
+}
+
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body blockquote,
+.markdown-body table,
+.markdown-body pre {
+  margin: 0.9em 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.5em;
+}
+
+.markdown-body li + li {
+  margin-top: 0.25em;
+}
+
+.markdown-body code {
+  padding: 0.15em 0.38em;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.markdown-body pre {
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--code-bg);
+  overflow: auto;
+  line-height: 1.6;
+}
+
+/* 复制按钮的外层包装：按钮固定于代码框外右上角，不随横向滚动移动。 */
+.markdown-body .code-block {
+  position: relative;
+  /* 背景按代码内容自然宽度收缩，不撑满内容区；上限见下方适配规则。 */
+  width: max-content;
+  max-width: min(100%, 100cqw);
+}
+
+.preview-copy {
+  position: absolute;
+  /* 悬停显示在代码框外右上角（紧挨上边框），不遮挡代码内容。 */
+  top: -24px;
+  right: 4px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.markdown-body .code-block:hover .preview-copy,
+.preview-copy:focus-visible,
+.preview-copy.copied {
+  opacity: 1;
+}
+
+.preview-copy:hover {
+  color: var(--fg);
+}
+
+.preview-copy.copied {
+  color: var(--accent);
+}
+
+/* 「放大查看」按钮：悬停图表块/图片时出现在右上角，二者共用。 */
+.diagram-expand {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.markdown-body .preview-diagram:hover .diagram-expand,
+.markdown-body .image-viewer-host:hover .diagram-expand,
+.prose-editor .image-node:hover .diagram-expand,
+.diagram-expand:hover,
+.diagram-expand:focus-visible {
+  opacity: 1;
+}
+
+/* 放大按钮挂到图片/图表框的外沿：按钮中心落在右上角外侧，
+   保留部分重叠避免鼠标从内容移到按钮时闪烁。 */
+.markdown-body .preview-diagram > .diagram-expand,
+.markdown-body .image-viewer-host > .diagram-expand,
+.prose-editor .image-node > .diagram-expand {
+  top: -8px;
+  right: -8px;
+}
+
+/* 大图占位未加载时无有效 img 可放大，隐藏按钮避免无效点击。
+   预览侧占位会移除 img 节点；WYSIWYG 侧保留节点但移除 src，两者都覆盖。 */
+.image-viewer-host:not(:has(img)) .diagram-expand,
+.image-viewer-host:has(img:not([src])) .diagram-expand,
+.prose-editor .image-node:not(:has(img)) .diagram-expand,
+.prose-editor .image-node:has(img:not([src])) .diagram-expand {
+  display: none;
+}
+
+.diagram-expand:hover {
+  color: var(--fg);
+}
+
+.markdown-body pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.92em;
+}
+
+/* 预览中的图表围栏与语法高亮代码块 */
+.markdown-body .preview-diagram {
+  position: relative;
+  margin: 0.9em 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.markdown-body .preview-diagram svg {
+  /* 默认适配内容宽：不超过容器宽度即可，小图保持自然尺寸。 */
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-body .preview-diagram-error {
+  color: var(--danger);
+}
+
+.markdown-body pre.shiki {
+  margin: 0.9em 0;
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: auto;
+  line-height: 1.6;
+  /* 自然宽度：短代码块贴合内容；超宽时由 max-width 截断并内部滚动。 */
+  width: max-content;
+  max-width: min(100%, 100cqw);
+}
+
+/* 代码块宽度与「图表适配宽度」无关：始终按自然宽度封顶到内容区。 */
+
+.markdown-body blockquote {
+  padding: 0.35em 0 0.35em 1em;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+/* 预览/Git 面板中的超宽表格在内容区内部横向滚动，不撑破面板。 */
+.markdown-body:not(.prose-editor) table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.markdown-body th {
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+
+/* 图片放大入口与图表块统一为悬停按钮：包裹层承担宽度约束与按钮定位上下文。 */
+.markdown-body .image-viewer-host {
+  position: relative;
+  display: inline-block;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  vertical-align: bottom;
+}
+
+.markdown-body img {
+  width: auto;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  height: auto;
+  border-radius: 6px;
+}
+
+/* 包裹层已承担最大宽度约束，内部图片填满包裹即可。 */
+.markdown-body .image-viewer-host img {
+  max-width: 100%;
+}
+
+.markdown-body a {
+  color: var(--accent);
+}
+
+.markdown-body hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.markdown-body .task-list-item {
+  list-style: none;
+}
+
+.markdown-body .task-list-item input[type="checkbox"] {
+  margin-right: 0.5em;
+}
+
+.markdown-body kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+/* WYSIWYG 编辑器（ProseMirror） */
+.prose-editor {
+  min-height: 100%;
+  padding: 32px 40px 96px;
+  outline: none;
+  caret-color: var(--accent);
+}
+
+.prose-editor:focus {
+  outline: none;
+}
+
+.prose-editor ::selection {
+  background: var(--editor-selection);
+}
+
+.prose-editor .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  border-radius: 4px;
+}
+
+.prose-editor pre {
+  white-space: pre-wrap;
+}
+
+/* WYSIWYG 代码块：右上角语言选择（沿用预览代码块悬浮按钮的位置）。 */
+.prose-editor .code-block-node {
+  position: relative;
+  margin: 0.9em 0;
+}
+
+.prose-editor .code-block-node pre {
+  margin: 0;
+}
+
+/* 语法高亮层：覆盖在可编辑 pre 上；聚焦编辑时隐藏，保证光标与选区可见。 */
+.prose-editor .code-block-body {
+  position: relative;
+}
+
+.prose-editor .code-block-highlight {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.prose-editor .code-block-highlight pre,
+.prose-editor .code-block-highlight pre.shiki {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: visible;
+  border-color: transparent;
+  /* Shiki 会写内联背景色，这里保持与底层可编辑 pre 同一背景。 */
+  background: transparent !important;
+}
+
+.prose-editor .code-block-node.has-highlight:not(:focus-within) .code-block-body > pre {
+  color: transparent;
+}
+
+.prose-editor .code-block-node.has-highlight:focus-within .code-block-highlight,
+.prose-editor .code-block-node:not(.has-highlight) .code-block-highlight {
+  display: none;
+}
+
+/* 图片：相对路径由 NodeView 解析为 data URL；失败时保留占位提示。 */
+.prose-editor .image-node {
+  position: relative;
+  display: inline-block;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  vertical-align: bottom;
+}
+
+.prose-editor .image-node img {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+
+.prose-editor .image-node-error img {
+  display: none;
+}
+
+/* 大图占位：先显示大小与「加载图片」按钮，点击后再读取 data URL。 */
+.prose-editor .image-node-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.prose-editor .image-node-placeholder[hidden] {
+  display: none;
+}
+
+.prose-editor .image-node-error::after {
+  content: attr(data-error);
+  padding: 2px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.prose-editor .code-block-header {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  z-index: 2;
+}
+
+.prose-editor .code-lang-select {
+  height: 24px;
+  max-width: 150px;
+  padding: 0 22px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background-color: var(--surface);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.prose-editor .code-block-node:hover .code-lang-select,
+.prose-editor .code-lang-select:focus-visible {
+  color: var(--fg);
+  border-color: var(--border-strong);
+  opacity: 1;
+}
+
+.prose-editor td > p,
+.prose-editor th > p,
+.prose-editor li > p {
+  margin: 0;
+}
+
+.prose-editor li > p + p {
+  margin-top: 0.5em;
+}
+
+.prose-editor .task-item {
+  position: relative;
+  list-style: none;
+}
+
+.prose-editor .task-item::before {
+  position: absolute;
+  left: -1.4em;
+  content: "\2610";
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.prose-editor .task-item[data-checked="true"]::before {
+  content: "\2611";
+  color: var(--accent);
+}
+
+.prose-editor .frontmatter,
+.prose-editor .html-block,
+.prose-editor .html-inline,
+.prose-editor .raw-inline,
+.prose-editor .mathml-block,
+.prose-editor .raw-markdown {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--muted);
+}
+
+.prose-editor .frontmatter {
+  padding: 10px 14px;
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-muted);
+}
+
+.prose-editor .html-inline {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--surface-muted);
+}
+
+.prose-editor .diagram-placeholder,
+.prose-editor .math-block,
+.prose-editor .raw-markdown {
+  margin: 1em 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.prose-editor .diagram-label {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.8em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.prose-editor .diagram-source,
+.prose-editor .raw-markdown pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* 数学公式（KaTeX + MathLive） */
+.prose-editor .math-node {
+  /* inline-block 让盒子完整包住 KaTeX 内容：inline 盒会被行高裁剪，
+     溢出的公式部分落在节点盒之外，指针命中会落到父级段落。 */
+  display: inline-block;
+  vertical-align: baseline;
+  position: relative;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.prose-editor .math-copy-mathml {
+  position: absolute;
+  top: -26px;
+  right: 0;
+  z-index: 6;
+  white-space: nowrap;
+}
+
+.prose-editor .math-node:hover {
+  background: var(--surface-muted);
+}
+
+.prose-editor .math-node-block {
+  padding: 8px 12px;
+  text-align: left;
+}
+
+/* 显示公式默认左对齐（KaTeX 自带样式为居中）；行内公式不受影响。 */
+.markdown-body .katex-display,
+.markdown-body .katex-display > .katex,
+.prose-editor .katex-display,
+.prose-editor .katex-display > .katex {
+  text-align: left;
+}
+
+.prose-editor .math-node-error {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--danger, #d32f2f);
+  background: var(--surface-muted);
+  border-bottom: 1px dashed var(--danger, #d32f2f);
+}
+
+.prose-editor .math-editor-field {
+  display: inline-block;
+  min-width: 220px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+}
+
+.prose-editor .mathml-node-inline {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.prose-editor .mathml-node-error,
+.mathml-preview + .placeholder {
+  font-family: var(--font-mono);
+  color: var(--danger, #d32f2f);
+}
+
+.mathml-preview {
+  padding: 24px;
+  font-size: 1.25em;
+}
+
+/* 图表节点（PlantUML / Mermaid） */
+.prose-editor .diagram-node {
+  /* WYSIWYG 内嵌图表与预览/分栏一致：按「Markdown 图片最大宽度」封顶。 */
+  box-sizing: border-box;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  margin: 1em 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.prose-editor .diagram-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.diagram-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 头部整体大写，但按钮文案保持正常大小写。 */
+.diagram-actions .button {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* 「编辑代码」开关按钮的按下态：显示代码编辑窗时保持高亮。 */
+.prose-editor .diagram-node-header .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.prose-editor .diagram-node-body {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.diagram-svg {
+  display: flex;
+  justify-content: center;
+}
+
+.diagram-svg svg,
+.diagram-svg-preview svg {
+  /* 默认适配：不超过容器宽度，小图保持自然尺寸（WYSIWYG 节点与内嵌预览块）。 */
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram-placeholder-source {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.diagram-rendering {
+  padding: 8px 2px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.diagram-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--danger, #d32f2f);
+}
+
+.diagram-error-text {
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diagram-source-editor {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.diagram-svg-preview {
+  display: flex;
+  justify-content: flex-start;
+  padding: 24px;
+}
+
+/* 图表/图片缩放视图：独立文件预览与「放大查看」对话框共用。
+   sizing 层由 JS 按 自然尺寸×缩放 控制；适配宽度时用 min(px, 100%) 封顶。 */
+.diagram-viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 承载缩放视图的预览面板：滚动只发生在 .diagram-viewer-body 内，
+   工具栏固定在面板顶端，不随图表下翻。 */
+.preview-pane.diagram-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.preview-pane.diagram-pane > .placeholder {
+  padding: 24px 40px;
+}
+
+/* HTML 文档预览：iframe 撑满面板，滚动与页面样式由 iframe 内部文档负责。 */
+.preview-pane.html-preview-pane {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* iframe 宿主：相对定位以承载加载占位覆盖层，撑满面板。 */
+.html-preview-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.html-preview-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+
+/* 首屏渲染慢时的加载占位：不透明覆盖 iframe，onLoad 后移除。 */
+.html-preview-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* 本地资源缺失时给出可见反馈，不阻断页面其余内容。 */
+.html-preview-errors {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(420px, 70%);
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+
+/* 主控件紧凑排列；右侧动作组用细分隔线与主控件区分，整体左右两端对齐。 */
+.diagram-zoom-primary,
+.diagram-zoom-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.diagram-zoom-primary {
+  gap: 3px;
+  min-width: 0;
+}
+
+.diagram-zoom-actions {
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.diagram-zoom-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.diagram-viewer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: safe center;
+  padding: 24px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.diagram-viewer-body svg,
+.diagram-viewer-body img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+/* sizing 层按内容宽度定宽；溢出时由视口滚动，不能被 flex 压缩。
+   鼠标按住内容可拖拽平移，双击复位；光标提示可拖拽。 */
+.diagram-viewer-sizing {
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.diagram-viewer-sizing.dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.diagram-zoom-range {
+  flex: 0 1 120px;
+  width: 120px;
+  min-width: 64px;
+  max-width: 150px;
+  height: 16px;
+  margin: 0 2px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.diagram-zoom-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.diagram-zoom-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.diagram-zoom-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.diagram-zoom-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.diagram-zoom-input {
+  width: 46px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+
+.diagram-zoom-input::-webkit-inner-spin-button,
+.diagram-zoom-input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.diagram-zoom-input:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.diagram-zoom-label {
+  min-width: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  user-select: none;
+}
+
+.zoom-step-button,
+.zoom-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.zoom-step-button:disabled,
+.zoom-action-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.zoom-action-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+/* 「放大查看」对话框：可拖拽调整大小（右下角拖拽柄）+ 标题栏最大化；工具栏 + 视口占满模态。 */
+.diagram-viewer-modal {
+  width: min(960px, 94vw);
+  height: min(86vh, 900px);
+  max-height: 86vh;
+  min-width: 420px;
+  min-height: 300px;
+  resize: both;
+}
+
+.diagram-viewer-modal.maximized {
+  resize: none;
+  border-radius: 0;
+}
+
+.diagram-viewer-modal .modal-header {
+  flex-shrink: 0;
+  position: relative;
+}
+
+/* 放大查看窗口也遵循单面卡片：工具栏不另起色带，与标题、内容保持同一表面。 */
+.diagram-viewer-modal .zoom-toolbar {
+  padding: 4px 20px 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+/* 标题栏居中的 Esc 返回提示：绝对定位不占布局，居中不随左右元素偏移；
+   用强调色 + 加粗 + 稍大字号突出显示。 */
+.diagram-viewer-esc-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.diagram-viewer-modal .diagram-viewer-body {
+  padding: 4px 20px 20px;
+}
+
+/* 内嵌 PlantUML/Mermaid 渲染 SVG 与内嵌图片共用「Markdown 图片最大宽度」：
+   按百分比封顶内容区宽度，小图保持自然尺寸；与「图表适配宽度」设置无关。
+   背景块跟随图表自然宽度（max-content 收缩包裹），不撑满内容区。 */
+.preview-pane {
+  container-type: inline-size;
+}
+
+.markdown-body .preview-diagram.diagram-svg-preview {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  margin: 0.9em 0;
+}
+
+/* MyST tab-set：标签页风格（激活页签与内容面板连成一体）；WYSIWYG 与预览共用 */
+.myst-tab-set {
+  margin: 1em 0;
+}
+
+.myst-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.myst-tab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.myst-nodeview-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.myst-nodeview-button {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.myst-nodeview-button:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--fg);
+}
+
+.myst-nodeview-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.myst-tab-label-input {
+  width: 96px;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85em;
+}
+
+.myst-tab-button {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+  padding: 5px 16px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.myst-tab-button:hover {
+  color: var(--fg);
+}
+
+.myst-tab-button.active {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.myst-tab-body {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 0 8px 8px 8px;
+  background: var(--surface);
+}
+
+.myst-tab-body > .myst-tab-item {
+  display: none;
+}
+
+.myst-tab-set[data-active="0"] > .myst-tab-body > .myst-tab-item:nth-child(1),
+.myst-tab-set[data-active="1"] > .myst-tab-body > .myst-tab-item:nth-child(2),
+.myst-tab-set[data-active="2"] > .myst-tab-body > .myst-tab-item:nth-child(3),
+.myst-tab-set[data-active="3"] > .myst-tab-body > .myst-tab-item:nth-child(4),
+.myst-tab-set[data-active="4"] > .myst-tab-body > .myst-tab-item:nth-child(5),
+.myst-tab-set[data-active="5"] > .myst-tab-body > .myst-tab-item:nth-child(6),
+.myst-tab-set[data-active="6"] > .myst-tab-body > .myst-tab-item:nth-child(7),
+.myst-tab-set[data-active="7"] > .myst-tab-body > .myst-tab-item:nth-child(8),
+.myst-tab-set[data-active="8"] > .myst-tab-body > .myst-tab-item:nth-child(9),
+.myst-tab-set[data-active="9"] > .myst-tab-body > .myst-tab-item:nth-child(10),
+.myst-tab-set[data-active="10"] > .myst-tab-body > .myst-tab-item:nth-child(11),
+.myst-tab-set[data-active="11"] > .myst-tab-body > .myst-tab-item:nth-child(12),
+.myst-tab-set[data-active="12"] > .myst-tab-body > .myst-tab-item:nth-child(13),
+.myst-tab-set[data-active="13"] > .myst-tab-body > .myst-tab-item:nth-child(14),
+.myst-tab-set[data-active="14"] > .myst-tab-body > .myst-tab-item:nth-child(15),
+.myst-tab-set[data-active="15"] > .myst-tab-body > .myst-tab-item:nth-child(16) {
+  display: block;
+}
+
+.myst-grid-nodeview {
+  margin: 1em 0;
+}
+
+.myst-grid-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px 7px 0 0;
+  background: var(--chrome-bg);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.myst-grid-shape {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.myst-grid-dimension {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.myst-grid-dimension + .myst-grid-dimension,
+.myst-grid-outline-option {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.myst-grid-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.myst-grid-option input[type="number"] {
+  min-width: 52px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+
+.myst-grid-option input[type="number"]::-webkit-inner-spin-button,
+.myst-grid-option input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: inner-spin-button;
+  opacity: 1;
+}
+
+.myst-grid-option input[type="number"]:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.prose-editor .myst-grid-nodeview > .myst-grid {
+  margin-top: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+  background: var(--surface);
+}
+
+/* MyST grid：编辑器侧列数由行内样式控制，预览侧由 data-columns 映射 */
+.prose-editor .myst-grid,
+.myst-grid[data-columns] {
+  display: grid;
+  gap: 16px;
+  margin: 1em 0;
+}
+
+.prose-editor .myst-grid-outline > .myst-grid-item,
+.myst-grid.myst-grid-outline > .myst-grid-item {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.myst-grid[data-columns="1"] { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.myst-grid[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.myst-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.myst-grid[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.myst-grid[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.myst-grid[data-columns="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.myst-grid[data-columns="7"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.myst-grid[data-columns="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.myst-grid[data-columns="9"] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.myst-grid[data-columns="10"] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.myst-grid[data-columns="11"] { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+.myst-grid[data-columns="12"] { grid-template-columns: repeat(12, minmax(0, 1fr)); }

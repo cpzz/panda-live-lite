@@ -1,0 +1,169 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write test file %q: %v", path, err)
+	}
+}
+
+func TestReadTextFileAcceptsMarkdown(t *testing.T) {
+	dir := t.TempDir()
+	content := "# Lite Title\n\n$$x^2 + y^2 = z^2$$\n"
+	for _, name := range []string{"readme.md", "guide.markdown", "NOTES.MD"} {
+		path := filepath.Join(dir, name)
+		writeTestFile(t, path, content)
+		got, err := NewApp().ReadTextFile(path)
+		if err != nil {
+			t.Errorf("ReadTextFile(%q) error = %v", name, err)
+			continue
+		}
+		if got != content {
+			t.Errorf("ReadTextFile(%q) = %q, want %q", name, got, content)
+		}
+	}
+}
+
+func TestReadTextFileRejectsNonMarkdown(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{name: "notes.txt", content: "plain text\n"},
+		{name: "script", content: "#!/usr/bin/env node\n"},
+		{name: "no-extension", content: "plain text\n"},
+	}
+	for _, tc := range cases {
+		path := filepath.Join(dir, tc.name)
+		writeTestFile(t, path, tc.content)
+		if _, err := NewApp().ReadTextFile(path); err == nil {
+			t.Errorf("ReadTextFile(%q) expected error for non-Markdown file", tc.name)
+		} else if !strings.Contains(err.Error(), "only Markdown files are supported") {
+			t.Errorf("ReadTextFile(%q) error = %q, want Markdown-only message", tc.name, err.Error())
+		}
+	}
+}
+
+func TestReadTextFileDoesNotModifySource(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "readme.md")
+	content := "# Unchanged\n"
+	writeTestFile(t, path, content)
+
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat before read: %v", err)
+	}
+	if _, err := NewApp().ReadTextFile(path); err != nil {
+		t.Fatalf("ReadTextFile() error = %v", err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat after read: %v", err)
+	}
+	if !before.ModTime().Equal(after.ModTime()) || before.Size() != after.Size() {
+		t.Errorf("read modified the source file: before=%v/%d, after=%v/%d",
+			before.ModTime(), before.Size(), after.ModTime(), after.Size())
+	}
+}
+func TestListMarkdownDirectoryFiltersFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "readme.md"), "# Readme\n")
+	writeTestFile(t, filepath.Join(dir, "guide.markdown"), "# Guide\n")
+	writeTestFile(t, filepath.Join(dir, "notes.txt"), "plain text\n")
+	writeTestFile(t, filepath.Join(dir, ".hidden.md"), "# Hidden\n")
+	if err := os.Mkdir(filepath.Join(dir, "docs"), 0o755); err != nil {
+		t.Fatalf("create docs dir: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatalf("create .git dir: %v", err)
+	}
+
+	entries, err := NewApp().ListMarkdownDirectory(dir)
+	if err != nil {
+		t.Fatalf("ListMarkdownDirectory() error = %v", err)
+	}
+	byName := make(map[string]DirectoryEntry, len(entries))
+	for _, entry := range entries {
+		byName[entry.Name] = entry
+	}
+	if len(entries) != 3 {
+		t.Fatalf("ListMarkdownDirectory() returned %d entries, want 3: %+v", len(entries), entries)
+	}
+	for _, name := range []string{"readme.md", "guide.markdown"} {
+		entry, ok := byName[name]
+		if !ok {
+			t.Errorf("missing Markdown file %q", name)
+			continue
+		}
+		if entry.IsDir || !entry.IsMarkdown {
+			t.Errorf("entry %q = dir:%v markdown:%v, want file with markdown:true", name, entry.IsDir, entry.IsMarkdown)
+		}
+	}
+	docs, ok := byName["docs"]
+	if !ok || !docs.IsDir || docs.IsMarkdown {
+		t.Errorf("docs entry = %+v, want directory with markdown:false", docs)
+	}
+	for _, name := range []string{"notes.txt", ".hidden.md", ".git"} {
+		if _, ok := byName[name]; ok {
+			t.Errorf("unexpected entry %q in listing", name)
+		}
+	}
+}
+
+func TestSettingsPersistence(t *testing.T) {
+	configDir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", configDir)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", configDir)
+	}
+
+	app := NewApp()
+	raw, err := app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() before save error = %v", err)
+	}
+	if raw != nil {
+		t.Fatalf("GetSettings() before save = %s, want nil", string(raw))
+	}
+
+	payload := json.RawMessage(`{"schemaVersion":1,"appearance":{"theme":"dark"},"math":{"singleDollar":false}}`)
+	if err := app.SaveSettings(payload); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+	raw, err = app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() after save error = %v", err)
+	}
+	if string(raw) != string(payload) {
+		t.Errorf("GetSettings() = %s, want %s", string(raw), string(payload))
+	}
+	if err := app.SaveSettings(nil); err == nil {
+		t.Error("SaveSettings(nil) expected error for empty payload")
+	}
+}
+
+func TestOpenExternalRejectsUnsupportedSchemes(t *testing.T) {
+	app := NewApp()
+	for _, url := range []string{
+		"",
+		"javascript:alert(1)",
+		"file:///C:/secret.md",
+		"data:text/html,<script>alert(1)</script>",
+	} {
+		if err := app.OpenExternal(url); err == nil {
+			t.Errorf("OpenExternal(%q) expected error", url)
+		}
+	}
+}

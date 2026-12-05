@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App is the Wails backend for Panda Live Lite (read-only Markdown viewer).
+type App struct {
+	ctx context.Context
+}
+
+// NewApp creates a new App application struct.
+func NewApp() *App {
+	return &App{}
+}
+
+// startup is called when the app starts. The context is saved so we can call runtime methods.
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+// markdownExts lists the file extensions accepted by the viewer.
+var markdownExts = []string{".md", ".markdown"}
+
+// isMarkdownPath reports whether path carries a Markdown extension.
+func isMarkdownPath(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	for _, candidate := range markdownExts {
+		if ext == candidate {
+			return true
+		}
+	}
+	return false
+}
+
+// settingsPath returns the settings JSON file path under the user config dir.
+func settingsPath() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "Panda Live Lite")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "settings.json"), nil
+}
+
+// GetSettings reads persisted settings; returns null when absent or unreadable.
+func (a *App) GetSettings() (json.RawMessage, error) {
+	path, err := settingsPath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return json.RawMessage(data), nil
+}
+
+// SaveSettings persists the settings JSON payload.
+func (a *App) SaveSettings(payload json.RawMessage) error {
+	if len(payload) == 0 {
+		return errors.New("empty settings payload")
+	}
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, payload, 0o644)
+}
+
+// OpenFileDialog shows a native dialog filtered to Markdown files.
+// Returns an empty string when the user cancels.
+func (a *App) OpenFileDialog() (string, error) {
+	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Open Markdown File",
+		Filters: []wailsruntime.FileFilter{
+			{
+				DisplayName: "Markdown (*.md; *.markdown)",
+				Pattern:     "*.md;*.markdown",
+			},
+		},
+	})
+}
+
+// OpenDirectoryDialog shows a native folder picker for the file-tree root.
+// Returns an empty string when the user cancels.
+func (a *App) OpenDirectoryDialog() (string, error) {
+	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select Markdown Folder",
+	})
+}
+
+// ReadTextFile reads a Markdown file as UTF-8 text with a size guard.
+func (a *App) ReadTextFile(path string) (string, error) {
+	if !isMarkdownPath(path) {
+		return "", errors.New("only Markdown files are supported")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	// 32 MiB guard keeps the read-only viewer responsive on huge files.
+	const maxBytes = 32 * 1024 * 1024
+	if info.Size() > maxBytes {
+		return "", errors.New("file is too large to open")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// DirectoryEntry describes one item in a directory listing.
+type DirectoryEntry struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	IsDir      bool   `json:"isDir"`
+	IsMarkdown bool   `json:"isMarkdown"`
+}
+
+// ListMarkdownDirectory lists Markdown files (and subdirectories) under dir.
+// Directories are always included so the file tree can navigate; files are
+// filtered to Markdown extensions. Hidden entries are skipped.
+func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]DirectoryEntry, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		isDir := entry.IsDir()
+		if !isDir && !isMarkdownPath(name) {
+			continue
+		}
+		result = append(result, DirectoryEntry{
+			Name:       name,
+			Path:       filepath.Join(dir, name),
+			IsDir:      isDir,
+			IsMarkdown: !isDir && isMarkdownPath(name),
+		})
+	}
+	return result, nil
+}
+
+// OpenExternal opens a URL with the system default handler.
+// Only http/https/mailto/tel schemes are allowed.
+func (a *App) OpenExternal(url string) error {
+	if url == "" {
+		return errors.New("empty url")
+	}
+	lower := strings.ToLower(url)
+	allowed := strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "mailto:") ||
+		strings.HasPrefix(lower, "tel:")
+	if !allowed {
+		return errors.New("unsupported url scheme")
+	}
+	wailsruntime.BrowserOpenURL(a.ctx, url)
+	return nil
+}
