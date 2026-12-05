@@ -6,11 +6,10 @@ interface StatusBarProps {
   lineCount: number;
 }
 
-/** Bottom status bar: read-only badge, active document path and line count. */
+/** Bottom status bar: active document full path first, then line count. */
 export function StatusBar({ document, lineCount }: StatusBarProps) {
   return (
     <footer className="statusbar">
-      <span className="status-readonly">{t("只读")}</span>
       <span className="status-path" title={document?.path ?? ""}>
         {document?.path || t("未打开文件")}
       </span>

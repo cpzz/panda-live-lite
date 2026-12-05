@@ -154,6 +154,43 @@ func TestSettingsPersistence(t *testing.T) {
 	}
 }
 
+func TestClassifyDroppedPaths(t *testing.T) {
+	dir := t.TempDir()
+	mdPath := filepath.Join(dir, "readme.md")
+	txtPath := filepath.Join(dir, "notes.txt")
+	writeTestFile(t, mdPath, "# Title\n")
+	writeTestFile(t, txtPath, "plain\n")
+	missing := filepath.Join(dir, "missing.md")
+
+	got := classifyDroppedPaths([]string{mdPath, txtPath, dir, missing, ""})
+	if len(got) != 3 {
+		t.Fatalf("classifyDroppedPaths() returned %d items, want 3: %+v", len(got), got)
+	}
+	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsMarkdown {
+		t.Errorf("markdown item = %+v, want file with isMarkdown:true", got[0])
+	}
+	if got[1].Path != txtPath || got[1].IsDir || got[1].IsMarkdown {
+		t.Errorf("text item = %+v, want file with isMarkdown:false", got[1])
+	}
+	if got[2].Path != dir || !got[2].IsDir || got[2].IsMarkdown {
+		t.Errorf("directory item = %+v, want directory with isDir:true", got[2])
+	}
+}
+
+func TestClassifyDroppedPathsBinding(t *testing.T) {
+	dir := t.TempDir()
+	mdPath := filepath.Join(dir, "binding.md")
+	writeTestFile(t, mdPath, "# Title\n")
+
+	got := NewApp().ClassifyDroppedPaths([]string{mdPath})
+	if len(got) != 1 {
+		t.Fatalf("ClassifyDroppedPaths() returned %d items, want 1", len(got))
+	}
+	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsMarkdown {
+		t.Errorf("binding item = %+v, want markdown file", got[0])
+	}
+}
+
 func TestOpenExternalRejectsUnsupportedSchemes(t *testing.T) {
 	app := NewApp()
 	for _, url := range []string{

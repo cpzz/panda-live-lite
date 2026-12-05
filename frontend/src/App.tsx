@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FileTree } from "./app/FileTree";
-import { OutlinePanel } from "./app/OutlinePanel";
-import { RenderedMarkdown } from "./app/RenderedMarkdown";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
+import { OnFileDrop, OnFileDropOff } from "../wailsjs/runtime/runtime";
+import { Icon, PandaMark } from "./app/icons";
+import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
+import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { StatusBar } from "./app/StatusBar";
-import { TabBar, type OpenDocument } from "./app/TabBar";
-import { renderMarkdownToHtml } from "./formats/markdown/preview";
-import { resolveLocale, setLocale, t } from "./i18n";
+import type { OpenDocument } from "./app/TabBar";
+import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
-import { extractOutline, type OutlineItem } from "./services/outline";
+import type { OutlineItem } from "./services/outline";
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type PandaBridge } from "./shared/bridge";
-import type { Settings } from "./shared/settings";
+import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
 import "./styles/theme.css";
 import "./App.css";
 
@@ -32,67 +33,82 @@ function Main() {
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [activePath, setActivePath] = useState("");
   const [contents, setContents] = useState<Map<string, string>>(new Map());
-  const [html, setHtml] = useState("");
   const [outline, setOutline] = useState<OutlineItem[]>([]);
-  const [rootPath, setRootPath] = useState("");
+  const [findToken, setFindToken] = useState(0);
+  const [rootPaths, setRootPaths] = useState<string[]>([]);
+  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
   const [error, setError] = useState("");
-  const [renderError, setRenderError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [outlineVisible, setOutlineVisible] = useState(true);
-  const previewRef = useRef<HTMLDivElement>(null);
+  const [dropActive, setDropActive] = useState(false);
+  const dropDepthRef = useRef(0);
 
   useEffect(() => {
     void settingsStore.load(bridge);
   }, []);
 
-  useEffect(() => {
-    if (!settings) return;
-    setLocale(resolveLocale(settings.appearance.language, navigator.language));
-  }, [settings]);
-
-  // The preview pipeline caches processors by math settings signature.
   const mathSignature = settings ? mathOptionsSignature() : "";
+  const activeDocument = documents.find((document) => document.path === activePath);
   const activeContent = activePath ? contents.get(activePath) ?? "" : "";
 
-  useEffect(() => {
-    if (!activeContent) {
-      setHtml("");
-      setOutline([]);
-      setRenderError("");
-      return;
-    }
-    let cancelled = false;
-    void renderMarkdownToHtml(activeContent)
-      .then((output) => {
-        if (cancelled) return;
-        setHtml(output);
-        setOutline(extractOutline(output));
-        setRenderError("");
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setRenderError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeContent, mathSignature]);
+  const addRoot = useCallback((path: string): void => {
+    setRootPaths((previous) => (previous.includes(path) ? previous : [...previous, path]));
+    setSidebarVisible(true);
+    setSidebarTab("files");
+  }, []);
 
-  const openPath = useCallback(async (path: string, folderHint?: string): Promise<void> => {
-    setError("");
-    try {
-      const text = await bridge.fs.readText(path);
-      setContents((previous) => new Map(previous).set(path, text));
-      setDocuments((previous) =>
-        previous.some((document) => document.path === path)
-          ? previous
-          : [...previous, { path, name: baseName(path) }],
-      );
-      setActivePath(path);
-      if (!rootPath && folderHint) setRootPath(folderHint);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, [rootPath]);
+  const openPath = useCallback(
+    async (path: string, folderHint?: string): Promise<void> => {
+      setError("");
+      try {
+        const text = await bridge.fs.readText(path);
+        setContents((previous) => new Map(previous).set(path, text));
+        setDocuments((previous) =>
+          previous.some((document) => document.path === path)
+            ? previous
+            : [...previous, { path, name: baseName(path), locked: false }],
+        );
+        setActivePath(path);
+        if (folderHint) addRoot(folderHint);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [addRoot],
+  );
+
+  // Wails delivers absolute paths for native file drops to the JS callback.
+  // Go classifies them through a binding because the renderer cannot stat paths.
+  useEffect(() => {
+    const runtime = (window as Window & { runtime?: unknown }).runtime;
+    if (typeof runtime === "undefined") return;
+    OnFileDrop((_x: number, _y: number, paths: string[]) => {
+      if (!Array.isArray(paths) || paths.length === 0) return;
+      void bridge.fs
+        .classifyDroppedPaths(paths)
+        .then((items) => {
+          if (items.length === 0) setError(t("仅支持 Markdown 文件与文件夹。"));
+          for (const item of items) {
+            if (item.isDir) addRoot(item.path);
+            else if (item.isMarkdown) void openPath(item.path);
+            else setError(t("仅支持 Markdown 文件与文件夹。"));
+          }
+        })
+        .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    }, false);
+    return () => OnFileDropOff();
+  }, [addRoot, openPath]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFindToken((previous) => previous + 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const openFile = async (): Promise<void> => {
     try {
@@ -106,41 +122,32 @@ function Main() {
   const pickRoot = async (): Promise<void> => {
     try {
       const path = await bridge.fs.openDirectory();
-      if (path) setRootPath(path);
+      if (path) addRoot(path);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const closeTab = (path: string): void => {
-    setDocuments((previous) => {
-      const next = previous.filter((document) => document.path !== path);
-      if (activePath === path) {
-        setActivePath(next[0]?.path ?? "");
-      }
-      return next;
-    });
+    const document = documents.find((item) => item.path === path);
+    if (document?.locked) return;
+    const next = documents.filter((item) => item.path !== path);
+    setDocuments(next);
+    if (activePath === path) setActivePath(next[0]?.path ?? "");
     setContents((previous) => {
-      const next = new Map(previous);
-      next.delete(path);
-      return next;
+      const updated = new Map(previous);
+      updated.delete(path);
+      return updated;
     });
   };
 
-  const jumpToHeading = (id: string): void => {
-    const host = previewRef.current;
-    if (!host) return;
-    const target = [...host.querySelectorAll<HTMLElement>("[id]")].find(
-      (element) => element.id === id,
+  const toggleLock = (path: string): void => {
+    setDocuments((previous) =>
+      previous.map((item) => (item.path === path ? { ...item, locked: !item.locked } : item)),
     );
-    if (!target) return;
-    target.scrollIntoView({ block: "start", behavior: "smooth" });
-    target.classList.add("anchor-target");
-    window.setTimeout(() => target.classList.remove("anchor-target"), 900);
   };
 
-  const openLocalFile = (href: string): void => {
-    if (!activePath) return;
+  const onOpenLocalFile = (href: string, fromPath: string): void => {
     const clean = href.split("#")[0].split("?")[0];
     if (!clean) return;
     const absolute = /^[A-Za-z]:[\\/]/.test(clean) || clean.startsWith("\\\\");
@@ -148,8 +155,8 @@ function Main() {
       void openPath(clean);
       return;
     }
-    const separator = activePath.includes("\\") ? "\\" : "/";
-    const parent = activePath.slice(0, activePath.lastIndexOf(separator) + 1);
+    const separator = fromPath.includes("\\") ? "\\" : "/";
+    const parent = fromPath.slice(0, fromPath.lastIndexOf(separator) + 1);
     void openPath(parent + clean);
   };
 
@@ -162,62 +169,146 @@ function Main() {
   const patchPrivacy = (patch: Partial<Settings["privacy"]>): void => {
     void settingsStore.update({ privacy: patch }, bridge);
   };
+  const resetSettings = (): void => {
+    void settingsStore.update(DEFAULT_SETTINGS, bridge);
+  };
+
+  // Native Wails drag-over is signalled by a CSS custom property on the drop target.
+  const shellDropTarget = useMemo(() => ({ "--wails-drop-target": "drop" }) as CSSProperties, []);
 
   if (!settings) return <div className="app-loading">{t("加载中")}…</div>;
 
-  const activeDocument = documents.find((document) => document.path === activePath);
-  const lineCount = countLines(activeContent);
-
   return (
-    <div className="app">
+    <div className="app" style={shellDropTarget}>
       <header className="app-header">
-        <span className="app-title">Panda Live Lite</span>
-        <span className="app-readonly">{t("只读")}</span>
-      </header>
-      <TabBar
-        documents={documents}
-        activePath={activePath}
-        onSelect={setActivePath}
-        onClose={closeTab}
-        onOpen={() => void openFile()}
-        onOpenFolder={() => void pickRoot()}
-        onSettings={() => setSettingsOpen(true)}
-      />
-      {error && <div className="app-error">{error}</div>}
-      {renderError && <div className="app-error">{t("渲染失败")}：{renderError}</div>}
-
-      <div className="app-main">
-        <FileTree
-          bridge={bridge}
-          rootPath={rootPath}
-          activePath={activePath}
-          onOpenFile={(path) => void openPath(path, rootPath)}
-          onPickRoot={() => void pickRoot()}
-        />
-        <main className="preview-pane" ref={previewRef}>
-          {activePath ? (
-            <RenderedMarkdown html={html} onOpenLocalFile={openLocalFile} />
-          ) : (
-            <div className="app-empty">
-              <h2>{t("欢迎使用 Panda Live Lite")}</h2>
-              <p>{t("打开 Markdown 文件或选择文件夹开始只读预览。")}</p>
-            </div>
+        <div className="toolbar-start">
+          <button
+            type="button"
+            className="icon-button toolbar-icon"
+            aria-label={sidebarVisible ? t("折叠边栏") : t("展开边栏")}
+            title={sidebarVisible ? t("折叠边栏") : t("展开边栏")}
+            onClick={() => setSidebarVisible((visible) => !visible)}
+          >
+            <Icon name={sidebarVisible ? "sidebar-close" : "sidebar-open"} size={17} />
+          </button>
+          {!sidebarVisible && (
+            <>
+              <span className="toolbar-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="icon-button toolbar-icon"
+                aria-label={t("工作区")}
+                title={t("工作区")}
+                onClick={() => {
+                  setSidebarVisible(true);
+                  setSidebarTab("files");
+                }}
+              >
+                <Icon name="folder" size={17} />
+              </button>
+              <button
+                type="button"
+                className="icon-button toolbar-icon"
+                aria-label={t("大纲")}
+                title={t("大纲")}
+                onClick={() => {
+                  setSidebarVisible(true);
+                  setSidebarTab("outline");
+                }}
+              >
+                <Icon name="list-tree" size={17} />
+              </button>
+            </>
           )}
+        </div>
+        <div className="brand" title="Panda Live Lite">
+          <PandaMark size={19} />
+          <span className="brand-name">{t("Panda Live Lite")}</span>
+        </div>
+        <div className="toolbar-end">
+          <span className="toolbar-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="icon-button toolbar-icon"
+            aria-label={t("设置")}
+            title={t("设置")}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="settings" size={17} />
+          </button>
+        </div>
+      </header>
+      {error && <div className="app-error">{error}</div>}
+      <div
+        className={dropActive ? "app-main dragging" : "app-main"}
+        onDragEnter={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          dropDepthRef.current += 1;
+          setDropActive(true);
+        }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          dropDepthRef.current = Math.max(0, dropDepthRef.current - 1);
+          if (dropDepthRef.current === 0) setDropActive(false);
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          dropDepthRef.current = 0;
+          setDropActive(false);
+        }}
+      >
+        {dropActive && (
+          <div className="editor-drop-hint" aria-hidden="true">
+            <Icon name="folder-open" size={22} />
+            <span>{t("松开以打开文件或文件夹")}</span>
+          </div>
+        )}
+        {sidebarVisible && (
+          <Sidebar
+            bridge={bridge}
+            tab={sidebarTab}
+            onTabChange={setSidebarTab}
+            rootPaths={rootPaths}
+            activePath={activePath}
+            outline={outline}
+            onOpenFile={(path) => void openPath(path)}
+            onOpenFileDialog={() => void openFile()}
+            onAddRoot={() => void pickRoot()}
+            onRemoveRoot={(path) => setRootPaths((previous) => previous.filter((item) => item !== path))}
+            onSelectHeading={jumpToActiveHeading}
+          />
+        )}
+        <main className="preview-area">
+          <PreviewPane
+            documents={documents}
+            activePath={activePath}
+            content={activeContent}
+            mathSignature={mathSignature}
+            findToken={findToken}
+            onSelectTab={setActivePath}
+            onCloseTab={closeTab}
+            onToggleLock={toggleLock}
+            onFindDismiss={() => {}}
+            onOpenLocalFile={onOpenLocalFile}
+            onOutlineChange={setOutline}
+          />
         </main>
-        <OutlinePanel
-          items={outline}
-          onSelect={jumpToHeading}
-          visible={outlineVisible}
-          onToggle={() => setOutlineVisible((visible) => !visible)}
-        />
       </div>
 
-      <StatusBar document={activeDocument} lineCount={lineCount} />
+      <StatusBar document={activeDocument} lineCount={countLines(activeContent)} />
 
       {settingsOpen && (
         <SettingsDialog
           settings={settings}
           onClose={() => setSettingsOpen(false)}
+          onReset={resetSettings}
           patchAppearance={patchAppearance}
           patchMath={patchMath}
           patchPrivacy={patchPrivacy}

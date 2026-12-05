@@ -26,6 +26,40 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 }
 
+// DroppedPath is the renderer-facing description of a dropped file or folder.
+type DroppedPath struct {
+	Path       string `json:"path"`
+	IsDir      bool   `json:"isDir"`
+	IsMarkdown bool   `json:"isMarkdown"`
+}
+
+// ClassifyDroppedPaths stats each dropped path so the renderer can decide
+// whether to open a document or add a workspace folder. Invalid paths are
+// skipped instead of failing the whole drop. Exposed as a Wails binding so the
+// JS-side OnFileDrop callback can resolve paths directly.
+func (a *App) ClassifyDroppedPaths(paths []string) []DroppedPath {
+	return classifyDroppedPaths(paths)
+}
+
+func classifyDroppedPaths(paths []string) []DroppedPath {
+	result := make([]DroppedPath, 0, len(paths))
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		result = append(result, DroppedPath{
+			Path:       path,
+			IsDir:      info.IsDir(),
+			IsMarkdown: !info.IsDir() && isMarkdownPath(path),
+		})
+	}
+	return result
+}
+
 // markdownExts lists the file extensions accepted by the viewer.
 var markdownExts = []string{".md", ".markdown"}
 

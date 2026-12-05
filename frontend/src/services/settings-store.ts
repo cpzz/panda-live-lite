@@ -1,8 +1,10 @@
+import { resolveLocale, setLocale } from "../i18n";
 import { DEFAULT_SETTINGS, patchSettings, type Settings } from "../shared/settings";
 
 /**
  * Renderer settings store: loads from the Go backend at startup, applies CSS
- * variables immediately after changes, and broadcasts to subscribers.
+ * variables and UI locale immediately after changes, and broadcasts to subscribers.
+ * All runtime effects go through apply() so load, update and reset stay in sync.
  * Ported from panda-live; the title-bar sync is skipped (Wails owns the frame).
  */
 export class SettingsStore {
@@ -54,10 +56,12 @@ export class SettingsStore {
   }
 
   private apply(): void {
+    const { theme, fontSize, markdownImageMaxWidth, language } = this.state.appearance;
+    const systemLanguage = typeof navigator === "undefined" ? "zh" : navigator.language;
+    setLocale(resolveLocale(language, systemLanguage));
     // Node environments (unit tests) have no DOM; skip CSS application.
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    const { theme, fontSize, markdownImageMaxWidth } = this.state.appearance;
     root.dataset["theme"] = theme;
     root.style.setProperty("--markdown-image-max-width", `${markdownImageMaxWidth}%`);
     root.style.setProperty("--prose-font-size", `${fontSize}px`);

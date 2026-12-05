@@ -10,7 +10,7 @@
 
 - 仅 Markdown 只读预览；非 Markdown 文件拒绝打开。
 - 保留：KaTeX 数学（含宏定义、单美元内联公式）、MathML、代码高亮（Shiki 白名单按需加载）、标题 slug 锚点与页内跳转、GFM 表格/任务列表。
-- 不识别 shebang：仅按 `.md` / `.markdown` 扩展名判定 Markdown（与 `panda-live-lite-implementation.patch` 中已确认的 Lite 范围一致）。
+- 不识别 shebang：仅按 `.md` / `.markdown` 扩展名判定 Markdown（沿用 panda-live Lite 档位已确认的范围）。
 - 设置窗口仅保留：外观、数学、隐私、关于（与 Electron Lite 收敛一致）。
 - 不提供：编辑、源码视图、分栏、所见即所得、图表渲染、HTML/PDF 导出、Git、扩展系统、PDF/Office 预览。
 

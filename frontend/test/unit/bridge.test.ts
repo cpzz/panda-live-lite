@@ -7,6 +7,7 @@ vi.mock("../../wailsjs/go/main/App", () => ({
   OpenDirectoryDialog: vi.fn(async () => ""),
   ReadTextFile: vi.fn(async () => ""),
   ListMarkdownDirectory: vi.fn(async () => []),
+  ClassifyDroppedPaths: vi.fn(async () => []),
   OpenExternal: vi.fn(async () => undefined),
 }));
 
@@ -22,6 +23,7 @@ describe("window.panda bridge", () => {
   it("exposes only read capabilities", () => {
     const bridge = installBridge();
     expect(Object.keys(bridge.fs).sort()).toEqual([
+      "classifyDroppedPaths",
       "listDirectory",
       "openDirectory",
       "openFile",

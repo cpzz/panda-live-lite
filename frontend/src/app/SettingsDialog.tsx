@@ -6,28 +6,31 @@ import {
   type LanguagePreference,
   type Settings,
 } from "../shared/settings";
+import { Icon, PandaMark, type IconName } from "./icons";
 
 type SettingsSection = "appearance" | "math" | "privacy" | "about";
 
 interface SettingsDialogProps {
   settings: Settings;
   onClose(): void;
+  onReset(): void;
   patchAppearance(patch: Partial<Settings["appearance"]>): void;
   patchMath(patch: Partial<Settings["math"]>): void;
   patchPrivacy(patch: Partial<Settings["privacy"]>): void;
 }
 
-const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
-  { id: "appearance", label: "外观" },
-  { id: "math", label: "数学" },
-  { id: "privacy", label: "隐私" },
-  { id: "about", label: "关于" },
+const SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName }> = [
+  { id: "appearance", label: "外观", icon: "palette" },
+  { id: "math", label: "数学", icon: "sigma" },
+  { id: "privacy", label: "隐私", icon: "shield" },
+  { id: "about", label: "关于", icon: "info" },
 ];
 
 /** Four-section settings dialog; all changes apply immediately through the settings store. */
 export function SettingsDialog({
   settings,
   onClose,
+  onReset,
   patchAppearance,
   patchMath,
   patchPrivacy,
@@ -45,9 +48,6 @@ export function SettingsDialog({
       >
         <header className="dialog-header">
           <h2>{t("设置")}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label={t("关闭")}>
-            ×
-          </button>
         </header>
         <div className="dialog-body">
           <nav className="dialog-nav" aria-label={t("设置分区")}>
@@ -58,7 +58,8 @@ export function SettingsDialog({
                 className={item.id === section ? "dialog-nav-item active" : "dialog-nav-item"}
                 onClick={() => setSection(item.id)}
               >
-                {t(item.label)}
+                <Icon name={item.icon} size={15} />
+                <span>{t(item.label)}</span>
               </button>
             ))}
           </nav>
@@ -84,16 +85,18 @@ export function SettingsDialog({
                     ))}
                   </select>
                 </label>
-                <label className="settings-field">
-                  <span>{t("正文字号")}：{settings.appearance.fontSize}px</span>
+                <label className="settings-field settings-field-inline">
+                  <span>{t("正文字号")}：</span>
                   <input
-                    type="range"
+                    type="number"
                     min={12}
                     max={28}
+                    step={1}
                     value={settings.appearance.fontSize}
-                    onChange={(event) =>
-                      patchAppearance({ fontSize: Number(event.target.value) })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (Number.isFinite(value)) patchAppearance({ fontSize: value });
+                    }}
                   />
                 </label>
                 <label className="settings-field">
@@ -172,7 +175,10 @@ export function SettingsDialog({
 
             {section === "about" && (
               <section className="settings-section">
-                <h3>Panda Live Lite</h3>
+                <h3 className="about-title">
+                  <PandaMark size={22} />
+                  <span>Panda Live Lite</span>
+                </h3>
                 <p className="settings-note">{t("基于 Wails 的只读 Markdown 预览器。")}</p>
                 <dl className="about-list">
                   <dt>{t("版本")}</dt>
@@ -186,6 +192,16 @@ export function SettingsDialog({
             )}
           </div>
         </div>
+        <footer className="dialog-footer">
+          <button type="button" className="dialog-button" onClick={onReset}>
+            <Icon name="rotate-ccw" size={15} />
+            <span>{t("复位设置")}</span>
+          </button>
+          <button type="button" className="dialog-button primary" onClick={onClose}>
+            <Icon name="close" size={15} />
+            <span>{t("关闭")}</span>
+          </button>
+        </footer>
       </div>
     </div>
   );

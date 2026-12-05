@@ -18,6 +18,8 @@ export interface PandaBridge {
     openDirectory(): Promise<string>;
     readText(path: string): Promise<string>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
+    /** Resolve absolute paths delivered by the native drop callback. */
+    classifyDroppedPaths(paths: string[]): Promise<DroppedPath[]>;
   };
   shell: {
     /** Open a URL with the system default handler (http/https/mailto/tel only). */
@@ -27,6 +29,12 @@ export interface PandaBridge {
 
 export interface DirectoryEntry {
   name: string;
+  path: string;
+  isDir: boolean;
+  isMarkdown: boolean;
+}
+
+export interface DroppedPath {
   path: string;
   isDir: boolean;
   isMarkdown: boolean;
@@ -57,6 +65,9 @@ function createBridge(): PandaBridge {
       },
       listDirectory(path) {
         return goMain.ListMarkdownDirectory(path);
+      },
+      classifyDroppedPaths(paths) {
+        return goMain.ClassifyDroppedPaths(paths);
       },
     },
     shell: {
