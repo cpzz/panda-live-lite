@@ -1,4 +1,4 @@
-package main
+package backend
 
 import (
 	"encoding/json"
@@ -368,5 +368,30 @@ func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
 	}
 	if got := currentUILanguage(); got != "en" {
 		t.Errorf("currentUILanguage() after save = %q, want en", got)
+	}
+}
+
+func TestExtractMarkdownArgsFiltersNonMarkdown(t *testing.T) {
+	paths := extractMarkdownArgs([]string{"--flag", "notes.txt", "readme.md", "notes.MARKDOWN"})
+	if len(paths) != 2 {
+		t.Fatalf("expected 2 Markdown paths, got %d: %v", len(paths), paths)
+	}
+	for i, want := range []string{"readme.md", "notes.MARKDOWN"} {
+		if !filepath.IsAbs(paths[i]) || filepath.Base(paths[i]) != want {
+			t.Errorf("path %d = %q, want absolute path ending in %q", i, paths[i], want)
+		}
+	}
+}
+
+func TestGetPendingOpenPathsDrainsQueue(t *testing.T) {
+	app := NewApp()
+	app.queueOpenPaths([]string{"first.md", "ignored.txt"})
+
+	first := app.GetPendingOpenPaths()
+	if len(first) != 1 || filepath.Base(first[0]) != "first.md" {
+		t.Fatalf("unexpected pending paths: %v", first)
+	}
+	if second := app.GetPendingOpenPaths(); len(second) != 0 {
+		t.Fatalf("expected empty queue after drain, got %v", second)
 	}
 }

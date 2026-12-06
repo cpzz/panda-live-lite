@@ -19,7 +19,7 @@ describe("Lite settings schema", () => {
       "markdownImageMaxWidth",
       "theme",
     ]);
-    expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["macros", "singleDollar"]);
+    expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["singleDollar"]);
     expect(Object.keys(DEFAULT_SETTINGS.privacy)).toEqual(["logLevel"]);
 
     const serialized = JSON.stringify(DEFAULT_SETTINGS);
@@ -31,13 +31,13 @@ describe("Lite settings schema", () => {
   it("validates ranges and enum values on load", () => {
     const merged = mergeSettings({
       appearance: { theme: "glass-unknown", fontSize: 999 },
-      math: { macros: "x".repeat(9_000), singleDollar: "yes" },
+      math: { macros: "legacy macro", singleDollar: "yes" },
       privacy: { logLevel: "trace" },
     });
 
     expect(merged.appearance.theme).toBe("light");
     expect(merged.appearance.fontSize).toBe(28);
-    expect(merged.math.macros).toHaveLength(8_000);
+    expect("macros" in merged.math).toBe(false);
     expect(merged.math.singleDollar).toBe(true);
     expect(merged.privacy.logLevel).toBe("info");
   });

@@ -23,6 +23,17 @@ function mount(node: ReactNode): HTMLDivElement {
   return container;
 }
 
+function settingsBridge(overrides: Partial<PandaBridge["shell"]> = {}): PandaBridge {
+  return {
+    shell: {
+      openExternal: vi.fn(async () => undefined),
+      getFileAssociation: vi.fn(async () => false),
+      setFileAssociation: vi.fn(async () => undefined),
+      ...overrides,
+    },
+  } as unknown as PandaBridge;
+}
+
 function clickButton(element: HTMLElement, label: string): void {
   const button = [...element.querySelectorAll("button")].find(
     (item) => (item.getAttribute("aria-label") ?? item.textContent ?? "").trim() === label,
@@ -44,11 +55,12 @@ afterEach(() => {
 });
 
 describe("Lite viewer UI", () => {
-  it("shows four settings sections with icons and reset/close actions", () => {
+  it("shows three settings sections with icons and reset/close actions", async () => {
     let resetCalls = 0;
     let closeCalls = 0;
     const element = mount(
       <SettingsDialog
+        bridge={settingsBridge()}
         settings={DEFAULT_SETTINGS}
         onClose={() => {
           closeCalls += 1;
@@ -61,18 +73,25 @@ describe("Lite viewer UI", () => {
         patchPrivacy={() => {}}
       />,
     );
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     const labels = [...element.querySelectorAll(".dialog-nav-item")].map((item) =>
       item.textContent?.trim(),
     );
-    expect(labels).toEqual(["外观", "数学", "隐私", "关于"]);
-    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(4);
+    expect(labels).toEqual(["外观", "通用", "关于"]);
+    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(3);
+    expect(element.querySelector(".settings-field-inline input[type=number]")).not.toBeNull();
     expect(element.textContent).not.toContain("图表适配宽度");
     expect(element.textContent).not.toContain("Git");
-    expect(element.querySelector(".settings-field-inline input[type=number]")).not.toBeNull();
+    expect(element.textContent).not.toContain("KaTeX 宏");
 
-    clickButton(element, "数学");
+    clickButton(element, "通用");
+    expect(element.textContent).toContain("关联 Markdown 文件");
     expect(element.textContent).toContain("解析 $…$ 单美元内联公式");
+    expect(element.textContent).toContain("日志级别");
+    expect(element.querySelector("textarea")).toBeNull();
     clickButton(element, "关于");
     expect(element.querySelector(".about-title svg")).not.toBeNull();
     expect(element.querySelector(".about-mark")?.getAttribute("width")).toBe("56");
@@ -89,6 +108,43 @@ describe("Lite viewer UI", () => {
     clickButton(element, "关闭");
     expect(resetCalls).toBe(1);
     expect(closeCalls).toBe(1);
+  });
+
+  it("reflects and toggles the Markdown file association", async () => {
+    const setFileAssociation = vi.fn(async () => undefined);
+    let associated = true;
+    const getFileAssociation = vi.fn(async () => associated);
+    const element = mount(
+      <SettingsDialog
+        bridge={settingsBridge({
+          getFileAssociation,
+          setFileAssociation,
+        })}
+        settings={DEFAULT_SETTINGS}
+        onClose={() => {}}
+        onReset={() => {}}
+        patchAppearance={() => {}}
+        patchMath={() => {}}
+        patchPrivacy={() => {}}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    clickButton(element, "通用");
+    expect(getFileAssociation).toHaveBeenCalled();
+    const checkbox = element.querySelector<HTMLInputElement>(".settings-check input[type=checkbox]")!;
+    expect(checkbox.checked).toBe(true);
+
+    associated = false;
+    await act(async () => {
+      checkbox.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(setFileAssociation).toHaveBeenCalledWith(false);
+    expect(checkbox.checked).toBe(false);
   });
 
   it("puts the settings action and divider before the full path in the status bar", () => {

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
+import type { PandaBridge } from "../shared/bridge";
 import {
   GLASS_THEMES,
   GLASS_THEME_LABELS,
@@ -8,9 +9,10 @@ import {
 } from "../shared/settings";
 import { Icon, PandaMark, type IconName } from "./icons";
 
-type SettingsSection = "appearance" | "math" | "privacy" | "about";
+type SettingsSection = "general" | "appearance" | "about";
 
 interface SettingsDialogProps {
+  bridge: PandaBridge;
   settings: Settings;
   onClose(): void;
   onReset(): void;
@@ -21,13 +23,13 @@ interface SettingsDialogProps {
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName }> = [
   { id: "appearance", label: "外观", icon: "palette" },
-  { id: "math", label: "数学", icon: "sigma" },
-  { id: "privacy", label: "隐私", icon: "shield" },
+  { id: "general", label: "通用", icon: "link" },
   { id: "about", label: "关于", icon: "info" },
 ];
 
-/** Four-section settings dialog; all changes apply immediately through the settings store. */
+/** Settings dialog; all changes apply immediately through the settings store. */
 export function SettingsDialog({
+  bridge,
   settings,
   onClose,
   onReset,
@@ -36,6 +38,39 @@ export function SettingsDialog({
   patchPrivacy,
 }: SettingsDialogProps) {
   const [section, setSection] = useState<SettingsSection>("appearance");
+  const [fileAssociated, setFileAssociated] = useState(false);
+  const [associationError, setAssociationError] = useState("");
+
+  // Read the actual registry state when the dialog opens so the checkbox
+  // reflects the system rather than a cached preference.
+  useEffect(() => {
+    let disposed = false;
+    void bridge.shell
+      .getFileAssociation()
+      .then((associated) => {
+        if (!disposed) setFileAssociated(associated);
+      })
+      .catch((err: unknown) => {
+        if (!disposed) setAssociationError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [bridge]);
+
+  const toggleFileAssociation = (enabled: boolean): void => {
+    setFileAssociated(enabled);
+    setAssociationError("");
+    void bridge.shell
+      .setFileAssociation(enabled)
+      .then(() => {
+        void bridge.shell.getFileAssociation().then(setFileAssociated);
+      })
+      .catch((err: unknown) => {
+        setFileAssociated(!enabled);
+        setAssociationError(err instanceof Error ? err.message : String(err));
+      });
+  };
 
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onClose}>
@@ -64,6 +99,50 @@ export function SettingsDialog({
             ))}
           </nav>
           <div className="dialog-content">
+            {section === "general" && (
+              <section className="settings-section">
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={fileAssociated}
+                    onChange={(event) => toggleFileAssociation(event.target.checked)}
+                  />
+                  {t("关联 Markdown 文件")}
+                </label>
+                <p className="settings-note">
+                  {t("将 .md 和 .markdown 文件默认用本应用打开（仅当前用户）")}
+                </p>
+                {associationError && <p className="sidebar-error">{associationError}</p>}
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.math.singleDollar}
+                    onChange={(event) => patchMath({ singleDollar: event.target.checked })}
+                  />
+                  {t("解析 $…$ 单美元内联公式")}
+                </label>
+                <label className="settings-field">
+                  <span>{t("日志级别")}</span>
+                  <select
+                    value={settings.privacy.logLevel}
+                    onChange={(event) =>
+                      patchPrivacy({
+                        logLevel: event.target.value as Settings["privacy"]["logLevel"],
+                      })
+                    }
+                  >
+                    <option value="error">error</option>
+                    <option value="warn">warn</option>
+                    <option value="info">info</option>
+                    <option value="debug">debug</option>
+                  </select>
+                </label>
+                <p className="settings-note">
+                  {t("本应用不上传文件内容；所有解析均在本地完成。")}
+                </p>
+              </section>
+            )}
+
             {section === "appearance" && (
               <section className="settings-section">
                 <label className="settings-field">
@@ -124,52 +203,6 @@ export function SettingsDialog({
                     <option value="en">English</option>
                   </select>
                 </label>
-              </section>
-            )}
-
-            {section === "math" && (
-              <section className="settings-section">
-                <label className="settings-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.math.singleDollar}
-                    onChange={(event) => patchMath({ singleDollar: event.target.checked })}
-                  />
-                  {t("解析 $…$ 单美元内联公式")}
-                </label>
-                <label className="settings-field">
-                  <span>{t("KaTeX 宏（每行一条）")}</span>
-                  <textarea
-                    rows={8}
-                    spellCheck={false}
-                    value={settings.math.macros}
-                    onChange={(event) => patchMath({ macros: event.target.value })}
-                  />
-                </label>
-              </section>
-            )}
-
-            {section === "privacy" && (
-              <section className="settings-section">
-                <label className="settings-field">
-                  <span>{t("日志级别")}</span>
-                  <select
-                    value={settings.privacy.logLevel}
-                    onChange={(event) =>
-                      patchPrivacy({
-                        logLevel: event.target.value as Settings["privacy"]["logLevel"],
-                      })
-                    }
-                  >
-                    <option value="error">error</option>
-                    <option value="warn">warn</option>
-                    <option value="info">info</option>
-                    <option value="debug">debug</option>
-                  </select>
-                </label>
-                <p className="settings-note">
-                  {t("本应用不上传文件内容；所有解析均在本地完成。")}
-                </p>
               </section>
             )}
 

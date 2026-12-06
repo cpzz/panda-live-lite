@@ -1,4 +1,4 @@
-package main
+package backend
 
 import (
 	"context"
@@ -7,13 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
+	"github.com/wailsapp/wails/v2/pkg/options"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+const openPathEvent = "app:open-path"
+
 // App is the Wails backend for Panda Live Lite (read-only Markdown viewer).
 type App struct {
-	ctx context.Context
+	ctx          context.Context
+	mu           sync.Mutex
+	pendingPaths []string
 }
 
 // NewApp creates a new App application struct.
@@ -24,6 +30,60 @@ func NewApp() *App {
 // startup is called when the app starts. The context is saved so we can call runtime methods.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.queueOpenPaths(os.Args[1:])
+}
+
+// extractMarkdownArgs filters command line arguments down to Markdown files.
+func extractMarkdownArgs(args []string) []string {
+	paths := make([]string, 0, len(args))
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "-") || !isMarkdownPath(arg) {
+			continue
+		}
+		absolute, err := filepath.Abs(arg)
+		if err != nil {
+			continue
+		}
+		paths = append(paths, absolute)
+	}
+	return paths
+}
+
+// queueOpenPaths stores launch arguments until the renderer asks for them.
+func (a *App) queueOpenPaths(args []string) {
+	paths := extractMarkdownArgs(args)
+	a.mu.Lock()
+	a.pendingPaths = append(a.pendingPaths, paths...)
+	a.mu.Unlock()
+}
+
+// GetPendingOpenPaths returns Markdown paths from the initial launch and clears them.
+func (a *App) GetPendingOpenPaths() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	paths := append([]string{}, a.pendingPaths...)
+	a.pendingPaths = nil
+	return paths
+}
+
+// onSecondInstanceLaunch forwards file arguments from a second launch to the
+// running instance, which owns the only visible window.
+func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
+	paths := extractMarkdownArgs(data.Args)
+	if a.ctx == nil || len(paths) == 0 {
+		return
+	}
+	for _, path := range paths {
+		wailsruntime.EventsEmit(a.ctx, openPathEvent, map[string]string{"path": path})
+	}
+	// Wails' WindowShow is dispatched on the main UI thread and already calls
+	// SetForegroundWindow/SetFocus. Do not attach to the foreground thread's
+	// input queue here: this callback runs on a background goroutine and doing
+	// so can terminate the running instance when launched via Explorer.
+	if wailsruntime.WindowIsMinimised(a.ctx) {
+		wailsruntime.WindowUnminimise(a.ctx)
+	}
+	wailsruntime.WindowShow(a.ctx)
 }
 
 // closeDialogLabels holds the localized strings for the exit confirmation.
@@ -363,6 +423,27 @@ func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 		})
 	}
 	return result, nil
+}
+
+// GetFileAssociation reports whether .md and .markdown are associated with
+// this application for the current Windows user.
+func (a *App) GetFileAssociation() (bool, error) {
+	return fileAssociationEnabled(newRegistryStore())
+}
+
+// SetFileAssociation associates or disassociates Markdown files for the
+// current user. Enabling points both extensions at the running executable;
+// disabling restores the defaults captured when it was enabled.
+func (a *App) SetFileAssociation(enabled bool) error {
+	store := newRegistryStore()
+	if !enabled {
+		return disableFileAssociation(store)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return enableFileAssociation(store, filepath.Clean(exe))
 }
 
 // OpenExternal opens a URL with the system default handler.

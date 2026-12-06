@@ -65,8 +65,6 @@ export interface Settings {
     language: LanguagePreference;
   };
   math: {
-    /** KaTeX macro definitions, one `\command = definition` per line. */
-    macros: string;
     /** Parse `$...$` single-dollar inline math; off means only `$$...$$` and `\(...\)`. */
     singleDollar: boolean;
   };
@@ -81,11 +79,7 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   appearance: { theme: "light", fontSize: 15, markdownImageMaxWidth: 50, language: "zh" },
-  math: {
-    // KaTeX already supports \Pr natively; kept as a default sample of macro syntax.
-    macros: "\\Pr = \\operatorname{Pr}",
-    singleDollar: true,
-  },
+  math: { singleDollar: true },
   privacy: { logLevel: "info" },
 };
 
@@ -135,11 +129,6 @@ export function mergeSettings(raw: unknown): Settings {
       ),
     },
     math: {
-      ...math,
-      macros:
-        typeof math.macros === "string"
-          ? math.macros.slice(0, 8_000)
-          : DEFAULT_SETTINGS.math.macros,
       singleDollar:
         typeof math.singleDollar === "boolean"
           ? math.singleDollar

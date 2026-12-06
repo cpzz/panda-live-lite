@@ -67,9 +67,12 @@ npm test
 
 ```text
 panda-live-lite/
-├── main.go, app.go          # Wails 入口与 Go 后端绑定
+├── main.go                  # 极简入口，调用 backend.Run()
 ├── wails.json               # Wails 项目配置
 ├── build/                   # 图标、Windows 构建资源、build/bin 产物
+├── backend/                 # Go 后端实现包
+│   ├── run.go, app.go       # Wails 启动配置与绑定方法
+│   └── frontend/dist/       # Vite 生成并由 Go 嵌入的前端资源
 ├── doc/plan.md              # 实施计划与验证记录
 └── frontend/
     ├── src/app/             # 布局、边栏、标签、预览、设置、图标

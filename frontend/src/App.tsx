@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
 import {
+  EventsOn,
   OnFileDrop,
   OnFileDropOff,
   Quit,
@@ -55,6 +56,8 @@ function Main() {
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
   const dropDepthRef = useRef(0);
   const lockSequenceRef = useRef(0);
+  const launchPathsRef = useRef<string[]>([]);
+  const restoredRef = useRef(false);
 
   // Window controls only exist inside the Wails runtime; hidden in browser dev.
   const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
@@ -71,6 +74,7 @@ function Main() {
       setContents(restoredSession.contents);
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
+      restoredRef.current = true;
       setRestored(true);
     };
     void bootstrap();
@@ -161,6 +165,37 @@ function Main() {
     }, false);
     return () => OnFileDropOff();
   }, [addRoot, openPath]);
+
+  // Another launch forwards its Markdown arguments to this instance through
+  // the event. Paths arriving before session restore are queued so they are
+  // not overwritten by the restored document list.
+  useEffect(() => {
+    const runtime = (window as Window & { runtime?: unknown }).runtime;
+    if (typeof runtime === "undefined") return;
+    const off = EventsOn("app:open-path", (payload: { path?: unknown }) => {
+      const path = payload?.path;
+      if (typeof path !== "string" || path.length === 0) return;
+      if (restoredRef.current) void openPath(path);
+      else launchPathsRef.current.push(path);
+    });
+    return () => off();
+  }, [openPath]);
+
+  // Launch arguments from the first run are consumed after the session is
+  // restored, so command-line files take precedence over the saved tabs.
+  useEffect(() => {
+    if (!restored) return;
+    const drain = (): void => {
+      for (const path of launchPathsRef.current.splice(0)) void openPath(path);
+    };
+    void bridge.shell
+      .getPendingOpenPaths()
+      .then((paths) => {
+        if (Array.isArray(paths)) launchPathsRef.current.push(...paths);
+        drain();
+      })
+      .catch(drain);
+  }, [restored, bridge, openPath]);
 
   // Persist workspace/tab state after the session has been restored, so the
   // initial empty render cannot overwrite the saved session.
@@ -439,6 +474,7 @@ function Main() {
 
       {settingsOpen && (
         <SettingsDialog
+          bridge={bridge}
           settings={settings}
           onClose={() => setSettingsOpen(false)}
           onReset={resetSettings}

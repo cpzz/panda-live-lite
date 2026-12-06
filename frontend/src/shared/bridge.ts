@@ -4,7 +4,7 @@
  * ported modules (settings store, preview pipeline) keep working unchanged.
  * Only read-only capabilities are exposed; there is no write/save channel.
  */
-import * as goMain from "../../wailsjs/go/main/App";
+import * as goMain from "../../wailsjs/go/backend/App";
 
 export interface PandaBridge {
   settings: {
@@ -32,6 +32,12 @@ export interface PandaBridge {
   shell: {
     /** Open a URL with the system default handler (http/https/mailto/tel only). */
     openExternal(url: string): Promise<void>;
+    /** Whether .md and .markdown are associated with this app for the current user. */
+    getFileAssociation(): Promise<boolean>;
+    /** Associate or disassociate Markdown files for the current user. */
+    setFileAssociation(enabled: boolean): Promise<void>;
+    /** Markdown paths supplied when the app was launched, consumed once. */
+    getPendingOpenPaths(): Promise<string[]>;
   };
   ui: {
     /** Native confirmation with the same placement as the exit dialog. */
@@ -123,6 +129,15 @@ function createBridge(): PandaBridge {
     shell: {
       async openExternal(url) {
         await goMain.OpenExternal(url);
+      },
+      async getFileAssociation() {
+        return goMain.GetFileAssociation();
+      },
+      async setFileAssociation(enabled) {
+        await goMain.SetFileAssociation(enabled);
+      },
+      async getPendingOpenPaths() {
+        return goMain.GetPendingOpenPaths();
       },
     },
     ui: {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../wailsjs/go/main/App", () => ({
+vi.mock("../../wailsjs/go/backend/App", () => ({
   GetSettings: vi.fn(async () => null),
   SaveSettings: vi.fn(async () => undefined),
   GetSession: vi.fn(async () => null),
@@ -12,6 +12,9 @@ vi.mock("../../wailsjs/go/main/App", () => ({
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
   OpenExternal: vi.fn(async () => undefined),
+  GetFileAssociation: vi.fn(async () => false),
+  SetFileAssociation: vi.fn(async () => undefined),
+  GetPendingOpenPaths: vi.fn(async (): Promise<string[]> => []),
   ConfirmAction: vi.fn(async () => true),
 }));
 
@@ -35,7 +38,12 @@ describe("window.panda bridge", () => {
       "readText",
       "stat",
     ]);
-    expect(Object.keys(bridge.shell)).toEqual(["openExternal"]);
+    expect(Object.keys(bridge.shell).sort()).toEqual([
+      "getFileAssociation",
+      "getPendingOpenPaths",
+      "openExternal",
+      "setFileAssociation",
+    ]);
 
     const fs = bridge.fs as unknown as Record<string, unknown>;
     for (const forbidden of [
@@ -52,7 +60,7 @@ describe("window.panda bridge", () => {
   });
 
   it("persists the session snapshot without exposing document writes", async () => {
-    const { GetSession, SaveSession } = await import("../../wailsjs/go/main/App");
+    const { GetSession, SaveSession } = await import("../../wailsjs/go/backend/App");
     const bridge = installBridge();
     expect(Object.keys(bridge.session).sort()).toEqual(["get", "save"]);
 
@@ -64,7 +72,7 @@ describe("window.panda bridge", () => {
   });
 
   it("passes plain objects to the RawMessage bindings", async () => {
-    const { SaveSettings } = await import("../../wailsjs/go/main/App");
+    const { SaveSettings } = await import("../../wailsjs/go/backend/App");
     const bridge = installBridge();
     const settings = { appearance: { theme: "dark" } };
 
@@ -72,8 +80,29 @@ describe("window.panda bridge", () => {
     expect(SaveSettings).toHaveBeenCalledWith(settings);
   });
 
+  it("reads and writes the file association through the native bindings", async () => {
+    const { GetFileAssociation, SetFileAssociation } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+
+    vi.mocked(GetFileAssociation).mockResolvedValueOnce(true);
+    await expect(bridge.shell.getFileAssociation()).resolves.toBe(true);
+    expect(GetFileAssociation).toHaveBeenCalled();
+
+    await bridge.shell.setFileAssociation(true);
+    expect(SetFileAssociation).toHaveBeenCalledWith(true);
+  });
+
+  it("reads launch Markdown paths through the native binding", async () => {
+    const { GetPendingOpenPaths } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+
+    vi.mocked(GetPendingOpenPaths).mockResolvedValueOnce(["C:\\docs\\readme.md"]);
+    await expect(bridge.shell.getPendingOpenPaths()).resolves.toEqual(["C:\\docs\\readme.md"]);
+    expect(GetPendingOpenPaths).toHaveBeenCalled();
+  });
+
   it("routes confirmations to the native dialog and fails safe on error", async () => {
-    const { ConfirmAction } = await import("../../wailsjs/go/main/App");
+    const { ConfirmAction } = await import("../../wailsjs/go/backend/App");
     const bridge = installBridge();
     expect(Object.keys(bridge.ui)).toEqual(["confirm"]);
 
@@ -85,7 +114,7 @@ describe("window.panda bridge", () => {
   });
 
   it("reads file metadata as a nullable value", async () => {
-    const { StatFile } = await import("../../wailsjs/go/main/App");
+    const { StatFile } = await import("../../wailsjs/go/backend/App");
     const bridge = installBridge();
 
     vi.mocked(StatFile).mockResolvedValueOnce({ size: 1234, modifiedAt: 1 } as never);
@@ -95,7 +124,7 @@ describe("window.panda bridge", () => {
   });
 
   it("restores non-default settings from a legacy double-encoded payload", async () => {
-    const { GetSettings } = await import("../../wailsjs/go/main/App");
+    const { GetSettings } = await import("../../wailsjs/go/backend/App");
     vi.mocked(GetSettings).mockResolvedValueOnce(
       JSON.stringify({ schemaVersion: 1, appearance: { theme: "dark", fontSize: 20 } }) as never,
     );
@@ -107,7 +136,7 @@ describe("window.panda bridge", () => {
   });
 
   it("unwraps legacy double-encoded payloads on read", async () => {
-    const { GetSettings, GetSession } = await import("../../wailsjs/go/main/App");
+    const { GetSettings, GetSession } = await import("../../wailsjs/go/backend/App");
     vi.mocked(GetSettings).mockResolvedValueOnce(
       '{"schemaVersion":1,"appearance":{"theme":"dark"}}' as never,
     );

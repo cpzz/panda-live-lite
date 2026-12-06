@@ -8,7 +8,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { Handlers } from "mdast-util-to-hast";
-import { katexMacros, singleDollarEnabled } from "../../services/math-settings";
+import { singleDollarEnabled } from "../../services/math-settings";
 import { t } from "../../i18n";
 import { createSlugger } from "../../shared/slug";
 import type { MdNode } from "./md-node";
@@ -186,7 +186,7 @@ interface BuiltProcessors {
   annotated: ReturnType<typeof buildProcessor>;
 }
 
-/** 处理器按数学设置（宏、单美元开关）缓存；设置变化时重建。见 doc/design.md §9.2、§15.3。 */
+/** 处理器按单美元开关缓存；设置变化时重建。见 doc/design.md §9.2、§15.3。 */
 let builtProcessors: BuiltProcessors | null = null;
 let builtSignature = "";
 
@@ -201,14 +201,14 @@ function buildProcessor(annotate: boolean, singleDollar: boolean) {
     // 输出前由 DOMPurify 白名单过滤，因此不会引入脚本或事件属性。
     .use(remarkRehype, { allowDangerousHtml: true, handlers: mystHandlers as unknown as Handlers })
     .use(rehypeHeadingSlug)
-    .use(rehypeKatex, { macros: katexMacros() });
+    .use(rehypeKatex);
   return annotate
     ? processor.use(rehypeSourceLines).use(rehypeStringify, { allowDangerousHtml: true })
     : processor.use(rehypeStringify, { allowDangerousHtml: true });
 }
 
 function getProcessors(): BuiltProcessors {
-  const signature = `${singleDollarEnabled() ? "1" : "0"}\u0000${JSON.stringify(katexMacros())}`;
+  const signature = singleDollarEnabled() ? "1" : "0";
   if (!builtProcessors || builtSignature !== signature) {
     builtProcessors = {
       base: buildProcessor(false, singleDollarEnabled()),

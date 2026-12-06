@@ -22,6 +22,10 @@ const EN: Record<string, string> = {
   "选择文件树根目录": "Choose file tree root",
   打开文件夹: "Open folder",
   设置: "Settings",
+  通用: "General",
+  "关联 Markdown 文件": "Associate Markdown files",
+  "将 .md 和 .markdown 文件默认用本应用打开（仅当前用户）":
+    "Open .md and .markdown files with this app by default (current user only)",
   文件树: "File tree",
   文件: "Files",
   "选择根目录": "Choose root folder",
@@ -50,8 +54,6 @@ const EN: Record<string, string> = {
   复位设置: "Reset settings",
   设置分区: "Settings sections",
   外观: "Appearance",
-  数学: "Math",
-  隐私: "Privacy",
   关于: "About",
   主题: "Theme",
   浅色: "Light",
@@ -61,7 +63,6 @@ const EN: Record<string, string> = {
   界面语言: "Language",
   跟随系统: "Follow system",
   "解析 $…$ 单美元内联公式": "Parse $...$ single-dollar inline math",
-  "KaTeX 宏（每行一条）": "KaTeX macros (one per line)",
   日志级别: "Log level",
   "本应用不上传文件内容；所有解析均在本地完成。":
     "File contents are never uploaded; all parsing happens locally.",

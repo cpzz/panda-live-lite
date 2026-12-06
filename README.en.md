@@ -67,9 +67,12 @@ npm test
 
 ```text
 panda-live-lite/
-├── main.go, app.go          # Wails entry point and Go backend bindings
+├── main.go                  # Minimal entry point calling backend.Run()
 ├── wails.json               # Wails project configuration
 ├── build/                   # Icons, Windows build assets, build/bin output
+├── backend/                 # Go backend implementation package
+│   ├── run.go, app.go       # Wails startup configuration and bindings
+│   └── frontend/dist/       # Vite output embedded by the Go backend
 ├── doc/plan.md              # Implementation plan and verification record
 └── frontend/
     ├── src/app/             # Layout, sidebar, tabs, preview, settings, icons
