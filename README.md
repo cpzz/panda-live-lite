@@ -9,8 +9,9 @@ Panda Live Lite is a small, read-only Markdown viewer built with Wails 2 (Go + s
 - **Read-only Markdown preview** — GFM tables and task lists, math via KaTeX, MathML, heading anchors and in-page navigation, MyST tab sets, and sanitized HTML.
 - **Syntax highlighting** — Shiki with an explicit language allowlist; unknown languages fall back to plain text instead of loading extra grammars.
 - **Workspace** — multiple folder roots, lazy-loaded file tree filtered to Markdown, drag and drop of files and folders onto the window.
-- **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced.
-- **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar, status bar showing the full path of the active document.
+- **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
+- **Window and title bar** — frameless custom title bar: drag to move the window, with minimize / maximize (restore) / close controls on the right.
+- **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the status bar has the settings action at the far left, followed by a `|` divider and the full path of the active document.
 - **Find** — `Ctrl+F` opens the find toolbar with case-sensitive, whole-word and regex options; changes are applied as CSS custom highlights without modifying the rendered DOM.
 - **Settings** — appearance, math, privacy and about; persisted to `%APPDATA%\Panda Live Lite\settings.json`.
 - **Bilingual UI** — Simplified Chinese and English.

@@ -14,6 +14,7 @@ interface PreviewPaneProps {
   findToken: number;
   onSelectTab(path: string): void;
   onCloseTab(path: string): void;
+  onCloseAllTabs(): void;
   onToggleLock(path: string): void;
   onFindDismiss(): void;
   onOpenLocalFile(href: string, fromPath: string): void;
@@ -29,6 +30,7 @@ export function PreviewPane({
   findToken,
   onSelectTab,
   onCloseTab,
+  onCloseAllTabs,
   onToggleLock,
   onFindDismiss,
   onOpenLocalFile,
@@ -102,6 +104,7 @@ export function PreviewPane({
           activePath={activePath}
           onSelect={onSelectTab}
           onClose={onCloseTab}
+          onCloseAll={onCloseAllTabs}
           onToggleLock={onToggleLock}
         />
       </div>

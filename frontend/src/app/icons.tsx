@@ -75,6 +75,16 @@ const ICONS = {
       <path d="M12 3v18" />
     </>
   ),
+  list: (
+    <>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </>
+  ),
   "list-tree": (
     <>
       <path d="M3 6h18" />
@@ -103,6 +113,14 @@ const ICONS = {
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
       <path d="M3 3v5h5" />
+    </>
+  ),
+  minimize: <path d="M5 12h14" />,
+  maximize: <rect x="5" y="5" width="14" height="14" rx="1" />,
+  restore: (
+    <>
+      <path d="M8 3h11a2 2 0 0 1 2 2v11" />
+      <path d="M3 8h11a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V8Z" />
     </>
   ),
   palette: (

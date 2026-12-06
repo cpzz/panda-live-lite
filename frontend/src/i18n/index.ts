@@ -9,6 +9,11 @@ const EN: Record<string, string> = {
   文档标签: "Document tabs",
   "向左滚动标签": "Scroll tabs left",
   "向右滚动标签": "Scroll tabs right",
+  标签滚动: "Scroll tabs",
+  全部标签: "All tabs",
+  关闭全部: "Close all",
+  "确定关闭全部 {0} 个标签吗？": "Close all {0} tabs?",
+  当前: "Current",
   关闭: "Close",
   "关闭 {0}": "Close {0}",
   "打开 Markdown 文件": "Open Markdown file",
@@ -93,6 +98,9 @@ const EN: Record<string, string> = {
   关闭预览面板: "Close preview pane",
   松开以打开文件或文件夹: "Drop to open a file or folder",
   "仅支持 Markdown 文件与文件夹。": "Only Markdown files and folders are supported.",
+  最小化: "Minimize",
+  最大化: "Maximize",
+  还原: "Restore",
 };
 
 /** Chinese is the source language; missing English falls back to Chinese. */

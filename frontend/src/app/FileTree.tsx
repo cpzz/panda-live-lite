@@ -239,48 +239,44 @@ export function FileTree({
       </div>
       {error && <div className="sidebar-error">{error}</div>}
       <div className="sidebar-scroll" ref={scrollRef}>
-        {rootPaths.length === 0 ? (
-          <p className="sidebar-empty">{t("点击「添加文件夹」选择 Markdown 目录。")}</p>
-        ) : (
-          rootPaths.map((root) => {
-            const isOpen = expanded.has(root);
-            return (
-              <div key={root} className="tree-root">
-                <div className="tree-row root-row" data-root={root}>
-                  <button
-                    type="button"
-                    className="tree-toggle"
-                    aria-label={isOpen ? t("折叠") : t("展开")}
-                    aria-expanded={isOpen}
-                    onClick={() => toggle(root)}
-                  >
-                    <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="tree-label"
-                    title={root}
-                    onClick={() => toggle(root)}
-                  >
-                    <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
-                    <span className="tree-name">{baseName(root)}</span>
-                    {loading.has(root) && <span className="tree-loading">{t("加载中")}…</span>}
-                  </button>
-                  <button
-                    type="button"
-                    className="tree-action"
-                    aria-label={t("移除 {0}", root)}
-                    title={t("移除 {0}", root)}
-                    onClick={() => onRemoveRoot(root)}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
-                </div>
-                {isOpen && (children.get(root) ?? []).map((entry) => renderNode(entry, 1))}
+        {rootPaths.map((root) => {
+          const isOpen = expanded.has(root);
+          return (
+            <div key={root} className="tree-root">
+              <div className="tree-row root-row" data-root={root}>
+                <button
+                  type="button"
+                  className="tree-toggle"
+                  aria-label={isOpen ? t("折叠") : t("展开")}
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(root)}
+                >
+                  <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="tree-label"
+                  title={root}
+                  onClick={() => toggle(root)}
+                >
+                  <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
+                  <span className="tree-name">{baseName(root)}</span>
+                  {loading.has(root) && <span className="tree-loading">{t("加载中")}…</span>}
+                </button>
+                <button
+                  type="button"
+                  className="tree-action"
+                  aria-label={t("移除 {0}", root)}
+                  title={t("移除 {0}", root)}
+                  onClick={() => onRemoveRoot(root)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
               </div>
-            );
-          })
-        )}
+              {isOpen && (children.get(root) ?? []).map((entry) => renderNode(entry, 1))}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

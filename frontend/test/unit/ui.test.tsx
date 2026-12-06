@@ -1,10 +1,11 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileTree } from "../../src/app/FileTree";
 import { SettingsDialog } from "../../src/app/SettingsDialog";
 import { StatusBar } from "../../src/app/StatusBar";
-import { TabBar } from "../../src/app/TabBar";
+import { TabBar, orderDocuments } from "../../src/app/TabBar";
+import type { OpenDocument } from "../../src/app/TabBar";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import type { PandaBridge } from "../../src/shared/bridge";
 
@@ -30,11 +31,16 @@ function clickButton(element: HTMLElement, label: string): void {
   act(() => button.click());
 }
 
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
 afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
   container = null;
   root = null;
+  vi.restoreAllMocks();
 });
 
 describe("Lite viewer UI", () => {
@@ -69,6 +75,7 @@ describe("Lite viewer UI", () => {
     expect(element.textContent).toContain("解析 $…$ 单美元内联公式");
     clickButton(element, "关于");
     expect(element.querySelector(".about-title svg")).not.toBeNull();
+    expect(element.querySelector(".about-mark")?.getAttribute("width")).toBe("56");
     expect(element.textContent).toContain("基于 Wails 的只读 Markdown 预览器。");
 
     const footer = element.querySelector(".dialog-footer");
@@ -81,30 +88,46 @@ describe("Lite viewer UI", () => {
     expect(closeCalls).toBe(1);
   });
 
-  it("puts the active document full path first in the status bar", () => {
+  it("puts the settings action and divider before the full path in the status bar", () => {
+    let settingsCalls = 0;
     const element = mount(
       <StatusBar
         document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
         lineCount={42}
+        onOpenSettings={() => {
+          settingsCalls += 1;
+        }}
       />,
     );
 
-    expect(element.querySelector(".statusbar")?.firstElementChild?.className).toBe("status-path");
+    const children = [...(element.querySelector(".statusbar")?.children ?? [])];
+    expect(children.map((item) => item.className)).toEqual([
+      "status-action",
+      "status-divider",
+      "status-path",
+      "status-lines",
+    ]);
     expect(element.querySelector(".status-path")?.textContent?.trim()).toBe("C:\\docs\\readme.md");
     expect(element.querySelector(".status-readonly")).toBeNull();
     expect(element.textContent).toContain("42 行");
+    clickButton(element, "设置");
+    expect(settingsCalls).toBe(1);
   });
 
-  it("offers lock/unlock and close on each read-only document tab", () => {
+  it("shows the tab icon before the label with grouped scroll and all-tabs actions", () => {
+    let selectedPath = "";
     const element = mount(
       <TabBar
         documents={[
           { path: "C:\\docs\\readme.md", name: "readme.md", locked: false },
           { path: "C:\\docs\\locked.md", name: "locked.md", locked: true },
         ]}
-        activePath="C:\\docs\\readme.md"
-        onSelect={() => {}}
+        activePath={"C:\\docs\\readme.md"}
+        onSelect={(path) => {
+          selectedPath = path;
+        }}
         onClose={() => {}}
+        onCloseAll={() => {}}
         onToggleLock={() => {}}
       />,
     );
@@ -114,19 +137,26 @@ describe("Lite viewer UI", () => {
       "向左滚动标签",
       "向右滚动标签",
     ]);
-    const actions = [...element.querySelectorAll("button:not(.tab-scroll-button)")].map((button) =>
-      (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
+    const actionsGroup = element.querySelector(".tabstrip-actions");
+    expect(actionsGroup?.lastElementChild?.classList.contains("tab-all-tabs")).toBe(true);
+    expect(actionsGroup?.querySelector(".tab-scroll-group")).not.toBeNull();
+    expect(actionsGroup?.querySelector(".tabstrip-divider")).not.toBeNull();
+
+    const tabs = [...element.querySelectorAll(".tab-item")];
+    expect(tabs[0]?.firstElementChild?.classList.contains("tab-pin-slot")).toBe(true);
+    expect(tabs[0]?.children[1]?.classList.contains("tab-label")).toBe(true);
+    const actions = [...element.querySelectorAll("button.tab-pin-slot, button.tab-label, button.tab-action")].map(
+      (button) => (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
     );
     expect(actions).toEqual([
-      "readme.md",
       "锁定 readme.md",
+      "readme.md",
       "关闭 readme.md",
-      "locked.md",
       "解锁 locked.md",
+      "locked.md",
       "关闭 locked.md",
     ]);
     const slots = [...element.querySelectorAll(".tab-pin-slot")];
-    expect(slots).toHaveLength(2);
     expect(slots[0]?.querySelector(".tab-file-icon")).not.toBeNull();
     expect(slots[0]?.querySelector(".tab-pin-badge")).toBeNull();
     expect(slots[1]?.querySelector(".tab-pin-badge")).not.toBeNull();
@@ -136,21 +166,139 @@ describe("Lite viewer UI", () => {
       button.getAttribute("aria-label")?.startsWith("关闭"),
     );
     expect(closeButtons[1]?.disabled).toBe(true);
+
+    const allButton = element.querySelector<HTMLButtonElement>(".tab-all-button");
+    expect(allButton?.textContent).toBe("");
+    expect(allButton?.querySelectorAll("svg")).toHaveLength(1);
+
+    clickButton(element, "全部标签");
+    const menu = document.querySelector(".tab-all-menu");
+    expect(menu?.querySelectorAll(".tab-all-open")).toHaveLength(2);
+    expect(menu?.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
+    expect(menu?.lastElementChild?.classList.contains("tab-menu-footer")).toBe(true);
+    expect(menu?.querySelector(".tab-all-list .tab-menu-footer")).toBeNull();
+    expect(menu?.querySelector(".tab-menu-mark")?.textContent).toBe("当前");
+    const lockedItem = [...(menu?.querySelectorAll<HTMLElement>(".tab-all-open") ?? [])].find((item) =>
+      item.textContent?.includes("locked.md"),
+    );
+    const unlockedItem = [...(menu?.querySelectorAll<HTMLElement>(".tab-all-open") ?? [])].find((item) =>
+      item.textContent?.includes("readme.md"),
+    );
+    expect(lockedItem?.querySelector(".tab-menu-glyph .tab-menu-badge")).not.toBeNull();
+    expect(unlockedItem?.querySelector(".tab-menu-glyph .tab-menu-badge")).toBeNull();
+    expect(menu?.querySelector(".tab-menu-pin")).toBeNull();
+    const menuItem = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])].find(
+      (button) => button.textContent?.includes("locked.md"),
+    );
+    expect(menuItem).toBeDefined();
+    act(() => menuItem!.click());
+    expect(selectedPath).toBe("C:\\docs\\locked.md");
+    expect(document.querySelector(".tab-all-menu")).toBeNull();
     expect(element.textContent).not.toMatch(/保存|导出|Git|所见即所得/);
   });
 
-  it("hides tab scroll buttons when no document is open", () => {
+  it("scrolls the active tab into view when selection changes", () => {
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+    const documents: OpenDocument[] = [
+      { path: "C:\\docs\\a.md", name: "a.md", locked: false },
+      { path: "C:\\docs\\b.md", name: "b.md", locked: false },
+    ];
+    mount(
+      <TabBar
+        documents={documents}
+        activePath={documents[0]!.path}
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {}}
+        onToggleLock={() => {}}
+      />,
+    );
+
+    expect(scrollSpy).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    expect((scrollSpy.mock.instances[0] as HTMLElement | undefined)?.className).toBe("tab-item active");
+  });
+
+  it("orders locked tabs first by lock sequence and unlocked tabs by open order", () => {
+    const documents: OpenDocument[] = [
+      { path: "a.md", name: "a.md", locked: true, lockOrder: 2 },
+      { path: "b.md", name: "b.md", locked: false },
+      { path: "c.md", name: "c.md", locked: true, lockOrder: 1 },
+      { path: "d.md", name: "d.md", locked: false },
+    ];
+
+    expect(orderDocuments(documents).map((item) => item.path)).toEqual([
+      "c.md",
+      "a.md",
+      "b.md",
+      "d.md",
+    ]);
+    expect(documents.map((item) => item.path)).toEqual(["a.md", "b.md", "c.md", "d.md"]);
+  });
+
+  it("hides tab actions entirely when no document is open", () => {
     const element = mount(
       <TabBar
         documents={[]}
         activePath=""
         onSelect={() => {}}
         onClose={() => {}}
+        onCloseAll={() => {}}
         onToggleLock={() => {}}
       />,
     );
 
-    expect(element.querySelectorAll(".tab-scroll-button")).toHaveLength(0);
+    expect(element.querySelector(".tabstrip-actions")).toBeNull();
+    expect(element.querySelector(".tab-all-button")).toBeNull();
+    expect(document.querySelector(".tab-all-menu")).toBeNull();
+  });
+
+  it("confirms before closing all unlocked tabs", () => {
+    let closeAllCalls = 0;
+    const confirmSpy = vi.spyOn(globalThis, "confirm").mockReturnValue(true);
+    const element = mount(
+      <TabBar
+        documents={[
+          { path: "C:\\docs\\readme.md", name: "readme.md", locked: false },
+          { path: "C:\\docs\\locked.md", name: "locked.md", locked: true },
+        ]}
+        activePath="C:\\docs\\readme.md"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {
+          closeAllCalls += 1;
+        }}
+        onToggleLock={() => {}}
+      />,
+    );
+
+    clickButton(element, "全部标签");
+    const footer = document.querySelector(".tab-menu-footer");
+    expect(footer?.querySelector("button")?.disabled).toBe(false);
+    act(() => footer!.querySelector("button")!.click());
+    expect(confirmSpy).toHaveBeenCalledWith("确定关闭全部 1 个标签吗？");
+    expect(closeAllCalls).toBe(1);
+    expect(document.querySelector(".tab-all-menu")).toBeNull();
+  });
+
+  it("keeps tabs open when the close-all confirmation is cancelled", () => {
+    let closeAllCalls = 0;
+    vi.spyOn(globalThis, "confirm").mockReturnValue(false);
+    const element = mount(
+      <TabBar
+        documents={[{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }]}
+        activePath="C:\\docs\\readme.md"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {
+          closeAllCalls += 1;
+        }}
+        onToggleLock={() => {}}
+      />,
+    );
+
+    clickButton(element, "全部标签");
+    act(() => document.querySelector<HTMLButtonElement>(".tab-menu-action")!.click());
+    expect(closeAllCalls).toBe(0);
   });
 
   it("renders multiple workspace roots with toolbar actions", async () => {
@@ -193,5 +341,22 @@ describe("Lite viewer UI", () => {
     expect(element.textContent).toContain("notes");
     expect(element.textContent).toContain("a.md");
     expect(element.textContent).not.toContain("未选择文件夹");
+  });
+
+  it("does not show an empty-folder hint in the workspace", () => {
+    const element = mount(
+      <FileTree
+        bridge={{} as PandaBridge}
+        rootPaths={[]}
+        activePath=""
+        onOpenFile={() => {}}
+        onOpenFileDialog={() => {}}
+        onAddRoot={() => {}}
+        onRemoveRoot={() => {}}
+      />,
+    );
+
+    expect(element.querySelectorAll(".tree-root")).toHaveLength(0);
+    expect(element.textContent).not.toContain("选择 Markdown 目录");
   });
 });

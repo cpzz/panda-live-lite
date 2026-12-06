@@ -176,7 +176,7 @@ export function SettingsDialog({
             {section === "about" && (
               <section className="settings-section">
                 <h3 className="about-title">
-                  <PandaMark size={22} />
+                  <PandaMark size={56} className="about-mark" />
                   <span>Panda Live Lite</span>
                 </h3>
                 <p className="settings-note">{t("基于 Wails 的只读 Markdown 预览器。")}</p>

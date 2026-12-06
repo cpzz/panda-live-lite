@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
-import { OnFileDrop, OnFileDropOff } from "../wailsjs/runtime/runtime";
+import {
+  OnFileDrop,
+  OnFileDropOff,
+  Quit,
+  WindowIsMaximised,
+  WindowMinimise,
+  WindowToggleMaximise,
+} from "../wailsjs/runtime/runtime";
 import { Icon, PandaMark } from "./app/icons";
 import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { StatusBar } from "./app/StatusBar";
-import type { OpenDocument } from "./app/TabBar";
+import { orderDocuments, type OpenDocument } from "./app/TabBar";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
 import type { OutlineItem } from "./services/outline";
@@ -41,11 +48,33 @@ function Main() {
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
+  const [maximised, setMaximised] = useState(false);
   const dropDepthRef = useRef(0);
+  const lockSequenceRef = useRef(0);
+
+  // Window controls only exist inside the Wails runtime; hidden in browser dev.
+  const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
 
   useEffect(() => {
     void settingsStore.load(bridge);
   }, []);
+
+  useEffect(() => {
+    if (!wailsWindow) return;
+    void WindowIsMaximised().then(setMaximised);
+    const onResize = (): void => {
+      void WindowIsMaximised().then(setMaximised);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [wailsWindow]);
+
+  // Frameless Wails window: the web title bar is the application title bar.
+  const titleBarDrag = useMemo(
+    () => ({ "--wails-draggable": "drag" }) as CSSProperties,
+    [],
+  );
+  const noDrag = useMemo(() => ({ "--wails-draggable": "no-drag" }) as CSSProperties, []);
 
   const mathSignature = settings ? mathOptionsSignature() : "";
   const activeDocument = documents.find((document) => document.path === activePath);
@@ -141,9 +170,30 @@ function Main() {
     });
   };
 
+  const closeAllTabs = (): void => {
+    const kept = documents.filter((item) => item.locked);
+    if (kept.length === documents.length) return;
+    const removed = new Set(documents.filter((item) => !item.locked).map((item) => item.path));
+    setDocuments(kept);
+    if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
+    setContents((previous) => {
+      const updated = new Map(previous);
+      removed.forEach((path) => updated.delete(path));
+      return updated;
+    });
+  };
+
   const toggleLock = (path: string): void => {
+    const target = documents.find((item) => item.path === path);
+    if (!target) return;
+    const locking = !target.locked;
+    const lockOrder = locking ? ++lockSequenceRef.current : undefined;
     setDocuments((previous) =>
-      previous.map((item) => (item.path === path ? { ...item, locked: !item.locked } : item)),
+      orderDocuments(
+        previous.map((item) =>
+          item.path === path ? { ...item, locked: locking, lockOrder } : item,
+        ),
+      ),
     );
   };
 
@@ -180,8 +230,8 @@ function Main() {
 
   return (
     <div className="app" style={shellDropTarget}>
-      <header className="app-header">
-        <div className="toolbar-start">
+      <header className="app-header" style={titleBarDrag}>
+        <div className="toolbar-start" style={noDrag}>
           <button
             type="button"
             className="icon-button toolbar-icon"
@@ -225,17 +275,38 @@ function Main() {
           <PandaMark size={19} />
           <span className="brand-name">{t("Panda Live Lite")}</span>
         </div>
-        <div className="toolbar-end">
-          <span className="toolbar-divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="icon-button toolbar-icon"
-            aria-label={t("设置")}
-            title={t("设置")}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Icon name="settings" size={17} />
-          </button>
+        <div className="toolbar-end" style={noDrag}>
+          {wailsWindow && (
+            <div className="window-controls">
+              <button
+                type="button"
+                className="window-control"
+                aria-label={t("最小化")}
+                title={t("最小化")}
+                onClick={() => WindowMinimise()}
+              >
+                <Icon name="minimize" size={12} />
+              </button>
+              <button
+                type="button"
+                className="window-control"
+                aria-label={maximised ? t("还原") : t("最大化")}
+                title={maximised ? t("还原") : t("最大化")}
+                onClick={() => WindowToggleMaximise()}
+              >
+                <Icon name={maximised ? "restore" : "maximize"} size={12} />
+              </button>
+              <button
+                type="button"
+                className="window-control close"
+                aria-label={t("关闭")}
+                title={t("关闭")}
+                onClick={() => Quit()}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {error && <div className="app-error">{error}</div>}
@@ -294,6 +365,7 @@ function Main() {
             findToken={findToken}
             onSelectTab={setActivePath}
             onCloseTab={closeTab}
+            onCloseAllTabs={closeAllTabs}
             onToggleLock={toggleLock}
             onFindDismiss={() => {}}
             onOpenLocalFile={onOpenLocalFile}
@@ -302,7 +374,11 @@ function Main() {
         </main>
       </div>
 
-      <StatusBar document={activeDocument} lineCount={countLines(activeContent)} />
+      <StatusBar
+        document={activeDocument}
+        lineCount={countLines(activeContent)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       {settingsOpen && (
         <SettingsDialog

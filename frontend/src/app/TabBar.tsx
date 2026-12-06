@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { Icon } from "./icons";
 
@@ -6,6 +7,16 @@ export interface OpenDocument {
   path: string;
   name: string;
   locked: boolean;
+  lockOrder?: number;
+}
+
+/** Locked tabs first, ordered by the sequence in which they were locked. */
+export function orderDocuments(documents: OpenDocument[]): OpenDocument[] {
+  const locked = documents
+    .filter((document) => document.locked)
+    .sort((a, b) => (a.lockOrder ?? 0) - (b.lockOrder ?? 0));
+  const unlocked = documents.filter((document) => !document.locked);
+  return [...locked, ...unlocked];
 }
 
 interface TabBarProps {
@@ -13,14 +24,20 @@ interface TabBarProps {
   activePath: string;
   onSelect(path: string): void;
   onClose(path: string): void;
+  onCloseAll(): void;
   onToggleLock(path: string): void;
 }
 
-/** Document tabs with always-visible scroll buttons and per-tab lock/unlock actions. */
-export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock }: TabBarProps) {
+/** Document tabs with grouped scroll controls and an all-tabs menu. */
+export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, onToggleLock }: TabBarProps) {
+  const closableCount = documents.filter((document) => !document.locked).length;
+
   const scrollRef = useRef<HTMLDivElement>(null);
+  const allTabsButtonRef = useRef<HTMLButtonElement>(null);
+  const allTabsMenuRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [allTabsAnchor, setAllTabsAnchor] = useState<{ top: number; right: number } | null>(null);
 
   const updateScrollState = useCallback(() => {
     const element = scrollRef.current;
@@ -33,6 +50,33 @@ export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock 
     updateScrollState();
   }, [documents, updateScrollState]);
 
+  // Keep the active tab visible when it changes or tabs are reordered (e.g. locking).
+  // The inline key also covers the all-tabs menu and workspace file selection paths.
+  const tabLayoutKey = documents.map((document) => `${document.path}:${document.locked}`).join("|");
+  useEffect(() => {
+    scrollRef.current
+      ?.querySelector<HTMLElement>(".tab-item.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activePath, tabLayoutKey]);
+
+  useEffect(() => {
+    if (!allTabsAnchor) return;
+    const closeOnOutside = (event: MouseEvent): void => {
+      const target = event.target as Node;
+      if (allTabsButtonRef.current?.contains(target) || allTabsMenuRef.current?.contains(target)) return;
+      setAllTabsAnchor(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setAllTabsAnchor(null);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [allTabsAnchor]);
+
   const scrollTabs = (direction: -1 | 1): void => {
     const element = scrollRef.current;
     if (!element) return;
@@ -44,18 +88,6 @@ export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock 
 
   return (
     <div className="tabstrip">
-      {documents.length > 0 && (
-        <button
-          type="button"
-          className="tab-scroll-button"
-          aria-label={t("向左滚动标签")}
-          title={t("向左滚动标签")}
-          disabled={!canScrollLeft}
-          onClick={() => scrollTabs(-1)}
-        >
-          <Icon name="chevron-left" size={14} />
-        </button>
-      )}
       <div
         className="tabstrip-tabs"
         ref={scrollRef}
@@ -78,14 +110,6 @@ export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock 
             >
               <button
                 type="button"
-                className="tab-label"
-                onClick={() => onSelect(document.path)}
-                title={document.path}
-              >
-                {document.name}
-              </button>
-              <button
-                type="button"
                 className="tab-pin-slot"
                 aria-label={lockLabel}
                 title={lockLabel}
@@ -104,6 +128,14 @@ export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock 
               </button>
               <button
                 type="button"
+                className="tab-label"
+                onClick={() => onSelect(document.path)}
+                title={document.path}
+              >
+                {document.name}
+              </button>
+              <button
+                type="button"
                 className="tab-action"
                 aria-label={t("关闭 {0}", document.name)}
                 title={document.locked ? t("锁定标签不可关闭") : t("关闭")}
@@ -117,16 +149,108 @@ export function TabBar({ documents, activePath, onSelect, onClose, onToggleLock 
         })}
       </div>
       {documents.length > 0 && (
-        <button
-          type="button"
-          className="tab-scroll-button"
-          aria-label={t("向右滚动标签")}
-          title={t("向右滚动标签")}
-          disabled={!canScrollRight}
-          onClick={() => scrollTabs(1)}
-        >
-          <Icon name="chevron-right" size={14} />
-        </button>
+        <div className="tabstrip-actions">
+          <div className="tab-scroll-group" role="group" aria-label={t("标签滚动")}>
+            <button
+              type="button"
+              className="tab-scroll-button"
+              aria-label={t("向左滚动标签")}
+              title={t("向左滚动标签")}
+              disabled={!canScrollLeft}
+              onClick={() => scrollTabs(-1)}
+            >
+              <Icon name="chevron-left" size={14} />
+            </button>
+            <button
+              type="button"
+              className="tab-scroll-button"
+              aria-label={t("向右滚动标签")}
+              title={t("向右滚动标签")}
+              disabled={!canScrollRight}
+              onClick={() => scrollTabs(1)}
+            >
+              <Icon name="chevron-right" size={14} />
+            </button>
+          </div>
+          <span className="tabstrip-divider" aria-hidden="true" />
+          <div className="tab-all-tabs">
+            <button
+              ref={allTabsButtonRef}
+              type="button"
+              className="tab-all-button"
+              aria-label={t("全部标签")}
+              title={t("全部标签")}
+              aria-expanded={allTabsAnchor !== null}
+              onClick={() => {
+                if (allTabsAnchor) {
+                  setAllTabsAnchor(null);
+                  return;
+                }
+                const rect = allTabsButtonRef.current?.getBoundingClientRect();
+                if (!rect) return;
+                setAllTabsAnchor({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
+              }}
+            >
+              <Icon name="list" size={15} />
+            </button>
+            {allTabsAnchor &&
+              createPortal(
+                <div
+                  ref={allTabsMenuRef}
+                  className="tab-all-menu"
+                  role="menu"
+                  aria-label={t("全部标签")}
+                  style={{ top: allTabsAnchor.top, right: allTabsAnchor.right }}
+                >
+                  <div className="tab-all-list">
+                    {documents.map((document) => {
+                      const active = document.path === activePath;
+                      return (
+                        <div key={document.path} className={active ? "tab-all-item active" : "tab-all-item"}>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="tab-all-open"
+                            title={document.path}
+                            onClick={() => {
+                              onSelect(document.path);
+                              setAllTabsAnchor(null);
+                            }}
+                          >
+                            <span className="tab-menu-glyph">
+                              <Icon name="file-text" size={13} className="tab-menu-icon" />
+                              {document.locked && <Icon name="lock" size={9} className="tab-menu-badge" />}
+                            </span>
+                            <span className="tab-menu-name">{document.name}</span>
+                            {active && <span className="tab-menu-mark">{t("当前")}</span>}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="tab-menu-footer">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tab-menu-action"
+                      disabled={closableCount === 0}
+                      title={closableCount === 0 ? t("锁定标签不可关闭") : t("关闭全部")}
+                      onClick={() => {
+                        setAllTabsAnchor(null);
+                        if (closableCount === 0) return;
+                        if (!globalThis.confirm(t("确定关闭全部 {0} 个标签吗？", closableCount))) return;
+                        onCloseAll();
+                      }}
+                    >
+                      <Icon name="close" size={12} />
+                      {t("关闭全部")}
+                    </button>
+                  </div>
+                </div>,
+                document.body,
+              )}
+          </div>
+        </div>
       )}
     </div>
   );
