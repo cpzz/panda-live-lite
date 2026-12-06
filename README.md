@@ -1,86 +1,86 @@
 # Panda Live Lite
 
-[简体中文](README.zh-CN.md) | English
+[English](README.en.md) | 简体中文
 
-Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find, and session restore.
+Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。
 
-## Highlights
+## 主要特性
 
-- **Complete rendering** — GFM tables and task lists, math via KaTeX, MathML, heading anchors and in-page navigation, MyST tab sets, and sanitized HTML.
-- **Syntax highlighting** — Shiki with an explicit language allowlist; unknown languages fall back to plain text instead of loading extra grammars.
-- **Workspace** — multiple folder roots, lazy-loaded file tree filtered to Markdown, drag and drop of files and folders onto the window.
-- **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist. Stored in `%APPDATA%\Panda Live Lite\session.json`.
-- **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
-- **Window and title bar** — frameless custom title bar: drag to move the window, with minimize / maximize (restore) / close controls on the right.
-- **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the status bar has the settings action at the far left, followed by a `|` divider, the full path of the active document, and its file size and last modified time.
-- **Find** — `Ctrl+F` opens the find toolbar with case-sensitive, whole-word and regex options; changes are applied as CSS custom highlights without modifying the rendered DOM.
-- **Settings** — appearance, math, privacy and about; persisted to `%APPDATA%\Panda Live Lite\settings.json`.
-- **Bilingual UI** — Simplified Chinese and English.
+- **完整排版** —— GFM 表格与任务列表、数学公式与 MathML、标题锚点与页内跳转、MyST 页签。
+- **代码高亮** —— 覆盖常见语言；未收录的语言以纯文本显示。
+- **工作区** —— 支持多个文件夹根目录，文件树只显示 Markdown 文件；支持把文件或文件夹拖入窗口打开。
+- **会话恢复** —— 自动记住上次打开的工作区文件夹、文档标签（含锁定状态与顺序）和当前文件；重启后自动恢复，已失效的路径会跳过。
+- **文档标签** —— 可同时打开多个文档并锁定/解锁；锁定的标签不可关闭，也不会被新文件替换。文件图标显示在名称前；标签超出宽度时使用右侧成组的左右按钮滚动；「全部标签」图标按钮可打开可滚动的文档列表，底部固定「关闭全部」，关闭前会确认并保留锁定标签。
+- **窗口与标题栏** —— 无边框标题栏，可拖动窗口，右上角提供最小化 / 最大化（还原）/ 关闭按钮，关闭时会确认。
+- **导航** —— 边栏提供「工作区 / 大纲」双标签且可折叠；状态栏最左侧是设置入口，后接 `|` 分隔栏、当前文档的完整路径，以及文件大小与最后修改时间。
+- **查找** —— `Ctrl+F` 打开查找工具栏，支持区分大小写、全词匹配与正则。
+- **设置** —— 外观、数学、隐私、关于四个分区，改动即时生效。
+- **双语界面** —— 简体中文与英文。
 
-## Scope
+## 功能范围
 
-Supported: `.md` and `.markdown` files only (case-insensitive), up to 32 MiB each. Shebang-based format detection is intentionally not used.
+仅支持 `.md` 与 `.markdown` 文件（扩展名大小写不敏感）。
 
-Not included: editing, source view, Git, HTML/PDF export, diagrams, PDF/Office preview, extensions.
+不包含：编辑与源码视图、Git、HTML/PDF 导出、图表渲染、PDF/Office 预览、扩展系统。
 
-## Requirements
+## 环境要求
 
-| Component | Requirement |
+| 组件 | 要求 |
 |---|---|
-| OS | Windows 10/11 with the WebView2 Runtime (included in Windows 11 and up-to-date Windows 10) |
-| Go | 1.26 or newer |
-| Node.js / npm | Node 20.19+ or 22.12+ (validated with 22.23.4 / 10.9.9) |
+| 操作系统 | Windows 10/11，需 WebView2 Runtime（Windows 11 与较新的 Windows 10 已自带） |
+| Go | 1.26 或更高 |
+| Node.js / npm | Node 20.19+ 或 22.12+（已在 22.23.4 / 10.9.9 验证） |
 | Wails CLI | v2.17.1 |
 
-No MSVC or gcc toolchain is needed on Windows.
+Windows 上不需要 MSVC 或 gcc 工具链。
 
-## Build from source
+## 从源码编译
 
 ```bash
-# Install the Wails CLI (make sure %USERPROFILE%\go\bin is on PATH)
+# 安装 Wails CLI（确保 %USERPROFILE%\go\bin 在 PATH 中）
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
 
-# If the official Go proxy is unreachable, use a mirror first:
+# 若官方 Go 代理不可达，可先设置镜像：
 go env -w GOPROXY=https://goproxy.cn,direct
 
-# Build the executable. Wails installs frontend dependencies and regenerates
-# the JS/TS bindings automatically, so no separate frontend build is needed.
+# 生成 exe：Wails 会自动安装前端依赖并重新生成 JS/TS 绑定，
+# 无需单独执行前端构建命令。
 wails build
-# -> build/bin/panda-live-lite.exe (about 15 MiB)
+# -> build/bin/panda-live-lite.exe（约 15 MiB）
 ```
 
-## Tests
+## 测试
 
 ```bash
 go test ./...
 go vet ./...
 ```
 
-Frontend tests need the generated bindings; run `wails build` once first, then:
+前端测试依赖生成的绑定，需先运行一次 `wails build`，然后：
 
 ```bash
 cd frontend
 npm test
 ```
 
-## Project layout
+## 目录结构
 
 ```text
 panda-live-lite/
-├── main.go, app.go          # Wails entry point and Go backend bindings
-├── wails.json               # Wails project configuration
-├── build/                   # Icons, Windows build assets, build/bin output
-├── doc/plan.md              # Implementation plan and verification record
+├── main.go, app.go          # Wails 入口与 Go 后端绑定
+├── wails.json               # Wails 项目配置
+├── build/                   # 图标、Windows 构建资源、build/bin 产物
+├── doc/plan.md              # 实施计划与验证记录
 └── frontend/
-    ├── src/app/             # Layout, sidebar, tabs, preview, settings, icons
-    ├── src/formats/markdown/# Markdown parsing and MyST directives
-    ├── src/render/          # Shiki highlighting and KaTeX setup
-    ├── src/services/        # Settings store, outline, find, theme
-    ├── src/shared/          # window.panda bridge, settings types
-    ├── src/styles/          # Theme variables and Markdown styles
-    └── test/unit/           # Vitest tests
+    ├── src/app/             # 布局、边栏、标签、预览、设置、图标
+    ├── src/formats/markdown/# Markdown 解析与 MyST 指令
+    ├── src/render/          # Shiki 高亮与 KaTeX 配置
+    ├── src/services/        # 设置存储、大纲、查找、主题
+    ├── src/shared/          # window.panda 桥接、设置类型
+    ├── src/styles/          # 主题变量与 Markdown 样式
+    └── test/unit/           # Vitest 单元测试
 ```
 
-## Runtime dependencies
+## 运行时依赖
 
-The executable embeds the frontend assets and needs no Node.js, Go or third-party runtime libraries. The only system dependency is the WebView2 Runtime, which must be present on the target machine.
+exe 已内嵌前端资源，不需要 Node.js、Go 或第三方运行库。唯一系统依赖是 WebView2 Runtime，目标机器需预先具备该运行时。

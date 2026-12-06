@@ -76,6 +76,32 @@ func TestReadTextFileDoesNotModifySource(t *testing.T) {
 			before.ModTime(), before.Size(), after.ModTime(), after.Size())
 	}
 }
+
+func TestReadTextFileHasNoSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "large.md")
+	const largeSize = 33 * 1024 * 1024 // verify large files are not rejected
+
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("create large file: %v", err)
+	}
+	if err := file.Truncate(largeSize); err != nil {
+		t.Fatalf("truncate large file: %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("close large file: %v", err)
+	}
+
+	got, err := NewApp().ReadTextFile(path)
+	if err != nil {
+		t.Fatalf("ReadTextFile(large file) error = %v", err)
+	}
+	if len(got) != largeSize {
+		t.Errorf("ReadTextFile(large file) length = %d, want %d", len(got), largeSize)
+	}
+}
+
 func TestListMarkdownDirectoryFiltersFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "readme.md"), "# Readme\n")

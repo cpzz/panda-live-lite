@@ -294,19 +294,11 @@ func (a *App) OpenDirectoryDialog() (string, error) {
 	})
 }
 
-// ReadTextFile reads a Markdown file as UTF-8 text with a size guard.
+// ReadTextFile reads a Markdown file as UTF-8 text. No size ceiling is
+// imposed; very large files simply take longer to read and render.
 func (a *App) ReadTextFile(path string) (string, error) {
 	if !isMarkdownPath(path) {
 		return "", errors.New("only Markdown files are supported")
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	// 32 MiB guard keeps the read-only viewer responsive on huge files.
-	const maxBytes = 32 * 1024 * 1024
-	if info.Size() > maxBytes {
-		return "", errors.New("file is too large to open")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
