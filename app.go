@@ -94,10 +94,10 @@ func closeConfirmed(result string, labels closeDialogLabels) bool {
 	return normalized == "yes" || normalized == strings.ToLower(labels.Confirm)
 }
 
-// beforeClose is registered as the Wails OnBeforeClose hook. Returning true
-// prevents the exit; it covers the window close button, Alt+F4, the taskbar
-// menu and the in-app close button (which calls runtime.Quit).
-func (a *App) beforeClose(ctx context.Context) bool {
+// askQuestion shows the native question dialog used for all confirmations.
+// The caller supplies the localized title and message; buttons and the safe
+// default focus follow the saved UI language.
+func askQuestion(ctx context.Context, title, message string) (bool, error) {
 	labels := closeDialogLabelsForLanguage(currentUILanguage())
 	// Wails maps "no" to MB_DEFBUTTON2 on Windows; keep the safe choice focused.
 	defaultButton := "no"
@@ -106,16 +106,35 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	}
 	result, err := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
 		Type:          wailsruntime.QuestionDialog,
-		Title:         labels.Title,
-		Message:       labels.Message,
+		Title:         title,
+		Message:       message,
 		Buttons:       []string{labels.Confirm, labels.Cancel},
 		DefaultButton: defaultButton,
 		CancelButton:  labels.Cancel,
 	})
 	if err != nil {
+		return false, err
+	}
+	return closeConfirmed(result, labels), nil
+}
+
+// beforeClose is registered as the Wails OnBeforeClose hook. Returning true
+// prevents the exit; it covers the window close button, Alt+F4, the taskbar
+// menu and the in-app close button (which calls runtime.Quit).
+func (a *App) beforeClose(ctx context.Context) bool {
+	labels := closeDialogLabelsForLanguage(currentUILanguage())
+	confirmed, err := askQuestion(ctx, labels.Title, labels.Message)
+	if err != nil {
 		return false // a dialog failure must not trap the user in the app
 	}
-	return !closeConfirmed(result, labels)
+	return !confirmed
+}
+
+// ConfirmAction shows the same native dialog as the exit confirmation for an
+// in-app action. The renderer supplies the localized title and message; the
+// returned error lets the caller fail safe when the dialog cannot be shown.
+func (a *App) ConfirmAction(title, message string) (bool, error) {
+	return askQuestion(a.ctx, title, message)
 }
 
 // DroppedPath is the renderer-facing description of a dropped file or folder.

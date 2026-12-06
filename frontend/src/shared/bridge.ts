@@ -33,6 +33,10 @@ export interface PandaBridge {
     /** Open a URL with the system default handler (http/https/mailto/tel only). */
     openExternal(url: string): Promise<void>;
   };
+  ui: {
+    /** Native confirmation with the same placement as the exit dialog. */
+    confirm(title: string, message: string): Promise<boolean>;
+  };
 }
 
 /** Metadata for an open Markdown document, supplied by the Go backend. */
@@ -119,6 +123,15 @@ function createBridge(): PandaBridge {
     shell: {
       async openExternal(url) {
         await goMain.OpenExternal(url);
+      },
+    },
+    ui: {
+      async confirm(title, message) {
+        try {
+          return await goMain.ConfirmAction(title, message);
+        } catch {
+          return false; // a dialog failure must never trigger a destructive action
+        }
       },
     },
   };

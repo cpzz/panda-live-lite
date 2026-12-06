@@ -268,9 +268,8 @@ describe("Lite viewer UI", () => {
     expect(document.querySelector(".tab-all-menu")).toBeNull();
   });
 
-  it("confirms before closing all unlocked tabs", () => {
+  it("closes all unlocked tabs from the all-tabs menu", () => {
     let closeAllCalls = 0;
-    const confirmSpy = vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     const element = mount(
       <TabBar
         documents={[
@@ -291,18 +290,16 @@ describe("Lite viewer UI", () => {
     const footer = document.querySelector(".tab-menu-footer");
     expect(footer?.querySelector("button")?.disabled).toBe(false);
     act(() => footer!.querySelector("button")!.click());
-    expect(confirmSpy).toHaveBeenCalledWith("确定关闭全部 1 个标签吗？");
     expect(closeAllCalls).toBe(1);
     expect(document.querySelector(".tab-all-menu")).toBeNull();
   });
 
-  it("keeps tabs open when the close-all confirmation is cancelled", () => {
+  it("disables close-all when every tab is locked", () => {
     let closeAllCalls = 0;
-    vi.spyOn(globalThis, "confirm").mockReturnValue(false);
     const element = mount(
       <TabBar
-        documents={[{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }]}
-        activePath="C:\\docs\\readme.md"
+        documents={[{ path: "C:\\docs\\locked.md", name: "locked.md", locked: true }]}
+        activePath="C:\\docs\\locked.md"
         onSelect={() => {}}
         onClose={() => {}}
         onCloseAll={() => {
@@ -313,7 +310,9 @@ describe("Lite viewer UI", () => {
     );
 
     clickButton(element, "全部标签");
-    act(() => document.querySelector<HTMLButtonElement>(".tab-menu-action")!.click());
+    const action = document.querySelector<HTMLButtonElement>(".tab-menu-action")!;
+    expect(action.disabled).toBe(true);
+    act(() => action.click());
     expect(closeAllCalls).toBe(0);
   });
 
@@ -374,5 +373,31 @@ describe("Lite viewer UI", () => {
 
     expect(element.querySelectorAll(".tree-root")).toHaveLength(0);
     expect(element.textContent).not.toContain("选择 Markdown 目录");
+  });
+
+  it("delegates workspace folder removal to the owner for confirmation", async () => {
+    let removed = "";
+    const bridge = {
+      fs: { listDirectory: vi.fn(async () => []) },
+    } as unknown as PandaBridge;
+    const element = mount(
+      <FileTree
+        bridge={bridge}
+        rootPaths={["C:\\docs"]}
+        activePath=""
+        onOpenFile={() => {}}
+        onOpenFileDialog={() => {}}
+        onAddRoot={() => {}}
+        onRemoveRoot={(path) => {
+          removed = path;
+        }}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    clickButton(element, "移除 C:\\docs");
+    expect(removed).toBe("C:\\docs");
   });
 });

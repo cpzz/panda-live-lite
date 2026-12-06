@@ -12,6 +12,7 @@ const EN: Record<string, string> = {
   标签滚动: "Scroll tabs",
   全部标签: "All tabs",
   关闭全部: "Close all",
+  关闭全部标签: "Close all tabs",
   "确定关闭全部 {0} 个标签吗？": "Close all {0} tabs?",
   当前: "Current",
   关闭: "Close",
@@ -42,6 +43,8 @@ const EN: Record<string, string> = {
   添加文件夹: "Add folder",
   添加工作区文件夹: "Add workspace folder",
   "移除 {0}": "Remove {0}",
+  从工作区移除文件夹: "Remove folder from workspace",
+  "确定从工作区移除「{0}」吗？": "Remove \"{0}\" from the workspace?",
   "打开 Markdown 文件或添加文件夹开始只读预览。":
     "Open a Markdown file or add a folder to start reading.",
   复位设置: "Reset settings",

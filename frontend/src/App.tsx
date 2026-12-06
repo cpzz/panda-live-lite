@@ -211,9 +211,15 @@ function Main() {
     });
   };
 
-  const closeAllTabs = (): void => {
+  const closeAllTabs = async (): Promise<void> => {
     const kept = documents.filter((item) => item.locked);
     if (kept.length === documents.length) return;
+    const closableCount = documents.length - kept.length;
+    const confirmed = await bridge.ui.confirm(
+      t("关闭全部标签"),
+      t("确定关闭全部 {0} 个标签吗？", closableCount),
+    );
+    if (!confirmed) return;
     const removed = new Set(documents.filter((item) => !item.locked).map((item) => item.path));
     setDocuments(kept);
     if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
@@ -222,6 +228,15 @@ function Main() {
       removed.forEach((path) => updated.delete(path));
       return updated;
     });
+  };
+
+  const removeRoot = async (path: string): Promise<void> => {
+    const confirmed = await bridge.ui.confirm(
+      t("从工作区移除文件夹"),
+      t("确定从工作区移除「{0}」吗？", baseName(path)),
+    );
+    if (!confirmed) return;
+    setRootPaths((previous) => previous.filter((item) => item !== path));
   };
 
   const toggleLock = (path: string): void => {
@@ -393,7 +408,7 @@ function Main() {
             onOpenFile={(path) => void openPath(path)}
             onOpenFileDialog={() => void openFile()}
             onAddRoot={() => void pickRoot()}
-            onRemoveRoot={(path) => setRootPaths((previous) => previous.filter((item) => item !== path))}
+            onRemoveRoot={(path) => void removeRoot(path)}
             onSelectHeading={jumpToActiveHeading}
           />
         )}

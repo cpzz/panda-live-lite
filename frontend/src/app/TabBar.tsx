@@ -238,7 +238,6 @@ export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, o
                       onClick={() => {
                         setAllTabsAnchor(null);
                         if (closableCount === 0) return;
-                        if (!globalThis.confirm(t("确定关闭全部 {0} 个标签吗？", closableCount))) return;
                         onCloseAll();
                       }}
                     >

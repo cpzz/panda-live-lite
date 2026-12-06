@@ -12,6 +12,7 @@ vi.mock("../../wailsjs/go/main/App", () => ({
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
   OpenExternal: vi.fn(async () => undefined),
+  ConfirmAction: vi.fn(async () => true),
 }));
 
 import { SettingsStore } from "../../src/services/settings-store";
@@ -21,7 +22,7 @@ describe("window.panda bridge", () => {
   it("installs one read-only bridge instance", () => {
     const first = installBridge();
     expect(installBridge()).toBe(first);
-    expect(Object.keys(first).sort()).toEqual(["fs", "session", "settings", "shell"]);
+    expect(Object.keys(first).sort()).toEqual(["fs", "session", "settings", "shell", "ui"]);
   });
 
   it("exposes only read capabilities", () => {
@@ -69,6 +70,18 @@ describe("window.panda bridge", () => {
 
     await bridge.settings.update(settings);
     expect(SaveSettings).toHaveBeenCalledWith(settings);
+  });
+
+  it("routes confirmations to the native dialog and fails safe on error", async () => {
+    const { ConfirmAction } = await import("../../wailsjs/go/main/App");
+    const bridge = installBridge();
+    expect(Object.keys(bridge.ui)).toEqual(["confirm"]);
+
+    await expect(bridge.ui.confirm("Title", "Message")).resolves.toBe(true);
+    expect(ConfirmAction).toHaveBeenCalledWith("Title", "Message");
+
+    vi.mocked(ConfirmAction).mockRejectedValueOnce(new Error("dialog failed"));
+    await expect(bridge.ui.confirm("Title", "Message")).resolves.toBe(false);
   });
 
   it("reads file metadata as a nullable value", async () => {
