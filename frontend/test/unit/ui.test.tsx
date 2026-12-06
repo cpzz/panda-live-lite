@@ -76,7 +76,10 @@ describe("Lite viewer UI", () => {
     clickButton(element, "关于");
     expect(element.querySelector(".about-title svg")).not.toBeNull();
     expect(element.querySelector(".about-mark")?.getAttribute("width")).toBe("56");
-    expect(element.textContent).toContain("基于 Wails 的只读 Markdown 预览器。");
+    expect(element.textContent).toContain(
+      "Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。",
+    );
+    expect(element.textContent).not.toContain("只读");
 
     const footer = element.querySelector(".dialog-footer");
     expect(footer?.textContent).toContain("复位设置");

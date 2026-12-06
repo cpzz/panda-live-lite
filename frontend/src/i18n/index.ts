@@ -62,7 +62,7 @@ const EN: Record<string, string> = {
   日志级别: "Log level",
   "本应用不上传文件内容；所有解析均在本地完成。":
     "File contents are never uploaded; all parsing happens locally.",
-  "基于 Wails 的只读 Markdown 预览器。": "A read-only Markdown viewer built with Wails.",
+  "Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。": "Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find, and session restore.",
   版本: "Version",
   技术栈: "Stack",
   能力: "Features",

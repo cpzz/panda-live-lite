@@ -2,11 +2,11 @@
 
 [简体中文](README.zh-CN.md) | English
 
-Panda Live Lite is a small, read-only Markdown viewer built with Wails 2 (Go + system WebView2) and React/TypeScript. It is the lightweight companion to Panda Live: local preview only, with no editor, Git, export or diagram rendering.
+Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find, and session restore.
 
 ## Highlights
 
-- **Read-only Markdown preview** — GFM tables and task lists, math via KaTeX, MathML, heading anchors and in-page navigation, MyST tab sets, and sanitized HTML.
+- **Complete rendering** — GFM tables and task lists, math via KaTeX, MathML, heading anchors and in-page navigation, MyST tab sets, and sanitized HTML.
 - **Syntax highlighting** — Shiki with an explicit language allowlist; unknown languages fall back to plain text instead of loading extra grammars.
 - **Workspace** — multiple folder roots, lazy-loaded file tree filtered to Markdown, drag and drop of files and folders onto the window.
 - **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist. Stored in `%APPDATA%\Panda Live Lite\session.json`.

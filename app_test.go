@@ -268,3 +268,79 @@ func TestOpenExternalRejectsUnsupportedSchemes(t *testing.T) {
 		}
 	}
 }
+
+func TestCloseDialogLabels(t *testing.T) {
+	zh := closeDialogLabelsForLanguage("zh")
+	if zh.Title == "" || zh.Message == "" || zh.Confirm != "是" || zh.Cancel != "否" {
+		t.Errorf("Chinese labels = %+v, want complete text with 是/否", zh)
+	}
+	en := closeDialogLabelsForLanguage("en")
+	if en.Title == "" || en.Message == "" || en.Confirm != "Yes" || en.Cancel != "No" {
+		t.Errorf("English labels = %+v, want complete text with Yes/No", en)
+	}
+	if got := closeDialogLabelsForLanguage("system"); got != zh {
+		t.Errorf("system labels = %+v, want Chinese fallback %+v", got, zh)
+	}
+}
+
+func TestCloseConfirmed(t *testing.T) {
+	en := closeDialogLabelsForLanguage("en")
+	for _, result := range []string{"Yes", "yes", " YES "} {
+		if !closeConfirmed(result, en) {
+			t.Errorf("closeConfirmed(%q) = false, want true", result)
+		}
+	}
+	for _, result := range []string{"No", "no", "", "Error"} {
+		if closeConfirmed(result, en) {
+			t.Errorf("closeConfirmed(%q) = true, want false", result)
+		}
+	}
+
+	zh := closeDialogLabelsForLanguage("zh")
+	if !closeConfirmed("是", zh) || !closeConfirmed("Yes", zh) {
+		t.Error("Chinese dialog should accept both 是 and Windows Yes")
+	}
+	if closeConfirmed("否", zh) || closeConfirmed("No", zh) {
+		t.Error("Chinese dialog should reject both 否 and Windows No")
+	}
+}
+
+func TestUILanguageFromSettings(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "empty", raw: "", want: "zh"},
+		{name: "invalid", raw: "{", want: "zh"},
+		{name: "default", raw: `{"appearance":{}}`, want: "zh"},
+		{name: "system", raw: `{"appearance":{"language":"system"}}`, want: "zh"},
+		{name: "english", raw: `{"appearance":{"language":"en"}}`, want: "en"},
+		{name: "legacy double encoded", raw: `"{\"appearance\":{\"language\":\"en\"}}"`, want: "en"},
+	}
+	for _, tc := range cases {
+		if got := uiLanguageFromSettings([]byte(tc.raw)); got != tc.want {
+			t.Errorf("uiLanguageFromSettings(%s) = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
+	configDir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", configDir)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", configDir)
+	}
+
+	app := NewApp()
+	if got := currentUILanguage(); got != "zh" {
+		t.Fatalf("currentUILanguage() before save = %q, want zh", got)
+	}
+	if err := app.SaveSettings(json.RawMessage(`{"appearance":{"language":"en"}}`)); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+	if got := currentUILanguage(); got != "en" {
+		t.Errorf("currentUILanguage() after save = %q, want en", got)
+	}
+}

@@ -26,6 +26,98 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 }
 
+// closeDialogLabels holds the localized strings for the exit confirmation.
+type closeDialogLabels struct {
+	Title   string
+	Message string
+	Confirm string
+	Cancel  string
+}
+
+// closeDialogLabelsForLanguage maps a UI language preference to dialog text.
+// "system" and unknown values fall back to Chinese, matching the renderer default.
+func closeDialogLabelsForLanguage(language string) closeDialogLabels {
+	if language == "en" {
+		return closeDialogLabels{
+			Title:   "Quit Panda Live Lite",
+			Message: "Are you sure you want to quit Panda Live Lite?",
+			Confirm: "Yes",
+			Cancel:  "No",
+		}
+	}
+	return closeDialogLabels{
+		Title:   "退出 Panda Live Lite",
+		Message: "确定要退出 Panda Live Lite 吗？",
+		Confirm: "是",
+		Cancel:  "否",
+	}
+}
+
+// uiLanguageFromSettings extracts appearance.language from a settings payload.
+// Legacy payloads were double-encoded as a JSON string, so one unwrap is allowed.
+func uiLanguageFromSettings(data []byte) string {
+	var payload struct {
+		Appearance struct {
+			Language string `json:"language"`
+		} `json:"appearance"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		var encoded string
+		if err := json.Unmarshal(data, &encoded); err == nil {
+			_ = json.Unmarshal([]byte(encoded), &payload)
+		}
+	}
+	if payload.Appearance.Language == "en" {
+		return "en"
+	}
+	return "zh"
+}
+
+// currentUILanguage reads the saved language preference, defaulting to Chinese.
+func currentUILanguage() string {
+	path, err := settingsPath()
+	if err != nil {
+		return "zh"
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "zh"
+	}
+	return uiLanguageFromSettings(data)
+}
+
+// closeConfirmed reports whether the dialog result means "quit".
+// Windows returns "Yes"/"No" regardless of the displayed button text, while
+// other platforms return the button label, so both forms are accepted.
+func closeConfirmed(result string, labels closeDialogLabels) bool {
+	normalized := strings.ToLower(strings.TrimSpace(result))
+	return normalized == "yes" || normalized == strings.ToLower(labels.Confirm)
+}
+
+// beforeClose is registered as the Wails OnBeforeClose hook. Returning true
+// prevents the exit; it covers the window close button, Alt+F4, the taskbar
+// menu and the in-app close button (which calls runtime.Quit).
+func (a *App) beforeClose(ctx context.Context) bool {
+	labels := closeDialogLabelsForLanguage(currentUILanguage())
+	// Wails maps "no" to MB_DEFBUTTON2 on Windows; keep the safe choice focused.
+	defaultButton := "no"
+	if labels.Cancel == "No" {
+		defaultButton = "No"
+	}
+	result, err := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+		Type:          wailsruntime.QuestionDialog,
+		Title:         labels.Title,
+		Message:       labels.Message,
+		Buttons:       []string{labels.Confirm, labels.Cancel},
+		DefaultButton: defaultButton,
+		CancelButton:  labels.Cancel,
+	})
+	if err != nil {
+		return false // a dialog failure must not trap the user in the app
+	}
+	return !closeConfirmed(result, labels)
+}
+
 // DroppedPath is the renderer-facing description of a dropped file or folder.
 type DroppedPath struct {
 	Path       string `json:"path"`

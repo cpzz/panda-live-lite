@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文
 
-Panda Live Lite 是基于 Wails 2（Go + 系统 WebView2）与 React/TypeScript 的轻量级只读 Markdown 预览器，是 Panda Live 的轻量版本：只做本地预览，不含编辑器、Git、导出和图表渲染。
+Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。
 
 ## 主要特性
 
-- **只读 Markdown 预览** —— GFM 表格与任务列表、KaTeX 数学公式、MathML、标题锚点与页内跳转、MyST 页签，以及经过消毒的 HTML。
+- **完整排版** —— GFM 表格与任务列表、KaTeX 数学公式、MathML、标题锚点与页内跳转、MyST 页签，以及经过消毒的 HTML。
 - **代码高亮** —— Shiki 使用显式语言白名单；白名单外的语言退化为纯文本，不额外加载语法包。
 - **工作区** —— 支持多个文件夹根目录，文件树按需加载且只显示 Markdown；支持把文件或文件夹拖入窗口打开。
 - **会话恢复** —— 自动记住上次打开的工作区文件夹、文档标签（含锁定状态与顺序）和当前文件；重启后自动恢复，已失效的路径会跳过。会话保存在 `%APPDATA%\Panda Live Lite\session.json`。
