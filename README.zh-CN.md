@@ -31,50 +31,36 @@ Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公�
 | Go | 1.26 或更高 |
 | Node.js / npm | Node 20.19+ 或 22.12+（已在 22.23.4 / 10.9.9 验证） |
 | Wails CLI | v2.17.1 |
-| NSIS | 仅 `wails build -nsis` 需要，要求 `makensis` 在 `PATH` 中 |
 
 Windows 上不需要 MSVC 或 gcc 工具链。
 
 ## 从源码编译
 
 ```bash
-# 1. 安装 Wails CLI（确保 %USERPROFILE%\go\bin 在 PATH 中）
+# 安装 Wails CLI（确保 %USERPROFILE%\go\bin 在 PATH 中）
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
 
 # 若官方 Go 代理不可达，可先设置镜像：
 go env -w GOPROXY=https://goproxy.cn,direct
 
-# 2. 安装前端依赖
-cd frontend
-npm install
-cd ..
-
-# 3. 检查环境
-wails doctor
-
-# 4. 开发模式（热更新，原生窗口 + Go 绑定）
-wails dev
-
-# 5. 生成生产版 exe
+# 生成 exe：Wails 会自动安装前端依赖并重新生成 JS/TS 绑定，
+# 无需单独执行前端构建命令。
 wails build
 # -> build/bin/panda-live-lite.exe（约 15 MiB）
-
-# 6. 可选：生成 NSIS 安装包（内含 WebView2 引导程序）
-wails build -nsis
-# -> build/bin/panda-live-lite-amd64-installer.exe（约 7 MiB）
 ```
-
-注意：`frontend/` 目录下的 `npm run dev` 只是在浏览器中启动 Vite，没有 `window.panda` 桥接、没有原生文件对话框，也不支持原生拖放，不能当作应用运行。请使用 `wails dev` 或生成的 exe。
 
 ## 测试
 
 ```bash
 go test ./...
 go vet ./...
+```
 
+前端测试依赖生成的绑定，需先运行一次 `wails build`，然后：
+
+```bash
 cd frontend
 npm test
-npm run build
 ```
 
 ## 目录结构
@@ -83,7 +69,7 @@ npm run build
 panda-live-lite/
 ├── main.go, app.go          # Wails 入口与 Go 后端绑定
 ├── wails.json               # Wails 项目配置
-├── build/                   # 图标、Windows 安装包资源、build/bin 产物
+├── build/                   # 图标、Windows 构建资源、build/bin 产物
 ├── doc/plan.md              # 实施计划与验证记录
 └── frontend/
     ├── src/app/             # 布局、边栏、标签、预览、设置、图标
@@ -97,4 +83,4 @@ panda-live-lite/
 
 ## 运行时依赖
 
-exe 已内嵌前端资源，不需要 Node.js、Go 或第三方运行库。唯一系统依赖是 WebView2 Runtime：NSIS 安装包内附 `MicrosoftEdgeWebview2Setup.exe`，检测到缺失时会自动引导安装；单独分发 exe 时，目标机器需预先具备该运行时。
+exe 已内嵌前端资源，不需要 Node.js、Go 或第三方运行库。唯一系统依赖是 WebView2 Runtime，目标机器需预先具备该运行时。
