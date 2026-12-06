@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PandaBridge } from "../../src/shared/bridge";
+import {
+  buildSession,
+  EMPTY_SESSION,
+  maxLockOrder,
+  parseSession,
+  SESSION_SCHEMA_VERSION,
+} from "../../src/shared/session";
+import { loadSession, restoreSession, saveSession } from "../../src/services/session-store";
+
+function bridgeWith(overrides: Partial<PandaBridge> = {}): PandaBridge {
+  return {
+    session: {
+      get: vi.fn(async () => null),
+      save: vi.fn(async () => null),
+    },
+    fs: {
+      openFile: vi.fn(async () => ""),
+      openDirectory: vi.fn(async () => ""),
+      readText: vi.fn(async () => ""),
+      stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
+      listDirectory: vi.fn(async () => []),
+      classifyDroppedPaths: vi.fn(async () => []),
+    },
+    shell: { openExternal: vi.fn(async () => {}) },
+    ...overrides,
+  } as PandaBridge;
+}
+
+describe("Lite session schema", () => {
+  it("returns an empty session for missing or malformed payloads", () => {
+    expect(parseSession(null)).toEqual(EMPTY_SESSION);
+    expect(parseSession("not an object")).toEqual(EMPTY_SESSION);
+    expect(parseSession({ rootPaths: "C:\\docs" })).toEqual(EMPTY_SESSION);
+  });
+
+  it("sanitizes paths, locks and active document on load", () => {
+    const parsed = parseSession({
+      rootPaths: ["C:\\docs", "C:\\docs", "", 42, "D:\\notes"],
+      documents: [
+        { path: "C:\\docs\\a.md", name: "a.md", locked: true, lockOrder: 3 },
+        { path: "", name: "bad.md", locked: false },
+        { path: "C:\\docs\\b.md", name: "b.md", locked: "yes" },
+        null,
+      ],
+      activePath: "missing.md",
+    });
+
+    expect(parsed.schemaVersion).toBe(SESSION_SCHEMA_VERSION);
+    expect(parsed.rootPaths).toEqual(["C:\\docs", "D:\\notes"]);
+    expect(parsed.documents).toEqual([
+      { path: "C:\\docs\\a.md", name: "a.md", locked: true, lockOrder: 3 },
+      { path: "C:\\docs\\b.md", name: "b.md", locked: false, lockOrder: undefined },
+    ]);
+    expect(parsed.activePath).toBe("C:\\docs\\a.md");
+  });
+
+  it("drops duplicate documents and keeps lock order when building a snapshot", () => {
+    const snapshot = buildSession({
+      rootPaths: ["C:\\docs"],
+      documents: [
+        { path: "a.md", name: "a.md", locked: true, lockOrder: 2 },
+        { path: "a.md", name: "a.md", locked: true, lockOrder: 2 },
+        { path: "b.md", name: "b.md", locked: false },
+      ],
+      activePath: "b.md",
+    });
+
+    expect(snapshot.documents.map((item) => item.path)).toEqual(["a.md", "b.md"]);
+    expect(snapshot.activePath).toBe("b.md");
+    expect(maxLockOrder(snapshot.documents)).toBe(2);
+  });
+});
+
+describe("Lite session store", () => {
+  it("loads through the bridge and falls back on failure", async () => {
+    const payload = { rootPaths: ["C:\\docs"], documents: [], activePath: "" };
+    const ok = bridgeWith({ session: { get: vi.fn(async () => payload), save: vi.fn(async () => null) } });
+    expect((await loadSession(ok)).rootPaths).toEqual(["C:\\docs"]);
+
+    const failing = bridgeWith({
+      session: { get: vi.fn(async () => { throw new Error("unreadable"); }), save: vi.fn(async () => null) },
+    });
+    expect(await loadSession(failing)).toEqual(EMPTY_SESSION);
+  });
+
+  it("drops roots and documents that no longer exist", async () => {
+    const bridge = bridgeWith({
+      fs: {
+        openFile: vi.fn(async () => ""),
+        openDirectory: vi.fn(async () => ""),
+        readText: vi.fn(async (path: string) => {
+          if (path === "C:\\docs\\gone.md") throw new Error("missing");
+          return `# ${path}`;
+        }),
+        stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
+        listDirectory: vi.fn(async (path: string) => {
+          if (path === "D:\\gone") throw new Error("missing");
+          return [];
+        }),
+        classifyDroppedPaths: vi.fn(async () => []),
+      },
+    });
+    const session = parseSession({
+      rootPaths: ["C:\\docs", "D:\\gone"],
+      documents: [
+        { path: "C:\\docs\\a.md", name: "a.md", locked: true, lockOrder: 1 },
+        { path: "C:\\docs\\gone.md", name: "gone.md", locked: false },
+      ],
+      activePath: "C:\\docs\\gone.md",
+    });
+
+    const result = await restoreSession(bridge, session);
+    expect(result.session.rootPaths).toEqual(["C:\\docs"]);
+    expect(result.session.documents.map((item) => item.path)).toEqual(["C:\\docs\\a.md"]);
+    expect(result.session.activePath).toBe("C:\\docs\\a.md");
+    expect(result.contents.get("C:\\docs\\a.md")).toBe("# C:\\docs\\a.md");
+    expect(result.contents.has("C:\\docs\\gone.md")).toBe(false);
+  });
+
+  it("saves through the bridge without propagating errors", async () => {
+    const save = vi.fn(async () => null);
+    await saveSession(bridgeWith({ session: { get: vi.fn(async () => null), save } }), EMPTY_SESSION);
+    expect(save).toHaveBeenCalledWith(EMPTY_SESSION);
+
+    const failing = vi.fn(async () => { throw new Error("disk full"); });
+    await expect(
+      saveSession(
+        bridgeWith({ session: { get: vi.fn(async () => null), save: failing } }),
+        EMPTY_SESSION,
+      ),
+    ).resolves.toBeUndefined();
+  });
+});

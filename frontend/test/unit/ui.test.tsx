@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileTree } from "../../src/app/FileTree";
 import { SettingsDialog } from "../../src/app/SettingsDialog";
-import { StatusBar } from "../../src/app/StatusBar";
+import { formatFileSize, formatModifiedAt, StatusBar } from "../../src/app/StatusBar";
 import { TabBar, orderDocuments } from "../../src/app/TabBar";
 import type { OpenDocument } from "../../src/app/TabBar";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
@@ -93,6 +93,7 @@ describe("Lite viewer UI", () => {
     const element = mount(
       <StatusBar
         document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: Date.UTC(2026, 11, 6, 2, 30) }}
         lineCount={42}
         onOpenSettings={() => {
           settingsCalls += 1;
@@ -105,13 +106,25 @@ describe("Lite viewer UI", () => {
       "status-action",
       "status-divider",
       "status-path",
+      "status-meta",
       "status-lines",
     ]);
     expect(element.querySelector(".status-path")?.textContent?.trim()).toBe("C:\\docs\\readme.md");
+    expect(element.querySelector(".status-meta")?.textContent).toContain("2.0 KB");
+    expect(element.querySelector(".status-meta")?.textContent).toContain("2026");
     expect(element.querySelector(".status-readonly")).toBeNull();
     expect(element.textContent).toContain("42 行");
     clickButton(element, "设置");
     expect(settingsCalls).toBe(1);
+  });
+
+  it("formats status bar size and timestamp values", () => {
+    expect(formatFileSize(512)).toBe("512 B");
+    expect(formatFileSize(2048)).toBe("2.0 KB");
+    expect(formatFileSize(3 * 1024 * 1024)).toBe("3.0 MB");
+    expect(formatFileSize(-1)).toBe("-");
+    expect(formatModifiedAt(0)).toBe("-");
+    expect(formatModifiedAt(Date.UTC(2026, 11, 6, 2, 30))).toContain("2026");
   });
 
   it("shows the tab icon before the label with grouped scroll and all-tabs actions", () => {

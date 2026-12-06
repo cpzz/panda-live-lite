@@ -6,6 +6,10 @@ export function ClassifyDroppedPaths(arg1) {
   return window['go']['main']['App']['ClassifyDroppedPaths'](arg1);
 }
 
+export function GetSession() {
+  return window['go']['main']['App']['GetSession']();
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
@@ -30,6 +34,14 @@ export function ReadTextFile(arg1) {
   return window['go']['main']['App']['ReadTextFile'](arg1);
 }
 
+export function SaveSession(arg1) {
+  return window['go']['main']['App']['SaveSession'](arg1);
+}
+
 export function SaveSettings(arg1) {
   return window['go']['main']['App']['SaveSettings'](arg1);
+}
+
+export function StatFile(arg1) {
+  return window['go']['main']['App']['StatFile'](arg1);
 }

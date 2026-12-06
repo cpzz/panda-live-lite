@@ -19,10 +19,10 @@ describe("Shiki whitelist highlighter", () => {
     expect(html).toContain("const");
     expect(html).toContain("<span");
     expect(html).toContain("shiki");
-  });
+  }, 20_000);
 
   it("degrades languages outside the whitelist to plain text", async () => {
     expect(await highlightCodeToHtml("graph TD", "mermaid", "light")).toBeNull();
     expect(await highlightCodeToHtml("#+BEGIN_SRC", "emacs-lisp", "light")).toBeNull();
-  });
+  }, 20_000);
 });

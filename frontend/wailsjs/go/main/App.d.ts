@@ -5,6 +5,8 @@ import {jsontext} from '../models';
 
 export function ClassifyDroppedPaths(arg1:Array<string>):Promise<Array<main.DroppedPath>>;
 
+export function GetSession():Promise<jsontext.Value>;
+
 export function GetSettings():Promise<jsontext.Value>;
 
 export function ListMarkdownDirectory(arg1:string):Promise<Array<main.DirectoryEntry>>;
@@ -17,4 +19,8 @@ export function OpenFileDialog():Promise<string>;
 
 export function ReadTextFile(arg1:string):Promise<string>;
 
+export function SaveSession(arg1:jsontext.Value):Promise<void>;
+
 export function SaveSettings(arg1:jsontext.Value):Promise<void>;
+
+export function StatFile(arg1:string):Promise<main.FileStat>;

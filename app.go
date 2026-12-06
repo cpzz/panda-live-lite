@@ -74,8 +74,8 @@ func isMarkdownPath(path string) bool {
 	return false
 }
 
-// settingsPath returns the settings JSON file path under the user config dir.
-func settingsPath() (string, error) {
+// configDir returns the application data directory, creating it on demand.
+func configDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -84,7 +84,25 @@ func settingsPath() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	return dir, nil
+}
+
+// settingsPath returns the settings JSON file path under the user config dir.
+func settingsPath() (string, error) {
+	dir, err := configDir()
+	if err != nil {
+		return "", err
+	}
 	return filepath.Join(dir, "settings.json"), nil
+}
+
+// sessionPath returns the session JSON file path under the user config dir.
+func sessionPath() (string, error) {
+	dir, err := configDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "session.json"), nil
 }
 
 // GetSettings reads persisted settings; returns null when absent or unreadable.
@@ -109,6 +127,34 @@ func (a *App) SaveSettings(payload json.RawMessage) error {
 		return errors.New("empty settings payload")
 	}
 	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, payload, 0o644)
+}
+
+// GetSession reads the persisted session; returns null when absent or unreadable.
+func (a *App) GetSession() (json.RawMessage, error) {
+	path, err := sessionPath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return json.RawMessage(data), nil
+}
+
+// SaveSession persists the session JSON payload.
+func (a *App) SaveSession(payload json.RawMessage) error {
+	if len(payload) == 0 {
+		return errors.New("empty session payload")
+	}
+	path, err := sessionPath()
 	if err != nil {
 		return err
 	}
@@ -156,6 +202,28 @@ func (a *App) ReadTextFile(path string) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// FileStat carries the metadata shown in the renderer status bar.
+type FileStat struct {
+	Size       int64 `json:"size"`
+	ModifiedAt int64 `json:"modifiedAt"`
+}
+
+// StatFile returns the size and modification time of an open Markdown file.
+// Timestamps are Unix milliseconds so the renderer can format them locally.
+func (a *App) StatFile(path string) (FileStat, error) {
+	if !isMarkdownPath(path) {
+		return FileStat{}, errors.New("only Markdown files are supported")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return FileStat{}, err
+	}
+	if info.IsDir() {
+		return FileStat{}, errors.New("a directory has no file metadata")
+	}
+	return FileStat{Size: info.Size(), ModifiedAt: info.ModTime().UnixMilli()}, nil
 }
 
 // DirectoryEntry describes one item in a directory listing.

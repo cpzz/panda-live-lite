@@ -121,6 +121,34 @@ func TestListMarkdownDirectoryFiltersFiles(t *testing.T) {
 	}
 }
 
+func TestStatFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "readme.md")
+	content := "# Metadata\n"
+	writeTestFile(t, path, content)
+
+	stat, err := NewApp().StatFile(path)
+	if err != nil {
+		t.Fatalf("StatFile(%q) error = %v", path, err)
+	}
+	if stat.Size != int64(len(content)) {
+		t.Errorf("StatFile() size = %d, want %d", stat.Size, len(content))
+	}
+	if stat.ModifiedAt <= 0 {
+		t.Errorf("StatFile() modifiedAt = %d, want positive Unix milliseconds", stat.ModifiedAt)
+	}
+
+	if _, err := NewApp().StatFile(filepath.Join(dir, "notes.txt")); err == nil {
+		t.Error("StatFile() expected error for a non-Markdown file")
+	}
+	if _, err := NewApp().StatFile(dir); err == nil {
+		t.Error("StatFile() expected error for a directory")
+	}
+	if _, err := NewApp().StatFile(filepath.Join(dir, "missing.md")); err == nil {
+		t.Error("StatFile() expected error for a missing file")
+	}
+}
+
 func TestSettingsPersistence(t *testing.T) {
 	configDir := t.TempDir()
 	if runtime.GOOS == "windows" {
@@ -151,6 +179,42 @@ func TestSettingsPersistence(t *testing.T) {
 	}
 	if err := app.SaveSettings(nil); err == nil {
 		t.Error("SaveSettings(nil) expected error for empty payload")
+	}
+}
+
+func TestSessionPersistence(t *testing.T) {
+	configDir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", configDir)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", configDir)
+	}
+
+	app := NewApp()
+	raw, err := app.GetSession()
+	if err != nil {
+		t.Fatalf("GetSession() before save error = %v", err)
+	}
+	if raw != nil {
+		t.Fatalf("GetSession() before save = %s, want nil", string(raw))
+	}
+
+	payload := json.RawMessage(`{"rootPaths":["C:\\docs"],"documents":[{"path":"C:\\docs\\a.md","name":"a.md","locked":true,"lockOrder":1}],"activePath":"C:\\docs\\a.md"}`)
+	if err := app.SaveSession(payload); err != nil {
+		t.Fatalf("SaveSession() error = %v", err)
+	}
+	raw, err = app.GetSession()
+	if err != nil {
+		t.Fatalf("GetSession() after save error = %v", err)
+	}
+	if string(raw) != string(payload) {
+		t.Errorf("GetSession() = %s, want %s", string(raw), string(payload))
+	}
+	if err := app.SaveSession(nil); err == nil {
+		t.Error("SaveSession(nil) expected error for empty payload")
+	}
+	if _, err := os.Stat(filepath.Join(configDir, "Panda Live Lite", "session.json")); err != nil {
+		t.Errorf("session.json not found in config dir: %v", err)
 	}
 }
 

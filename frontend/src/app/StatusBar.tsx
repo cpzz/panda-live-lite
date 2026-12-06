@@ -1,15 +1,38 @@
-import { t } from "../i18n";
+import { localeTag, t } from "../i18n";
+import type { FileStat } from "../shared/bridge";
 import type { OpenDocument } from "./TabBar";
 import { Icon } from "./icons";
 
 interface StatusBarProps {
   document: OpenDocument | undefined;
+  fileStat: FileStat | null;
   lineCount: number;
   onOpenSettings(): void;
 }
 
-/** Bottom status bar: settings action, full document path, then line count. */
-export function StatusBar({ document, lineCount, onOpenSettings }: StatusBarProps) {
+/** Compact byte count for the status bar. */
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "-";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Localised timestamp; the backend supplies Unix milliseconds. */
+export function formatModifiedAt(millis: number): string {
+  if (!Number.isFinite(millis) || millis <= 0) return "-";
+  return new Date(millis).toLocaleString(localeTag(), {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+/** Bottom status bar: settings, path, file metadata, then line count. */
+export function StatusBar({ document, fileStat, lineCount, onOpenSettings }: StatusBarProps) {
   return (
     <footer className="statusbar">
       <button
@@ -24,6 +47,11 @@ export function StatusBar({ document, lineCount, onOpenSettings }: StatusBarProp
       <span className="status-divider" aria-hidden="true" />
       <span className="status-path" title={document?.path ?? ""}>
         {document?.path || t("未打开文件")}
+      </span>
+      <span className="status-meta">
+        {fileStat
+          ? `${t("大小")} ${formatFileSize(fileStat.size)} · ${t("最后修改")} ${formatModifiedAt(fileStat.modifiedAt)}`
+          : ""}
       </span>
       <span className="status-lines">
         {document ? `${lineCount} ${t("行")}` : ""}

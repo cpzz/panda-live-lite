@@ -933,6 +933,7 @@ button {
   white-space: nowrap;
 }
 
+.status-meta,
 .status-lines {
   color: var(--statusbar-muted);
   white-space: nowrap;

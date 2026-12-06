@@ -17,8 +17,10 @@ import { orderDocuments, type OpenDocument } from "./app/TabBar";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
 import type { OutlineItem } from "./services/outline";
+import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
-import { installBridge, type PandaBridge } from "./shared/bridge";
+import { installBridge, type FileStat, type PandaBridge } from "./shared/bridge";
+import { buildSession, maxLockOrder } from "./shared/session";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
 import "./styles/theme.css";
 import "./App.css";
@@ -49,6 +51,8 @@ function Main() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [maximised, setMaximised] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [fileStat, setFileStat] = useState<FileStat | null>(null);
   const dropDepthRef = useRef(0);
   const lockSequenceRef = useRef(0);
 
@@ -56,7 +60,23 @@ function Main() {
   const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
 
   useEffect(() => {
-    void settingsStore.load(bridge);
+    let disposed = false;
+    const bootstrap = async (): Promise<void> => {
+      await settingsStore.load(bridge);
+      const saved = await loadSession(bridge);
+      const restoredSession = await restoreSession(bridge, saved);
+      if (disposed) return;
+      setRootPaths(restoredSession.session.rootPaths);
+      setDocuments(restoredSession.session.documents);
+      setContents(restoredSession.contents);
+      setActivePath(restoredSession.session.activePath);
+      lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
+      setRestored(true);
+    };
+    void bootstrap();
+    return () => {
+      disposed = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -79,6 +99,20 @@ function Main() {
   const mathSignature = settings ? mathOptionsSignature() : "";
   const activeDocument = documents.find((document) => document.path === activePath);
   const activeContent = activePath ? contents.get(activePath) ?? "" : "";
+
+  // File metadata is read from disk on every tab switch; the viewer is read-only,
+  // so a failed stat simply leaves the status field blank.
+  useEffect(() => {
+    let disposed = false;
+    setFileStat(null);
+    if (!activePath) return;
+    void bridge.fs.stat(activePath).then((stat) => {
+      if (!disposed) setFileStat(stat);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [activePath]);
 
   const addRoot = useCallback((path: string): void => {
     setRootPaths((previous) => (previous.includes(path) ? previous : [...previous, path]));
@@ -127,6 +161,13 @@ function Main() {
     }, false);
     return () => OnFileDropOff();
   }, [addRoot, openPath]);
+
+  // Persist workspace/tab state after the session has been restored, so the
+  // initial empty render cannot overwrite the saved session.
+  useEffect(() => {
+    if (!restored) return;
+    void saveSession(bridge, buildSession({ rootPaths, documents, activePath }));
+  }, [restored, rootPaths, documents, activePath]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -376,6 +417,7 @@ function Main() {
 
       <StatusBar
         document={activeDocument}
+        fileStat={fileStat}
         lineCount={countLines(activeContent)}
         onOpenSettings={() => setSettingsOpen(true)}
       />

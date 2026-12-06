@@ -33,6 +33,8 @@ const EN: Record<string, string> = {
   "隐藏大纲": "Hide outline",
   "当前文档没有标题。": "This document has no headings.",
   行: "lines",
+  大小: "Size",
+  "最后修改": "Modified",
   "未打开文件": "No file open",
   工作区工具栏: "Workspace toolbar",
   "定位文件夹": "Locate folder",

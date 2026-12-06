@@ -17,14 +17,29 @@ export interface PandaBridge {
     /** Native folder picker for the file-tree root; empty string when cancelled. */
     openDirectory(): Promise<string>;
     readText(path: string): Promise<string>;
+    /** File size and modification time; null when the path is unavailable. */
+    stat(path: string): Promise<FileStat | null>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
     /** Resolve absolute paths delivered by the native drop callback. */
     classifyDroppedPaths(paths: string[]): Promise<DroppedPath[]>;
+  };
+  session: {
+    /** Read the persisted workspace/tab session; null when absent. */
+    get(): Promise<unknown>;
+    /** Persist the workspace/tab session snapshot. */
+    save(session: unknown): Promise<unknown>;
   };
   shell: {
     /** Open a URL with the system default handler (http/https/mailto/tel only). */
     openExternal(url: string): Promise<void>;
   };
+}
+
+/** Metadata for an open Markdown document, supplied by the Go backend. */
+export interface FileStat {
+  size: number;
+  /** Unix timestamp in milliseconds. */
+  modifiedAt: number;
 }
 
 export interface DirectoryEntry {
@@ -40,15 +55,29 @@ export interface DroppedPath {
   isMarkdown: boolean;
 }
 
+/**
+ * Older builds wrote a JSON string into the Go json.RawMessage payload, so the
+ * bindings returned a double-encoded string. Unwrap it once to keep those files
+ * readable; new writes pass plain objects straight to the bindings.
+ */
+function decodeRaw(raw: unknown): unknown {
+  if (raw === null || raw === undefined || typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function createBridge(): PandaBridge {
   return {
     settings: {
       async get() {
         const raw = await goMain.GetSettings();
-        return raw ?? null;
+        return decodeRaw(raw) ?? null;
       },
       async update(settings) {
-        const payload = JSON.stringify(settings ?? {});
+        const payload = settings ?? {};
         await goMain.SaveSettings(payload);
         return settings;
       },
@@ -63,11 +92,28 @@ function createBridge(): PandaBridge {
       readText(path) {
         return goMain.ReadTextFile(path);
       },
+      async stat(path) {
+        try {
+          return (await goMain.StatFile(path)) ?? null;
+        } catch {
+          return null;
+        }
+      },
       listDirectory(path) {
         return goMain.ListMarkdownDirectory(path);
       },
       classifyDroppedPaths(paths) {
         return goMain.ClassifyDroppedPaths(paths);
+      },
+    },
+    session: {
+      async get() {
+        const raw = await goMain.GetSession();
+        return decodeRaw(raw) ?? null;
+      },
+      async save(session) {
+        await goMain.SaveSession(session ?? {});
+        return session;
       },
     },
     shell: {
