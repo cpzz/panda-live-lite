@@ -33,3 +33,41 @@ export function resolveRelativePath(baseFilePath: string, src: string): string |
 export function isExternalResource(src: string): boolean {
   return /^(?:https?:|data:|blob:)/iu.test(src.trim());
 }
+
+/**
+ * Canonicalize a local file path: normalize separators, drop empty and "."
+ * segments, resolve ".." without crossing the root, and keep the original
+ * letter case for display.
+ */
+export function normalizeDocumentPath(path: string): string {
+  const trimmed = path.trim();
+  if (!trimmed) return "";
+  if (/^[A-Za-z]:[\\/]/.test(trimmed)) {
+    return `${trimmed.slice(0, 2)}\\${normalizePathSegments(trimmed.slice(3), "\\")}`;
+  }
+  if (trimmed.startsWith("\\\\")) {
+    return `\\\\${normalizePathSegments(trimmed.slice(2), "\\")}`;
+  }
+  if (trimmed.startsWith("/")) {
+    return `/${normalizePathSegments(trimmed, "/")}`;
+  }
+  return normalizePathSegments(trimmed, trimmed.includes("\\") ? "\\" : "/");
+}
+
+function normalizePathSegments(value: string, separator: "\\" | "/"): string {
+  const stack: string[] = [];
+  for (const segment of value.split(/[\\/]/)) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (stack.length > 0) stack.pop();
+      continue;
+    }
+    stack.push(segment);
+  }
+  return stack.join(separator);
+}
+
+/** Case-insensitive identity key for two paths to the same Windows file. */
+export function documentPathKey(path: string): string {
+  return normalizeDocumentPath(path).toLowerCase();
+}

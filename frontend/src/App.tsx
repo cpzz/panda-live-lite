@@ -29,6 +29,7 @@ import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type PandaBridge } from "./shared/bridge";
 import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import { buildSession, maxLockOrder } from "./shared/session";
+import { documentPathKey, normalizeDocumentPath } from "./utils/paths";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
 import "./styles/theme.css";
 import "./App.css";
@@ -63,6 +64,7 @@ function Main() {
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
   const dropDepthRef = useRef(0);
+  const documentPathsRef = useRef(new Map<string, string>());
   const lockSequenceRef = useRef(0);
   const launchPathsRef = useRef<string[]>([]);
   const restoredRef = useRef(false);
@@ -78,6 +80,12 @@ function Main() {
       const restoredSession = await restoreSession(bridge, saved);
       if (disposed) return;
       setRootPaths(restoredSession.session.rootPaths);
+      documentPathsRef.current = new Map(
+        restoredSession.session.documents.map((document) => [
+          documentPathKey(document.path),
+          document.path,
+        ]),
+      );
       setDocuments(restoredSession.session.documents);
       setContents(restoredSession.contents);
       setActivePath(restoredSession.session.activePath);
@@ -135,15 +143,25 @@ function Main() {
   const openPath = useCallback(
     async (path: string, folderHint?: string): Promise<void> => {
       setError("");
+      // Links can carry "./" or "../" segments and a different letter case
+      // than the file tree. Canonicalize once so every opening route shares
+      // the same tab identity.
+      const canonical = normalizeDocumentPath(path);
+      if (!canonical) return;
       try {
-        const text = await bridge.fs.readText(path);
-        setContents((previous) => new Map(previous).set(path, text));
+        const text = await bridge.fs.readText(canonical);
+        // Keep the existing tab's stored spelling so the active path still
+        // matches its document when only case or separators differ.
+        const key = documentPathKey(canonical);
+        const targetPath = documentPathsRef.current.get(key) ?? canonical;
+        documentPathsRef.current.set(key, targetPath);
+        setContents((previous) => new Map(previous).set(targetPath, text));
         setDocuments((previous) =>
-          previous.some((document) => document.path === path)
+          previous.some((document) => documentPathKey(document.path) === key)
             ? previous
-            : [...previous, { path, name: baseName(path), locked: false }],
+            : [...previous, { path: canonical, name: baseName(canonical), locked: false }],
         );
-        setActivePath(path);
+        setActivePath(targetPath);
         if (folderHint) addRoot(folderHint);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -256,6 +274,7 @@ function Main() {
     const document = documents.find((item) => item.path === path);
     if (document?.locked) return;
     const next = documents.filter((item) => item.path !== path);
+    documentPathsRef.current.delete(documentPathKey(path));
     setDocuments(next);
     if (activePath === path) setActivePath(next[0]?.path ?? "");
     setContents((previous) => {
@@ -275,6 +294,7 @@ function Main() {
     );
     if (!confirmed) return;
     const removed = new Set(documents.filter((item) => !item.locked).map((item) => item.path));
+    for (const path of removed) documentPathsRef.current.delete(documentPathKey(path));
     setDocuments(kept);
     if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
     setContents((previous) => {

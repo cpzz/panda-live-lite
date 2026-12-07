@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isExternalResource, resolveRelativePath } from "../../src/utils/paths";
+import {
+  documentPathKey,
+  isExternalResource,
+  normalizeDocumentPath,
+  resolveRelativePath,
+} from "../../src/utils/paths";
 
 describe("resolveRelativePath", () => {
   it("resolves a sibling image in the markdown directory", () => {
@@ -28,6 +33,32 @@ describe("resolveRelativePath", () => {
 
   it("keeps the raw value for malformed percent sequences", () => {
     expect(resolveRelativePath("D:/docs/guide.md", "./bad%ZZ.png")).toBe("D:/docs/bad%ZZ.png");
+  });
+});
+
+describe("normalizeDocumentPath", () => {
+  it("canonicalizes separators and relative segments", () => {
+    expect(normalizeDocumentPath("D:\\docs\\.\\sub\\..\\a.md")).toBe("D:\\docs\\a.md");
+    expect(normalizeDocumentPath("D:/docs/sub/../a.md")).toBe("D:\\docs\\a.md");
+    expect(normalizeDocumentPath("D:\\docs\\..\\a.md")).toBe("D:\\a.md");
+    expect(normalizeDocumentPath("\\\\server\\share\\.\\a.md")).toBe("\\\\server\\share\\a.md");
+    expect(normalizeDocumentPath("/home/u/./a.md")).toBe("/home/u/a.md");
+    expect(normalizeDocumentPath("./a.md")).toBe("a.md");
+    expect(normalizeDocumentPath("  ")).toBe("");
+  });
+
+  it("matches a tree path opened through a link with relative segments", () => {
+    const treePath = "D:\\notes\\assets\\链接目标.md";
+    // classifyHref decodes the href before App.onOpenLocalFile builds this path.
+    const linkPath = "D:\\notes\\assets\\.\\链接目标.md";
+    expect(documentPathKey(resolveRelativePath("D:\\notes\\a.md", "./assets/./链接目标.md") ?? ""))
+      .toBe(documentPathKey(treePath));
+    expect(documentPathKey(normalizeDocumentPath(linkPath))).toBe(documentPathKey(treePath));
+  });
+
+  it("uses a case-insensitive identity key", () => {
+    expect(documentPathKey("D:\\Docs\\A.md")).toBe(documentPathKey("D:/docs/./a.md"));
+    expect(documentPathKey("D:\\Docs\\A.md")).not.toBe(documentPathKey("D:\\Docs\\B.md"));
   });
 });
 

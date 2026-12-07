@@ -3,6 +3,7 @@
  * document. Persisted as JSON under the user config dir by the Go backend.
  * Untrusted payloads are sanitized so a damaged session.json cannot break startup.
  */
+import { documentPathKey, normalizeDocumentPath } from "../utils/paths";
 
 export interface SessionDocument {
   path: string;
@@ -57,23 +58,29 @@ export function parseSession(raw: unknown): SessionState {
   if (Array.isArray(raw.documents)) {
     for (const item of raw.documents) {
       if (!isRecord(item)) continue;
-      const path = cleanPath(item.path);
+      const path = normalizeDocumentPath(cleanPath(item.path));
       const name = cleanPath(item.name);
       if (!path || !name) continue;
       const lockOrder = typeof item.lockOrder === "number" && Number.isFinite(item.lockOrder)
         ? Math.max(1, Math.floor(item.lockOrder))
         : undefined;
-      if (documents.some((document) => document.path === path)) continue;
+      if (documents.some((document) => documentPathKey(document.path) === documentPathKey(path))) {
+        continue;
+      }
       documents.push({ path, name, locked: item.locked === true, lockOrder });
     }
   }
-  const documentsByPath = new Map(documents.map((document) => [document.path, document]));
-  const activePath = cleanPath(raw.activePath);
+  const documentsByPath = new Map(
+    documents.map((document) => [documentPathKey(document.path), document]),
+  );
+  const activePath = documentsByPath.get(documentPathKey(cleanPath(raw.activePath)))?.path
+    ?? documents[0]?.path
+    ?? "";
   return {
     schemaVersion: SESSION_SCHEMA_VERSION,
     rootPaths,
     documents,
-    activePath: documentsByPath.has(activePath) ? activePath : documents[0]?.path ?? "",
+    activePath,
   };
 }
 

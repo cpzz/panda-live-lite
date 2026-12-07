@@ -57,6 +57,22 @@ describe("Lite session schema", () => {
     expect(parsed.activePath).toBe("C:\\docs\\a.md");
   });
 
+  it("collapses path variants of the same file into one tab", () => {
+    const parsed = parseSession({
+      documents: [
+        { path: "D:\\notes\\a.md", name: "a.md", locked: false },
+        { path: "D:\\notes\\.\\a.md", name: "a.md", locked: false },
+        { path: "D:/notes/A.md", name: "A.md", locked: true, lockOrder: 1 },
+      ],
+      activePath: "D:/notes/./a.md",
+    });
+
+    expect(parsed.documents).toEqual([
+      { path: "D:\\notes\\a.md", name: "a.md", locked: false, lockOrder: undefined },
+    ]);
+    expect(parsed.activePath).toBe("D:\\notes\\a.md");
+  });
+
   it("keeps the dragged tab order when building a snapshot", () => {
     const snapshot = buildSession({
       rootPaths: [],
