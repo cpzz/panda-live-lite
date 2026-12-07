@@ -4,7 +4,7 @@ import {
   highlightCodeToHtml,
 } from "../../src/render/code-highlight";
 
-describe("Shiki whitelist highlighter", () => {
+describe("Shiki highlighter", () => {
   it("reads fence languages from code elements", () => {
     const code = document.createElement("code");
     code.className = "language-TS";
@@ -12,7 +12,7 @@ describe("Shiki whitelist highlighter", () => {
     expect(codeLanguage(code)).toBe("ts");
   });
 
-  it("highlights whitelisted languages", async () => {
+  it("highlights aliased languages", async () => {
     const html = await highlightCodeToHtml("const x = 1;", "js", "light");
 
     expect(html).not.toBeNull();
@@ -21,8 +21,14 @@ describe("Shiki whitelist highlighter", () => {
     expect(html).toContain("shiki");
   }, 20_000);
 
-  it("degrades languages outside the whitelist to plain text", async () => {
-    expect(await highlightCodeToHtml("graph TD", "mermaid", "light")).toBeNull();
-    expect(await highlightCodeToHtml("#+BEGIN_SRC", "emacs-lisp", "light")).toBeNull();
+  it("highlights languages beyond the old whitelist", async () => {
+    const html = await highlightCodeToHtml("(princ \"hello\")", "emacs-lisp", "light");
+
+    expect(html).not.toBeNull();
+    expect(html).toContain("shiki");
+  }, 20_000);
+
+  it("degrades unknown languages to plain text", async () => {
+    expect(await highlightCodeToHtml("whatever", "not-a-real-language-xyz", "light")).toBeNull();
   }, 20_000);
 });

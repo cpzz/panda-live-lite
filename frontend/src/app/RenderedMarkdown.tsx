@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { highlightCodeBlocks } from "../render/code-highlight";
+import { renderPreviewDiagrams } from "../render/markdown/diagram-preview";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import { t } from "../i18n";
 import { installBridge } from "../shared/bridge";
@@ -12,6 +13,16 @@ const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>';
 const CHECK_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>';
+
+/** Stable short hash of a string, used to key diagram render slots. */
+function hashText(value: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
 
 /** Remove existing copy buttons (cleanup before re-enhancement). */
 function removeCopyButtons(host: HTMLElement): void {
@@ -202,9 +213,9 @@ export interface RenderedMarkdownProps {
 }
 
 /**
- * Rendered Markdown container for Panda Live Lite: code highlighting, copy
- * buttons, anchor navigation, MyST tabs and link classification.
- * No diagrams, no diff decorations, no image expansion (read-only scope).
+ * Rendered Markdown container for Panda Live Lite: diagram rendering, code
+ * highlighting, copy buttons, anchor navigation, MyST tabs and link
+ * classification. No diff decorations or image expansion (read-only scope).
  */
 export function RenderedMarkdown({ html, className, onOpenLocalFile }: RenderedMarkdownProps) {
   const hostRef = useRef<HTMLElement>(null);
@@ -212,13 +223,18 @@ export function RenderedMarkdown({ html, className, onOpenLocalFile }: RenderedM
 
   useEffect(() => onThemeChange(setTheme), []);
 
-  // Preview enhancement: highlight code blocks, then attach copy buttons.
+  // Preview enhancement: render diagrams, highlight code blocks, then attach
+  // copy buttons. Diagram ids derive from the HTML so theme changes re-render
+  // the same slots (cancelling any in-flight render).
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     removeCopyButtons(host);
     let cancelled = false;
+    const sourceKey = `preview:${html.length}:${hashText(html)}`;
     void (async () => {
+      await renderPreviewDiagrams(host, sourceKey, () => cancelled);
+      if (cancelled) return;
       await highlightCodeBlocks(host, theme);
       if (cancelled) return;
       attachCopyButtons(host);

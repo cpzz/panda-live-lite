@@ -1,36 +1,5 @@
-import { createHighlighterCore } from "shiki/core";
+import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-
-// Whitelisted languages only: keeps the bundle small (panda-live ships all ~700).
-// Languages outside this list degrade to plain text instead of erroring.
-import javascript from "shiki/langs/javascript.mjs";
-import typescript from "shiki/langs/typescript.mjs";
-import tsx from "shiki/langs/tsx.mjs";
-import jsx from "shiki/langs/jsx.mjs";
-import python from "shiki/langs/python.mjs";
-import java from "shiki/langs/java.mjs";
-import c from "shiki/langs/c.mjs";
-import cpp from "shiki/langs/cpp.mjs";
-import csharp from "shiki/langs/csharp.mjs";
-import go from "shiki/langs/go.mjs";
-import rust from "shiki/langs/rust.mjs";
-import json from "shiki/langs/json.mjs";
-import jsonc from "shiki/langs/jsonc.mjs";
-import yaml from "shiki/langs/yaml.mjs";
-import toml from "shiki/langs/toml.mjs";
-import xml from "shiki/langs/xml.mjs";
-import html from "shiki/langs/html.mjs";
-import css from "shiki/langs/css.mjs";
-import scss from "shiki/langs/scss.mjs";
-import sql from "shiki/langs/sql.mjs";
-import bash from "shiki/langs/bash.mjs";
-import shellscript from "shiki/langs/shellscript.mjs";
-import markdown from "shiki/langs/markdown.mjs";
-import latex from "shiki/langs/latex.mjs";
-import php from "shiki/langs/php.mjs";
-import ruby from "shiki/langs/ruby.mjs";
-import swift from "shiki/langs/swift.mjs";
-import kotlin from "shiki/langs/kotlin.mjs";
 import githubLight from "shiki/themes/github-light.mjs";
 import githubDark from "shiki/themes/github-dark.mjs";
 
@@ -50,41 +19,11 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   md: "markdown",
 };
 
-/** Languages shipped in the whitelist bundle (after alias resolution). */
-const WHITELISTED = new Set([
-  "javascript",
-  "typescript",
-  "tsx",
-  "jsx",
-  "python",
-  "java",
-  "c",
-  "cpp",
-  "csharp",
-  "go",
-  "rust",
-  "json",
-  "jsonc",
-  "yaml",
-  "toml",
-  "xml",
-  "html",
-  "css",
-  "scss",
-  "sql",
-  "bash",
-  "shellscript",
-  "markdown",
-  "latex",
-  "php",
-  "ruby",
-  "swift",
-  "kotlin",
-]);
+/** All bundled Shiki languages, loaded on demand (JS regex engine, no WASM). */
+const languageLoaders = import.meta.glob("/node_modules/shiki/dist/langs/*.mjs");
 
-type Highlighter = Awaited<ReturnType<typeof createHighlighterCore>>;
-
-let highlighterPromise: Promise<Highlighter> | null = null;
+let highlighterPromise: Promise<HighlighterCore> | null = null;
+const loadedLanguages = new Set<string>();
 
 /** From `language-xxx` class read the fence language. */
 export function codeLanguage(element: HTMLElement): string | null {
@@ -94,49 +33,33 @@ export function codeLanguage(element: HTMLElement): string | null {
   return null;
 }
 
-async function ensureHighlighter(): Promise<Highlighter> {
+async function ensureHighlighter(): Promise<HighlighterCore> {
   highlighterPromise ??= createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
-    langs: [
-      javascript,
-      typescript,
-      tsx,
-      jsx,
-      python,
-      java,
-      c,
-      cpp,
-      csharp,
-      go,
-      rust,
-      json,
-      jsonc,
-      yaml,
-      toml,
-      xml,
-      html,
-      css,
-      scss,
-      sql,
-      bash,
-      shellscript,
-      markdown,
-      latex,
-      php,
-      ruby,
-      swift,
-      kotlin,
-    ],
+    langs: [],
     themes: [githubLight, githubDark],
   });
   return highlighterPromise;
 }
 
+async function loadLanguage(highlighter: HighlighterCore, language: string): Promise<boolean> {
+  const loader =
+    languageLoaders[`/node_modules/shiki/dist/langs/${language}.mjs`] ??
+    languageLoaders[`/node_modules/shiki/langs/${language}.mjs`];
+  if (!loader) return false;
+  try {
+    const module = (await loader()) as { default?: unknown };
+    await highlighter.loadLanguage(module.default as never);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Single-block source highlight: returns the `<pre>` HTML produced by Shiki.
- * Returns null when the language is not whitelisted or highlighting fails,
- * letting the caller keep the plain-text block. Preview and WYSIWYG share the
- * same highlighter cache.
+ * Single-block source highlight: returns Shiki-generated `<pre>` HTML; returns
+ * null when the language is unavailable or highlighting fails (keeps plain
+ * text). Preview shares the same on-demand highlighter cache.
  */
 export async function highlightCodeToHtml(
   code: string,
@@ -145,8 +68,12 @@ export async function highlightCodeToHtml(
 ): Promise<string | null> {
   try {
     const resolved = LANGUAGE_ALIASES[language.toLowerCase()] ?? language.toLowerCase();
-    if (!WHITELISTED.has(resolved)) return null;
     const highlighter = await ensureHighlighter();
+    if (!loadedLanguages.has(resolved)) {
+      const ok = await loadLanguage(highlighter, resolved);
+      if (!ok) return null;
+      loadedLanguages.add(resolved);
+    }
     return highlighter.codeToHtml(code, { lang: resolved, theme: THEMES[theme] });
   } catch {
     return null;
@@ -154,8 +81,8 @@ export async function highlightCodeToHtml(
 }
 
 /**
- * Preview code-block highlighting: whitelisted languages only, theme follows
- * light/dark. Non-whitelisted languages keep the original block untouched.
+ * Preview code-block highlighting: Shiki loads languages on demand, theme
+ * follows light/dark. Unknown languages keep the original block untouched.
  */
 export async function highlightCodeBlocks(root: HTMLElement, theme: "light" | "dark"): Promise<void> {
   const blocks = [...root.querySelectorAll<HTMLElement>("pre")];

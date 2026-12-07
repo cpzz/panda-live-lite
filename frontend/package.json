@@ -11,9 +11,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@plantuml/core": "^1.2026.9",
     "@types/katex": "^0.16.8",
     "dompurify": "^3.5.1",
     "katex": "^0.19.1",
+    "mermaid": "^11.17.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "rehype-katex": "^7.0.1",

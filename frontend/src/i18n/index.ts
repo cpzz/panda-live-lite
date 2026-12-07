@@ -76,6 +76,18 @@ const EN: Record<string, string> = {
   "打开 Markdown 文件或选择文件夹开始只读预览。":
     "Open a Markdown file or choose a folder to start reading.",
   渲染失败: "Render failed",
+  "正在渲染图表…": "Rendering diagram…",
+  "图表渲染失败：{0}": "Diagram render failed: {0}",
+  "图表渲染沙箱": "Diagram render sandbox",
+  "图表输出未通过安全消毒，已丢弃": "Diagram output failed safety sanitization and was discarded",
+  "图表源码超过 {0} KB，已拒绝渲染": "Diagram source exceeds {0} KB and was rejected",
+  "第 {0} 行：不允许 !include / !import，请将依赖内容内联":
+    "Line {0}: !include / !import is not allowed; inline the dependencies",
+  "第 {0} 行：不允许远程 URL 引用": "Line {0}: remote URL references are not allowed",
+  "第 {0} 行：不允许 click 外链": "Line {0}: click external links are not allowed",
+  "图表源码为空": "Diagram source is empty",
+  "渲染已取消": "Render cancelled",
+  "图表渲染超时（{0} s），已重建渲染沙箱": "Diagram render timed out ({0} s); sandbox rebuilt",
   边栏: "Sidebar",
   边栏标签: "Sidebar tabs",
   工作区: "Workspace",
