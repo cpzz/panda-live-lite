@@ -91,26 +91,40 @@ function scrollToAnchor(host: HTMLElement, hash: string): boolean {
 /** Protocol classification for preview links. */
 type LinkKind = "anchor" | "local" | "external" | "system" | "denied";
 
-function classifyHref(href: string): LinkKind {
-  if (href.startsWith("#")) return "anchor";
+interface ClassifiedLink {
+  kind: LinkKind;
+  /** href after one decodeURIComponent pass; used as the local file path. */
+  decoded: string;
+}
+
+/**
+ * Classify a preview link and decode it once. Markdown renderers percent-encode
+ * non-ASCII hrefs (e.g. Chinese file names), so the decoded value — not the raw
+ * href — is the real file path the local-file handler must receive.
+ */
+export function classifyHref(href: string): ClassifiedLink {
+  if (href.startsWith("#")) return { kind: "anchor", decoded: href };
+  let decoded = href;
   try {
-    href = decodeURIComponent(href);
+    decoded = decodeURIComponent(href);
   } catch {
     // Invalid URI (e.g. stray %): keep the raw value so classification rejects it.
   }
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
     try {
-      const protocol = new URL(href).protocol.toLowerCase();
-      if (protocol === "http:" || protocol === "https:") return "external";
-      if (protocol === "mailto:" || protocol === "tel:" || protocol === "file:") return "system";
-      return "denied";
+      const protocol = new URL(decoded).protocol.toLowerCase();
+      if (protocol === "http:" || protocol === "https:") return { kind: "external", decoded };
+      if (protocol === "mailto:" || protocol === "tel:" || protocol === "file:") {
+        return { kind: "system", decoded };
+      }
+      return { kind: "denied", decoded };
     } catch {
-      return "denied";
+      return { kind: "denied", decoded };
     }
   }
   // Root-absolute paths are not supported in the read-only preview; deny for safety.
-  if (href.startsWith("/") || href.startsWith("\\")) return "denied";
-  return "local";
+  if (decoded.startsWith("/") || decoded.startsWith("\\")) return { kind: "denied", decoded };
+  return { kind: "local", decoded };
 }
 
 /** Ask the user before opening an external http(s) link; remember the choice. */
@@ -139,7 +153,7 @@ async function handleLinkClick(
   if (!(link instanceof HTMLAnchorElement)) return;
   const href = link.getAttribute("href") ?? "";
   if (!href) return;
-  const kind = classifyHref(href);
+  const { kind, decoded } = classifyHref(href);
   switch (kind) {
     case "anchor":
       if (scrollToAnchor(host, href)) {
@@ -151,7 +165,9 @@ async function handleLinkClick(
       if (!onOpenLocalFile) return;
       event.preventDefault();
       event.stopPropagation();
-      onOpenLocalFile(href);
+      // Pass the decoded path: markdown renderers percent-encode non-ASCII
+      // hrefs, and the file handler needs the real on-disk name.
+      onOpenLocalFile(decoded);
       return;
     }
     case "external": {
