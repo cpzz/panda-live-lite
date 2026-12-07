@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="180" viewBox="0 0 520 180">
+  <rect x="1" y="1" width="518" height="178" rx="12" fill="#f6f8fb" stroke="#94a3b8" stroke-width="2"/>
+  <text x="260" y="52" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#1f2937">本地 SVG 图片（已消毒）</text>
+  <circle cx="130" cy="112" r="26" fill="#2563eb"/>
+  <path d="M200 112 L320 112" stroke="#475569" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect x="340" y="86" width="120" height="52" rx="8" fill="#16a34a"/>
+  <text x="400" y="118" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#ffffff">渲染</text>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+</svg>

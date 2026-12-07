@@ -119,6 +119,20 @@ const EN: Record<string, string> = {
   最小化: "Minimize",
   最大化: "Maximize",
   还原: "Restore",
+  放大查看: "Enlarge",
+  图片查看: "Image viewer",
+  图表查看: "Diagram viewer",
+  图片缩放: "Image zoom",
+  图表缩放: "Diagram zoom",
+  按Esc键返回: "Press Esc to return",
+  缩小: "Zoom out",
+  放大: "Zoom in",
+  默认显示: "Default view",
+  页宽显示: "Fit to width",
+  图片: "Image",
+  图表: "Diagram",
+  "图片较大（{0} MB），未自动加载": "Image is large ({0} MB) and was not loaded automatically",
+  加载图片: "Load image",
 };
 
 /** Chinese is the source language; missing English falls back to Chinese. */

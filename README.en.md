@@ -9,6 +9,7 @@ Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting, 
 - **Complete rendering** — GFM tables and task lists, math and MathML, heading anchors and in-page navigation, MyST tab sets.
 - **Syntax highlighting** — all Shiki languages loaded on demand; unknown languages fall back to plain text.
 - **Diagram rendering** — `plantuml` / `puml` / `uml` and `mermaid` / `mmd` fences render as SVG in an isolated sandbox, with source validation and output sanitization.
+- **Inline images** — local images by document-relative path and remote images are displayed; images and diagrams open in an enlarge viewer with zoom, drag panning and fit-to-width.
 - **Workspace** — multiple folder roots, file tree filtered to Markdown, drag and drop of files and folders onto the window.
 - **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist.
 - **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.

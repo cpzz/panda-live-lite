@@ -17,6 +17,8 @@ export interface PandaBridge {
     /** Native folder picker for the file-tree root; empty string when cancelled. */
     openDirectory(): Promise<string>;
     readText(path: string): Promise<string>;
+    /** Read an image as base64 for inline display; rejects non-image paths. */
+    readImage(path: string): Promise<ImageFile>;
     /** File size and modification time; null when the path is unavailable. */
     stat(path: string): Promise<FileStat | null>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
@@ -45,11 +47,17 @@ export interface PandaBridge {
   };
 }
 
-/** Metadata for an open Markdown document, supplied by the Go backend. */
+/** Metadata for an open Markdown document or image, supplied by the Go backend. */
 export interface FileStat {
   size: number;
   /** Unix timestamp in milliseconds. */
   modifiedAt: number;
+}
+
+/** Base64 image payload for inline <img src="data:..."> use. */
+export interface ImageFile {
+  mime: string;
+  data: string;
 }
 
 export interface DirectoryEntry {
@@ -101,6 +109,9 @@ function createBridge(): PandaBridge {
       },
       readText(path) {
         return goMain.ReadTextFile(path);
+      },
+      readImage(path) {
+        return goMain.ReadImageFile(path);
       },
       async stat(path) {
         try {

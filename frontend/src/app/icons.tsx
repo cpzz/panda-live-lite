@@ -147,6 +147,34 @@ const ICONS = {
       <circle cx="12" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
     </>
   ),
+  "zoom-in": (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+      <path d="M11 8v6M8 11h6" />
+    </>
+  ),
+  "zoom-out": (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+      <path d="M8 11h6" />
+    </>
+  ),
+  "default-view": (
+    <>
+      <path d="M4 9V5a1 1 0 0 1 1-1h4" />
+      <path d="M20 9V5a1 1 0 0 0-1-1h-4" />
+      <path d="M4 15v4a1 1 0 0 0 1 1h4" />
+      <path d="M20 15v4a1 1 0 0 1-1 1h-4" />
+    </>
+  ),
+  "fit-width": (
+    <>
+      <path d="M3 8V5h3M21 8V5h-3M3 16v3h3M21 16v3h-3" />
+      <path d="M8 12h8m-8-3-3 3 3 3m8-6 3 3-3 3" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

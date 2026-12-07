@@ -3,7 +3,10 @@ import { highlightCodeBlocks } from "../render/code-highlight";
 import { renderPreviewDiagrams } from "../render/markdown/diagram-preview";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import { t } from "../i18n";
-import { installBridge } from "../shared/bridge";
+import { installBridge, type ImageFile } from "../shared/bridge";
+import { sanitizeDiagramSvg } from "../render/diagram/sanitize";
+import { attachViewerExpandButton } from "../shared/viewer-events";
+import { isExternalResource, resolveRelativePath } from "../utils/paths";
 import "../styles/markdown.css";
 
 const bridge = installBridge();
@@ -202,8 +205,107 @@ async function handleLinkClick(
   }
 }
 
+/** Images larger than this are not auto-loaded; a manual load button is shown. */
+const MAX_AUTO_IMAGE_BYTES = 1024 * 1024;
+
+/**
+ * Build an inline data URL for an image payload. Local SVG is sanitized first:
+ * unlike raster formats, SVG is active content and may carry scripts or
+ * external references. Returns null when sanitization discards the document.
+ */
+function imageDataUrl(file: ImageFile): string | null {
+  if (file.mime === "image/svg+xml") {
+    const svg = new TextDecoder().decode(Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0)));
+    const clean = sanitizeDiagramSvg(svg);
+    if (!clean) return null;
+    const bytes = new TextEncoder().encode(clean);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return `data:image/svg+xml;base64,${btoa(binary)}`;
+  }
+  return `data:${file.mime};base64,${file.data}`;
+}
+
+/**
+ * Hydrate relative image src values into data URLs read from the local file
+ * system. Remote URLs and data URLs are left untouched. Oversized images get
+ * a manual-load placeholder so a huge file cannot block the preview.
+ */
+async function hydrateImages(host: HTMLElement, filePath: string | null, isCancelled: () => boolean): Promise<void> {
+  if (!filePath) return;
+  for (const image of [...host.querySelectorAll("img")]) {
+    const src = image.getAttribute("src") ?? "";
+    if (!src || isExternalResource(src)) continue;
+    const resolved = resolveRelativePath(filePath, src);
+    if (!resolved) continue;
+    try {
+      const stat = await bridge.fs.stat(resolved);
+      if (isCancelled() || !image.isConnected) return;
+      if (!stat) continue;
+      if (stat.size > MAX_AUTO_IMAGE_BYTES) {
+        const wrapper = document.createElement("span");
+        wrapper.className = "big-image-placeholder";
+        const label = document.createElement("span");
+        label.textContent = t("图片较大（{0} MB），未自动加载", (stat.size / (1024 * 1024)).toFixed(1));
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button";
+        button.textContent = t("加载图片");
+        button.addEventListener("click", () => {
+          void bridge.fs.readImage(resolved).then((file) => {
+            const url = imageDataUrl(file);
+            if (!url) return;
+            const loaded = document.createElement("img");
+            loaded.src = url;
+            attachImageExpandButton(loaded);
+            wrapper.replaceWith(loaded);
+          });
+        });
+        wrapper.append(label, button);
+        image.replaceWith(wrapper);
+        continue;
+      }
+      const file = await bridge.fs.readImage(resolved);
+      if (isCancelled() || !image.isConnected) return;
+      const url = imageDataUrl(file);
+      if (url) image.src = url;
+    } catch {
+      // A missing or unreadable image keeps its original (broken) src.
+    }
+  }
+}
+
+/** Wrap an image and attach the hover enlarge button. Idempotent. */
+function attachImageExpandButton(image: HTMLImageElement): void {
+  if (image.parentElement?.classList.contains("image-viewer-host")) return;
+  const wrapper = document.createElement("span");
+  wrapper.className = "image-viewer-host";
+  image.replaceWith(wrapper);
+  wrapper.append(image);
+  attachViewerExpandButton(wrapper, () => {
+    const current = wrapper.querySelector("img");
+    const src = current?.currentSrc || current?.src;
+    return src ? { kind: "image", src, alt: current?.alt } : null;
+  });
+}
+
+/** Attach enlarge buttons to all images and rendered diagram SVGs. Idempotent. */
+function attachViewerButtons(host: HTMLElement): void {
+  for (const image of [...host.querySelectorAll("img")]) attachImageExpandButton(image);
+  for (const diagram of [...host.querySelectorAll<HTMLElement>(".preview-diagram")]) {
+    if (diagram.querySelector(".diagram-expand")) continue;
+    if (!host.contains(diagram)) continue;
+    attachViewerExpandButton(diagram, () => {
+      const svg = diagram.querySelector("svg");
+      return svg ? { kind: "svg", svg: new XMLSerializer().serializeToString(svg) } : null;
+    });
+  }
+}
+
 export interface RenderedMarkdownProps {
   html: string;
+  /** Directory context for relative image paths; null disables local loading. */
+  filePath?: string | null;
   className?: string;
   /**
    * Markdown link click: the raw href is passed back for the caller to resolve
@@ -213,11 +315,11 @@ export interface RenderedMarkdownProps {
 }
 
 /**
- * Rendered Markdown container for Panda Live Lite: diagram rendering, code
- * highlighting, copy buttons, anchor navigation, MyST tabs and link
- * classification. No diff decorations or image expansion (read-only scope).
+ * Rendered Markdown container for Panda Live Lite: diagram rendering, local
+ * image hydration, code highlighting, enlarged viewer, copy buttons, anchor
+ * navigation, MyST tabs and link classification. No diff decorations (read-only scope).
  */
-export function RenderedMarkdown({ html, className, onOpenLocalFile }: RenderedMarkdownProps) {
+export function RenderedMarkdown({ html, filePath, className, onOpenLocalFile }: RenderedMarkdownProps) {
   const hostRef = useRef<HTMLElement>(null);
   const [theme, setTheme] = useState<AppTheme>(resolveTheme);
 
@@ -233,16 +335,22 @@ export function RenderedMarkdown({ html, className, onOpenLocalFile }: RenderedM
     let cancelled = false;
     const sourceKey = `preview:${html.length}:${hashText(html)}`;
     void (async () => {
+      // Image hydration reads local files; run it alongside the other preview
+      // enhancements so a slow image cannot block diagrams and highlighting.
+      const imagesReady = hydrateImages(host, filePath ?? null, () => cancelled);
       await renderPreviewDiagrams(host, sourceKey, () => cancelled);
       if (cancelled) return;
       await highlightCodeBlocks(host, theme);
       if (cancelled) return;
       attachCopyButtons(host);
+      await imagesReady;
+      if (cancelled) return;
+      attachViewerButtons(host);
     })();
     return () => {
       cancelled = true;
     };
-  }, [html, theme]);
+  }, [html, theme, filePath]);
 
   // Link interception: anchors / local files / external URLs.
   useEffect(() => {

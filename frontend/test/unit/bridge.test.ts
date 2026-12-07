@@ -35,6 +35,7 @@ describe("window.panda bridge", () => {
       "listDirectory",
       "openDirectory",
       "openFile",
+      "readImage",
       "readText",
       "stat",
     ]);

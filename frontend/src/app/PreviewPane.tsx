@@ -119,7 +119,11 @@ export function PreviewPane({
       )}
       <div className="preview-scroll" ref={previewRef}>
         {activePath ? (
-          <RenderedMarkdown html={html} onOpenLocalFile={(href) => onOpenLocalFile(href, activePath)} />
+          <RenderedMarkdown
+            html={html}
+            filePath={activePath}
+            onOpenLocalFile={(href) => onOpenLocalFile(href, activePath)}
+          />
         ) : (
           <div className="app-empty">
             <h2>{t("欢迎使用 Panda Live Lite")}</h2>

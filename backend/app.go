@@ -373,11 +373,12 @@ type FileStat struct {
 	ModifiedAt int64 `json:"modifiedAt"`
 }
 
-// StatFile returns the size and modification time of an open Markdown file.
-// Timestamps are Unix milliseconds so the renderer can format them locally.
+// StatFile returns the size and modification time of a Markdown file or an
+// inline image. Timestamps are Unix milliseconds so the renderer can format
+// them locally.
 func (a *App) StatFile(path string) (FileStat, error) {
-	if !isMarkdownPath(path) {
-		return FileStat{}, errors.New("only Markdown files are supported")
+	if !isMarkdownPath(path) && !isImagePath(path) {
+		return FileStat{}, errors.New("only Markdown and image files are supported")
 	}
 	info, err := os.Stat(path)
 	if err != nil {

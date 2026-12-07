@@ -14,6 +14,29 @@ function isFixedPixelWidth(value: string): boolean {
   return /^\s*\d+(\.\d+)?(px)?\s*$/iu.test(value);
 }
 
+/**
+ * Natural width of a sanitized SVG from its width attribute or viewBox.
+ * Falls back to a sensible default when neither provides a usable value.
+ */
+export function svgNaturalWidth(svg: string, fallback = 600): number {
+  const document = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const element = document.documentElement;
+  if (element.tagName.toLowerCase() !== "svg" || document.querySelector("parsererror")) {
+    return fallback;
+  }
+  const width = element.getAttribute("width");
+  if (width && isFixedPixelWidth(width)) {
+    const parsed = Number.parseFloat(width);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const viewBox = element.getAttribute("viewBox");
+  if (viewBox) {
+    const parsed = Number(viewBox.trim().split(/[\s,]+/u)[2]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return fallback;
+}
+
 /** Extract max-width px from inline style; Mermaid encodes natural width there. */
 function extractMaxWidthPx(style: string): number | null {
   for (const declaration of style.split(";")) {

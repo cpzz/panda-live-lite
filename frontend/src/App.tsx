@@ -10,6 +10,7 @@ import {
   WindowToggleMaximise,
 } from "../wailsjs/runtime/runtime";
 import { Icon, PandaMark } from "./app/icons";
+import { ViewerDialog } from "./app/ViewerDialog";
 import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
@@ -21,6 +22,7 @@ import type { OutlineItem } from "./services/outline";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type PandaBridge } from "./shared/bridge";
+import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import { buildSession, maxLockOrder } from "./shared/session";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
 import "./styles/theme.css";
@@ -54,6 +56,7 @@ function Main() {
   const [maximised, setMaximised] = useState(false);
   const [restored, setRestored] = useState(false);
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
+  const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
   const dropDepthRef = useRef(0);
   const lockSequenceRef = useRef(0);
   const launchPathsRef = useRef<string[]>([]);
@@ -213,6 +216,17 @@ function Main() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Inline images and diagram SVGs share one enlarged viewer.
+  useEffect(() => {
+    const onOpen = (event: Event): void => {
+      const detail = (event as CustomEvent<ViewerOpenDetail>).detail;
+      if (!detail) return;
+      setViewer({ ...detail, id: Date.now() });
+    };
+    window.addEventListener(VIEWER_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(VIEWER_OPEN_EVENT, onOpen);
   }, []);
 
   const openFile = async (): Promise<void> => {
@@ -481,6 +495,17 @@ function Main() {
           patchAppearance={patchAppearance}
           patchMath={patchMath}
           patchPrivacy={patchPrivacy}
+        />
+      )}
+
+      {viewer && (
+        <ViewerDialog
+          key={viewer.id}
+          svg={viewer.kind === "svg" ? viewer.svg : undefined}
+          imageSrc={viewer.kind === "image" ? viewer.src : undefined}
+          imageAlt={viewer.kind === "image" ? viewer.alt : undefined}
+          title={baseName(activePath)}
+          onClose={() => setViewer(null)}
         />
       )}
     </div>

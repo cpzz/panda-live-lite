@@ -1212,3 +1212,107 @@
 .myst-grid[data-columns="10"] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 .myst-grid[data-columns="11"] { grid-template-columns: repeat(11, minmax(0, 1fr)); }
 .myst-grid[data-columns="12"] { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+
+/* Enlarged viewer modal: base surface + zoom toolbar (viewer dialog classes). */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 14, 0.42);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 94vw);
+  height: min(86vh, 900px);
+  max-height: 90vh;
+  min-width: 420px;
+  min-height: 300px;
+  resize: both;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--modal-shadow);
+}
+
+.modal-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 20px 6px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.zoom-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome-bg, var(--surface-muted));
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctl, 5px);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs, 12px);
+  line-height: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.icon-button:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+/* Large-image placeholder while an oversized image is not yet loaded. */
+.big-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0.9em 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.big-image-placeholder .button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.big-image-placeholder .button:hover {
+  background: var(--surface-hover);
+}

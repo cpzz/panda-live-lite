@@ -94,6 +94,7 @@ describe("Lite session store", () => {
           if (path === "C:\\docs\\gone.md") throw new Error("missing");
           return `# ${path}`;
         }),
+        readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
         stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
         listDirectory: vi.fn(async (path: string) => {
           if (path === "D:\\gone") throw new Error("missing");
