@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PandaBridge } from "../../src/shared/bridge";
+import { reorderDocuments } from "../../src/app/TabBar";
 import {
   buildSession,
   EMPTY_SESSION,
@@ -54,6 +55,26 @@ describe("Lite session schema", () => {
       { path: "C:\\docs\\b.md", name: "b.md", locked: false, lockOrder: undefined },
     ]);
     expect(parsed.activePath).toBe("C:\\docs\\a.md");
+  });
+
+  it("keeps the dragged tab order when building a snapshot", () => {
+    const snapshot = buildSession({
+      rootPaths: [],
+      documents: [
+        { path: "a.md", name: "a.md", locked: false },
+        { path: "b.md", name: "b.md", locked: false },
+        { path: "c.md", name: "c.md", locked: false },
+      ],
+      activePath: "b.md",
+    });
+    const reordered = reorderDocuments(snapshot.documents, "c.md", "a.md", "before");
+
+    expect(reordered.map((item) => item.path)).toEqual(["c.md", "a.md", "b.md"]);
+    expect(
+      buildSession({ rootPaths: [], documents: reordered, activePath: "b.md" }).documents.map(
+        (item) => item.path,
+      ),
+    ).toEqual(["c.md", "a.md", "b.md"]);
   });
 
   it("drops duplicate documents and keeps lock order when building a snapshot", () => {

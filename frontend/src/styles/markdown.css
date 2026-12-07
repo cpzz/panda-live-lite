@@ -546,12 +546,20 @@
   text-align: left;
 }
 
-/* 显示公式默认左对齐（KaTeX 自带样式为居中）；行内公式不受影响。 */
+/* 显示公式默认左对齐（KaTeX 与原生块级 MathML 默认居中）；行内公式不受影响。 */
 .markdown-body .katex-display,
 .markdown-body .katex-display > .katex,
+.markdown-body math[display="block"],
 .prose-editor .katex-display,
-.prose-editor .katex-display > .katex {
+.prose-editor .katex-display > .katex,
+.prose-editor math[display="block"] {
   text-align: left;
+}
+
+.markdown-body math[display="block"],
+.prose-editor math[display="block"] {
+  display: block;
+  margin: 1em 0;
 }
 
 .prose-editor .math-node-error {

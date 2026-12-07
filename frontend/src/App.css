@@ -597,6 +597,7 @@ button {
 }
 
 .tab-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 1px;
@@ -605,6 +606,31 @@ button {
   border-right: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--fs-sm);
+  user-select: none;
+}
+
+.tab-item.dragging {
+  opacity: 0.45;
+}
+
+.tab-item.drop-before::before,
+.tab-item.drop-after::after {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  content: "";
+  pointer-events: none;
+}
+
+.tab-item.drop-before::before {
+  left: -1px;
+}
+
+.tab-item.drop-after::after {
+  right: -1px;
 }
 
 .tab-item.active {

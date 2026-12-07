@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileTree } from "../../src/app/FileTree";
 import { SettingsDialog } from "../../src/app/SettingsDialog";
 import { formatFileSize, formatModifiedAt, StatusBar } from "../../src/app/StatusBar";
-import { TabBar, orderDocuments } from "../../src/app/TabBar";
+import { TabBar, orderDocuments, reorderDocuments } from "../../src/app/TabBar";
 import type { OpenDocument } from "../../src/app/TabBar";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import type { PandaBridge } from "../../src/shared/bridge";
@@ -40,6 +40,30 @@ function clickButton(element: HTMLElement, label: string): void {
   );
   if (!button) throw new Error(`button ${label} not found`);
   act(() => button.click());
+}
+
+function fakeDataTransfer() {
+  const data = new Map<string, string>();
+  return {
+    effectAllowed: "none",
+    dropEffect: "none",
+    setData(type: string, value: string) {
+      data.set(type, value);
+    },
+    getData(type: string) {
+      return data.get(type) ?? "";
+    },
+  };
+}
+
+function dragEvent(
+  type: string,
+  init: { clientX?: number; dataTransfer?: ReturnType<typeof fakeDataTransfer> } = {},
+): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", { value: init.dataTransfer });
+  Object.defineProperty(event, "clientX", { value: init.clientX ?? 0 });
+  return event;
 }
 
 beforeEach(() => {
@@ -201,6 +225,7 @@ describe("Lite viewer UI", () => {
         onClose={() => {}}
         onCloseAll={() => {}}
         onToggleLock={() => {}}
+        onReorder={() => {}}
       />,
     );
 
@@ -283,6 +308,7 @@ describe("Lite viewer UI", () => {
         onClose={() => {}}
         onCloseAll={() => {}}
         onToggleLock={() => {}}
+        onReorder={() => {}}
       />,
     );
 
@@ -307,6 +333,99 @@ describe("Lite viewer UI", () => {
     expect(documents.map((item) => item.path)).toEqual(["a.md", "b.md", "c.md", "d.md"]);
   });
 
+  it("reorders tabs within their lock group and keeps locked tabs pinned", () => {
+    const documents: OpenDocument[] = [
+      { path: "p1.md", name: "p1.md", locked: true, lockOrder: 1 },
+      { path: "p2.md", name: "p2.md", locked: true, lockOrder: 2 },
+      { path: "u1.md", name: "u1.md", locked: false },
+      { path: "u2.md", name: "u2.md", locked: false },
+    ];
+
+    const unlocked = reorderDocuments(documents, "u2.md", "u1.md", "before");
+    expect(unlocked.map((item) => item.path)).toEqual(["p1.md", "p2.md", "u2.md", "u1.md"]);
+
+    const locked = reorderDocuments(documents, "p2.md", "p1.md", "before");
+    expect(locked.map((item) => item.path)).toEqual(["p2.md", "p1.md", "u1.md", "u2.md"]);
+    expect(locked.map((item) => item.lockOrder)).toEqual([1, 2, undefined, undefined]);
+    expect(orderDocuments(locked).map((item) => item.path)).toEqual([
+      "p2.md",
+      "p1.md",
+      "u1.md",
+      "u2.md",
+    ]);
+
+    // Cross-group drops clamp to the boundary of the moved tab's group.
+    expect(reorderDocuments(documents, "u1.md", "p1.md", "before")).toBe(documents);
+    expect(reorderDocuments(documents, "p2.md", "u2.md", "after")).toBe(documents);
+    expect(reorderDocuments(documents, "u2.md", "p2.md", "after").map((item) => item.path)).toEqual([
+      "p1.md",
+      "p2.md",
+      "u2.md",
+      "u1.md",
+    ]);
+    expect(reorderDocuments(documents, "u1.md", "u2.md", "before")).toBe(documents);
+    expect(reorderDocuments(documents, "u1.md", "u1.md", "after")).toBe(documents);
+    expect(reorderDocuments(documents, "missing.md", "u1.md", "after")).toBe(documents);
+  });
+
+  it("drags a tab onto another and reports the drop side", () => {
+    const documents: OpenDocument[] = [
+      { path: "a.md", name: "a.md", locked: false },
+      { path: "b.md", name: "b.md", locked: false },
+      { path: "c.md", name: "c.md", locked: false },
+    ];
+    const onReorder = vi.fn();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      right: 100,
+      top: 0,
+      bottom: 30,
+      width: 100,
+      height: 30,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const element = mount(
+      <TabBar
+        documents={documents}
+        activePath={documents[0]!.path}
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {}}
+        onToggleLock={() => {}}
+        onReorder={onReorder}
+      />,
+    );
+    const tabs = [...element.querySelectorAll<HTMLElement>(".tab-item")];
+    const dataTransfer = fakeDataTransfer();
+
+    act(() => {
+      tabs[0]!.dispatchEvent(dragEvent("dragstart", { dataTransfer }));
+    });
+    expect(tabs[0]?.classList.contains("dragging")).toBe(true);
+    expect(dataTransfer.effectAllowed).toBe("move");
+    expect(dataTransfer.getData("application/x-panda-tab")).toBe("a.md");
+
+    act(() => {
+      tabs[2]!.dispatchEvent(dragEvent("dragover", { clientX: 90, dataTransfer }));
+    });
+    expect(tabs[2]?.classList.contains("drop-after")).toBe(true);
+    expect(dataTransfer.dropEffect).toBe("move");
+
+    act(() => {
+      tabs[2]!.dispatchEvent(dragEvent("drop", { clientX: 90, dataTransfer }));
+    });
+    expect(onReorder).toHaveBeenCalledWith("a.md", "c.md", "after");
+    expect(tabs[0]?.classList.contains("dragging")).toBe(false);
+    expect(tabs[2]?.classList.contains("drop-after")).toBe(false);
+
+    act(() => {
+      tabs[1]!.dispatchEvent(dragEvent("dragover", { clientX: 10, dataTransfer }));
+    });
+    expect(tabs[1]?.classList.contains("drop-before")).toBe(false);
+  });
+
   it("hides tab actions entirely when no document is open", () => {
     const element = mount(
       <TabBar
@@ -316,6 +435,7 @@ describe("Lite viewer UI", () => {
         onClose={() => {}}
         onCloseAll={() => {}}
         onToggleLock={() => {}}
+        onReorder={() => {}}
       />,
     );
 
@@ -339,6 +459,7 @@ describe("Lite viewer UI", () => {
           closeAllCalls += 1;
         }}
         onToggleLock={() => {}}
+        onReorder={() => {}}
       />,
     );
 
@@ -362,6 +483,7 @@ describe("Lite viewer UI", () => {
           closeAllCalls += 1;
         }}
         onToggleLock={() => {}}
+        onReorder={() => {}}
       />,
     );
 

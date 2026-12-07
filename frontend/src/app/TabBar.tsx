@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { Icon } from "./icons";
+
+const TAB_DRAG_MIME = "application/x-panda-tab";
 
 export interface OpenDocument {
   path: string;
@@ -19,6 +21,45 @@ export function orderDocuments(documents: OpenDocument[]): OpenDocument[] {
   return [...locked, ...unlocked];
 }
 
+export type TabDropPosition = "before" | "after";
+
+/**
+ * Move one tab relative to another while keeping locked tabs pinned to the
+ * left. Cross-group drops clamp to the boundary of the moved tab's group.
+ * Locked tabs are renumbered so a later lock toggle preserves the new order.
+ */
+export function reorderDocuments(
+  documents: OpenDocument[],
+  fromPath: string,
+  toPath: string,
+  position: TabDropPosition,
+): OpenDocument[] {
+  if (fromPath === toPath) return documents;
+  const fromIndex = documents.findIndex((document) => document.path === fromPath);
+  if (fromIndex < 0) return documents;
+  const moved = documents[fromIndex]!;
+  const rest = documents.filter((document) => document.path !== fromPath);
+  const targetIndex = rest.findIndex((document) => document.path === toPath);
+  if (targetIndex < 0) return documents;
+
+  const lockedCount = rest.filter((document) => document.locked).length;
+  const rawIndex = targetIndex + (position === "after" ? 1 : 0);
+  const insertAt = moved.locked
+    ? Math.min(rawIndex, lockedCount)
+    : Math.max(rawIndex, lockedCount);
+  if (insertAt === fromIndex) return documents;
+
+  const next = [...rest];
+  next.splice(insertAt, 0, moved);
+  if (next.every((document, index) => document.path === documents[index]!.path)) return documents;
+  if (!moved.locked) return next;
+
+  let lockOrder = 0;
+  return next.map((document) =>
+    document.locked ? { ...document, lockOrder: ++lockOrder } : document,
+  );
+}
+
 interface TabBarProps {
   documents: OpenDocument[];
   activePath: string;
@@ -26,10 +67,19 @@ interface TabBarProps {
   onClose(path: string): void;
   onCloseAll(): void;
   onToggleLock(path: string): void;
+  onReorder(fromPath: string, toPath: string, position: TabDropPosition): void;
 }
 
 /** Document tabs with grouped scroll controls and an all-tabs menu. */
-export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, onToggleLock }: TabBarProps) {
+export function TabBar({
+  documents,
+  activePath,
+  onSelect,
+  onClose,
+  onCloseAll,
+  onToggleLock,
+  onReorder,
+}: TabBarProps) {
   const closableCount = documents.filter((document) => !document.locked).length;
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -38,6 +88,42 @@ export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, o
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [allTabsAnchor, setAllTabsAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<{ path: string; position: TabDropPosition } | null>(null);
+
+  const clearDrag = useCallback(() => {
+    setDragPath(null);
+    setDropHint(null);
+  }, []);
+
+  const dropPositionOf = (event: DragEvent<HTMLElement>): TabDropPosition => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientX < rect.left + rect.width / 2 ? "before" : "after";
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLElement>, path: string): void => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(TAB_DRAG_MIME, path);
+    event.dataTransfer.setData("text/plain", path);
+    setDragPath(path);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, path: string): void => {
+    if (!dragPath || dragPath === path) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const position = dropPositionOf(event);
+    setDropHint((previous) =>
+      previous?.path === path && previous.position === position ? previous : { path, position },
+    );
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>, path: string): void => {
+    event.preventDefault();
+    const from = dragPath ?? event.dataTransfer.getData(TAB_DRAG_MIME);
+    if (from && from !== path) onReorder(from, path, dropPositionOf(event));
+    clearDrag();
+  };
 
   const updateScrollState = useCallback(() => {
     const element = scrollRef.current;
@@ -92,6 +178,9 @@ export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, o
         className="tabstrip-tabs"
         ref={scrollRef}
         onScroll={updateScrollState}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropHint(null);
+        }}
         role="tablist"
         aria-label={t("文档标签")}
       >
@@ -100,13 +189,22 @@ export function TabBar({ documents, activePath, onSelect, onClose, onCloseAll, o
           const lockLabel = document.locked
             ? t("解锁 {0}", document.name)
             : t("锁定 {0}", document.name);
+          const classes = ["tab-item"];
+          if (active) classes.push("active");
+          if (dragPath === document.path) classes.push("dragging");
+          if (dropHint?.path === document.path) classes.push(`drop-${dropHint.position}`);
           return (
             <div
               key={document.path}
-              className={active ? "tab-item active" : "tab-item"}
+              className={classes.join(" ")}
               role="tab"
               aria-selected={active}
               title={document.path}
+              draggable
+              onDragStart={(event) => handleDragStart(event, document.path)}
+              onDragOver={(event) => handleDragOver(event, document.path)}
+              onDrop={(event) => handleDrop(event, document.path)}
+              onDragEnd={clearDrag}
             >
               <button
                 type="button"

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { diagramKindForLanguage } from "../../src/render/markdown/diagram-preview";
+import {
+  diagramKindForLanguage,
+  isSvgFenceLanguage,
+  renderPreviewDiagrams,
+} from "../../src/render/markdown/diagram-preview";
 import { normalizeDiagramSource } from "../../src/render/diagram/normalize";
 import type { DiagramRenderer } from "../../src/render/diagram/service";
 import { DiagramRenderService } from "../../src/render/diagram/service";
@@ -47,6 +51,46 @@ describe("diagram fence aliases", () => {
   it("rejects non-diagram languages and empty language", () => {
     expect(diagramKindForLanguage("python")).toBeNull();
     expect(diagramKindForLanguage(null)).toBeNull();
+  });
+});
+
+describe("svg fences", () => {
+  it("recognizes the svg fence case-insensitively", () => {
+    expect(isSvgFenceLanguage("svg")).toBe(true);
+    expect(isSvgFenceLanguage("SVG")).toBe(true);
+    expect(isSvgFenceLanguage("python")).toBe(false);
+    expect(isSvgFenceLanguage(null)).toBe(false);
+  });
+
+  it("renders sanitized inline SVG and drops scripts and external links", async () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      '<pre><code class="language-svg">&lt;svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"&gt;' +
+      '&lt;script&gt;alert(1)&lt;/script&gt;&lt;rect width="120" height="40" fill="red"/&gt;' +
+      '&lt;a href="https://example.com"&gt;bad&lt;/a&gt;&lt;/svg&gt;</code></pre>';
+    document.body.append(host);
+
+    await renderPreviewDiagrams(host, "svg-test", () => false);
+
+    const preview = host.querySelector<HTMLElement>(".preview-diagram");
+    expect(preview).not.toBeNull();
+    expect(preview!.classList.contains("diagram-svg-preview")).toBe(true);
+    expect(preview!.querySelector("svg rect")).not.toBeNull();
+    expect(preview!.querySelector("script")).toBeNull();
+    expect(preview!.querySelector("a[href]")).toBeNull();
+    host.remove();
+  });
+
+  it("shows an error card for invalid SVG source", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<pre><code class="language-svg">not an svg</code></pre>';
+    document.body.append(host);
+
+    await renderPreviewDiagrams(host, "svg-invalid", () => false);
+
+    const preview = host.querySelector<HTMLElement>(".preview-diagram");
+    expect(preview?.classList.contains("preview-diagram-error")).toBe(true);
+    host.remove();
   });
 });
 

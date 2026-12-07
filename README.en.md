@@ -8,11 +8,11 @@ Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting, 
 
 - **Complete rendering** — GFM tables and task lists, math and MathML, heading anchors and in-page navigation, MyST tab sets.
 - **Syntax highlighting** — all Shiki languages loaded on demand; unknown languages fall back to plain text.
-- **Diagram rendering** — `plantuml` / `puml` / `uml` and `mermaid` / `mmd` fences render as SVG in an isolated sandbox, with source validation and output sanitization.
+- **Diagram rendering** — `plantuml` / `puml` / `uml` and `mermaid` / `mmd` fences render as SVG in an isolated sandbox; `svg` fences are sanitized and rendered inline. Sources are validated and output is sanitized.
 - **Inline images** — local images by document-relative path and remote images are displayed; images and diagrams open in an enlarge viewer with zoom, drag panning and fit-to-width.
-- **Workspace** — multiple folder roots, file tree filtered to Markdown, drag and drop of files and folders onto the window.
+- **Workspace** — multiple folder roots with per-root refresh and remove actions, file tree filtered to Markdown, drag and drop of files and folders onto the window.
 - **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist.
-- **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
+- **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. Tabs can be dragged to reorder; locked tabs stay pinned on the left and can be reordered within their group, with the order saved in the session. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
 - **Window and title bar** — frameless title bar: drag to move the window, with minimize / maximize (restore) / close controls on the right; closing asks for confirmation.
 - **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the status bar has the settings action at the far left, followed by a `|` divider, the full path of the active document, and its file size and last modified time.
 - **Find** — `Ctrl+F` opens the find toolbar with case-sensitive, whole-word and regex options.

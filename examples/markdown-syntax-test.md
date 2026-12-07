@@ -38,6 +38,7 @@ version: 1
 | [T6.1](#t6-1) | PlantUML | 完整标记、自动包裹、`puml` / `uml` 别名均渲染为 SVG |  |
 | [T6.2](#t6-2) | Mermaid | flowchart、sequence、`mmd` 别名均渲染为 SVG |  |
 | [T6.3](#t6-3) | 图表错误与安全校验 | 非法语法、`!include`、外部 `click` 外链显示错误卡片，其他内容正常 |  |
+| [T6.4](#t6-4) | 内联 SVG 围栏 | `svg` 代码块消毒后内联显示；脚本与外部链接被移除；悬停可放大查看 |  |
 | [T7.1](#t7-1) | 数学公式 | 行内/块级/多行公式排版正确；KaTeX 带可访问结构；原始 MathML 保留；错误公式可见；`\(...\)` 不解析 |  |
 | [T8.1](#t8-1) | 反引号围栏 MyST tab-set | 页签可切换；页签内 Markdown（含代码块）正常渲染 |  |
 | [T8.2](#t8-2) | 冒号围栏 MyST tab-set | 三个页签可切换，内容与围栏边界正确 |  |
@@ -670,6 +671,32 @@ graph TD
 
 **期望（T6.3）**：以上三段源码都显示「图表渲染失败」错误卡片；非法语法、`!include` / `!import`、远程 URL、Mermaid `click` 外链均被拦截，不执行外部资源，其他内容正常渲染。
 
+### 6.4 内联 SVG 围栏
+
+合法 SVG 应直接内联显示，不再显示源码：
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80">
+  <rect width="240" height="80" rx="10" fill="#eef4ff" />
+  <circle cx="40" cy="40" r="18" fill="#4f8cff" />
+  <text x="70" y="46" font-family="sans-serif" font-size="18" fill="#233">SVG 围栏</text>
+</svg>
+```
+
+不安全 SVG 应只保留安全图形，脚本与外部链接被移除：
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="60" viewBox="0 0 240 60">
+  <script>alert('script')</script>
+  <rect width="240" height="60" fill="#fff0f0" />
+  <a href="https://example.com" xlink:href="https://example.com"><text x="12" y="36" fill="#c00">外链应被移除</text></a>
+</svg>
+```
+
+<a id="t6-4"></a>
+
+**期望（T6.4）**：两段 `svg` 代码块都渲染为内联 SVG，不再显示源码或语法高亮；第一段保留矩形、圆与文字；第二段的 `<script>`、`href` 与 `xlink:href` 被移除，只显示安全图形，无弹窗或跳转；悬停出现放大按钮，查看器可缩放。
+
 ---
 
 ## 7. 数学公式
@@ -707,7 +734,7 @@ $$
 
 <a id="t7-1"></a>
 
-**期望（T7.1）**：行内、块级与多行公式由 KaTeX 正确排版并带 MathML 可访问结构；原始 MathML 被保留且消毒；错误公式显示红色 `katex-error`；`\(...\)` / `\[...\]` 不解析，显示为普通文本（见 [T9.1](#t9-1)）。在「设置 → 通用 → 数学」关闭单美元开关后，`$...$` 保持字面文本而 `$$...$$` 仍渲染。
+**期望（T7.1）**：行内、块级与多行公式由 KaTeX 正确排版并带 MathML 可访问结构；块级公式与原始块级 MathML 默认左对齐；原始 MathML 被保留且消毒；错误公式显示红色 `katex-error`；`\(...\)` / `\[...\]` 不解析，显示为普通文本（见 [T9.1](#t9-1)）。在「设置 → 通用 → 数学」关闭单美元开关后，`$...$` 保持字面文本而 `$$...$$` 仍渲染。
 
 ---
 
@@ -808,7 +835,7 @@ def render(markdown: str) -> str:
 | YAML frontmatter | 能被解析，预览中不显示正文 |
 | `\(...\)` / `\[...\]` 数学定界符 | 不解析，显示为普通文本；请使用 `$...$` / `$$...$$` |
 | MyST `{note}` / `{admonition}` 等指令 | 不支持，作为普通文本显示 |
-| 代码块中的 `mermaid` / `plantuml` 以外的语言 | 由 Shiki 高亮，不渲染为图形 |
+| 代码块中的 `mermaid` / `plantuml` / `svg` 以外的语言 | 由 Shiki 高亮，不渲染为图形 |
 | 网络图片 | 依赖运行环境可访问外网 |
 | 超过 1 MB 的本地图片 | 默认不自动加载，需要点击「加载图片」 |
 | 根路径与 `javascript:` 链接 | 被安全策略拦截 |

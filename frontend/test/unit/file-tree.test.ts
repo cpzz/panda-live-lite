@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parentDirectories } from "../../src/app/FileTree";
+import { parentDirectories, refreshPathsForRoot } from "../../src/app/FileTree";
 
 describe("parentDirectories", () => {
   it("preserves the original case of directory segments", () => {
@@ -27,5 +27,27 @@ describe("parentDirectories", () => {
 
   it("returns an empty list when the file is outside the root", () => {
     expect(parentDirectories("D:\\Workspace\\MyNotes", "D:\\Other\\doc.md")).toEqual([]);
+  });
+});
+
+describe("refreshPathsForRoot", () => {
+  it("returns the root and its expanded descendants only", () => {
+    const root = "D:\\Workspace\\MyNotes\\";
+    expect(
+      refreshPathsForRoot(root, [
+        root,
+        "D:\\Workspace\\MyNotes\\SubDir",
+        "D:\\Workspace\\MyNotes\\SubDir\\Deep",
+        "D:\\Workspace\\Other",
+      ]),
+    ).toEqual([
+      root,
+      "D:\\Workspace\\MyNotes\\SubDir",
+      "D:\\Workspace\\MyNotes\\SubDir\\Deep",
+    ]);
+  });
+
+  it("returns just the root when nothing is expanded", () => {
+    expect(refreshPathsForRoot("/home/Notes", [])).toEqual(["/home/Notes"]);
   });
 });

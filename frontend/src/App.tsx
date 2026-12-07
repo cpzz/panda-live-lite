@@ -15,7 +15,12 @@ import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { StatusBar } from "./app/StatusBar";
-import { orderDocuments, type OpenDocument } from "./app/TabBar";
+import {
+  orderDocuments,
+  reorderDocuments,
+  type OpenDocument,
+  type TabDropPosition,
+} from "./app/TabBar";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
 import type { OutlineItem } from "./services/outline";
@@ -302,6 +307,13 @@ function Main() {
     );
   };
 
+  const reorderTabs = useCallback(
+    (fromPath: string, toPath: string, position: TabDropPosition): void => {
+      setDocuments((previous) => reorderDocuments(previous, fromPath, toPath, position));
+    },
+    [],
+  );
+
   const onOpenLocalFile = (href: string, fromPath: string): void => {
     const clean = href.split("#")[0].split("?")[0];
     if (!clean) return;
@@ -472,6 +484,7 @@ function Main() {
             onCloseTab={closeTab}
             onCloseAllTabs={closeAllTabs}
             onToggleLock={toggleLock}
+            onReorderTab={reorderTabs}
             onFindDismiss={() => {}}
             onOpenLocalFile={onOpenLocalFile}
             onOutlineChange={setOutline}

@@ -27,6 +27,17 @@ function normalizePath(path: string): string {
   return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
+/** Root plus its expanded descendants, used to refresh one workspace folder. */
+export function refreshPathsForRoot(root: string, expanded: Iterable<string>): string[] {
+  const rootKey = normalizePath(root);
+  const targets = [root];
+  for (const path of expanded) {
+    const key = normalizePath(path);
+    if (key !== rootKey && key.startsWith(`${rootKey}/`)) targets.push(path);
+  }
+  return targets;
+}
+
 /** Directories from the owning root down to the file's parent, in order. */
 export function parentDirectories(root: string, filePath: string): string[] {
   // Case-insensitive normalization is only for matching. The segments must
@@ -66,8 +77,8 @@ export function FileTree({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const loadDirectory = useCallback(
-    async (path: string): Promise<void> => {
-      if (loadedRef.current.has(path)) return;
+    async (path: string, force = false): Promise<void> => {
+      if (loadedRef.current.has(path) && !force) return;
       loadedRef.current.add(path);
       setLoading((previous) => new Set(previous).add(path));
       setError("");
@@ -145,6 +156,18 @@ export function FileTree({
       scrollToRow((row) => row.dataset["root"] === rootPath);
     });
   };
+
+  const refreshRoot = useCallback(
+    async (rootPath: string): Promise<void> => {
+      setError("");
+      // Include collapsed directories that were loaded earlier; otherwise
+      // expanding them after a refresh would still show stale children.
+      for (const path of refreshPathsForRoot(rootPath, loadedRef.current)) {
+        await loadDirectory(path, true);
+      }
+    },
+    [loadDirectory],
+  );
 
   const toggle = (path: string): void => {
     const next = new Set(expanded);
@@ -262,6 +285,15 @@ export function FileTree({
                   <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
                   <span className="tree-name">{baseName(root)}</span>
                   {loading.has(root) && <span className="tree-loading">{t("加载中")}…</span>}
+                </button>
+                <button
+                  type="button"
+                  className="tree-action"
+                  aria-label={t("刷新 {0}", root)}
+                  title={t("刷新 {0}", root)}
+                  onClick={() => void refreshRoot(root)}
+                >
+                  <Icon name="refresh" size={12} />
                 </button>
                 <button
                   type="button"
