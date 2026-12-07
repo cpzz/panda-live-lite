@@ -138,6 +138,8 @@ describe("Lite session store", () => {
           return [];
         }),
         classifyDroppedPaths: vi.fn(async () => []),
+        watchDocument: vi.fn(async () => "watch-1"),
+        unwatchDocument: vi.fn(async () => undefined),
       },
     });
     const session = parseSession({

@@ -41,6 +41,7 @@ const EN: Record<string, string> = {
   大小: "Size",
   "最后修改": "Modified",
   "未打开文件": "No file open",
+  文件不可用: "File unavailable",
   工作区工具栏: "Workspace toolbar",
   "定位文件夹": "Locate folder",
   文件夹: "Folders",

@@ -27,6 +27,7 @@ import type { OutlineItem } from "./services/outline";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type PandaBridge } from "./shared/bridge";
+import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
 import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import { buildSession, maxLockOrder } from "./shared/session";
 import { documentPathKey, normalizeDocumentPath } from "./utils/paths";
@@ -62,15 +63,59 @@ function Main() {
   const [maximised, setMaximised] = useState(false);
   const [restored, setRestored] = useState(false);
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
+  const [unavailableKeys, setUnavailableKeys] = useState<Set<string>>(new Set());
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
   const dropDepthRef = useRef(0);
   const documentPathsRef = useRef(new Map<string, string>());
+  const documentWatchersRef = useRef(new Map<string, string>());
+  const pendingWatchRef = useRef(
+    new Map<string, { generation: number; promise: Promise<string> }>(),
+  );
+  const watchGenerationRef = useRef(new Map<string, number>());
+  const reloadSequenceRef = useRef(new Map<string, number>());
   const lockSequenceRef = useRef(0);
   const launchPathsRef = useRef<string[]>([]);
   const restoredRef = useRef(false);
 
   // Window controls only exist inside the Wails runtime; hidden in browser dev.
   const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
+
+  const startWatchingDocument = useCallback((path: string): void => {
+    const key = documentPathKey(path);
+    if (documentWatchersRef.current.has(key)) return;
+    // A tab may be closed and reopened while the binding call is in flight.
+    // Share that call and let the newest requester own the resulting watcher.
+    const pending = pendingWatchRef.current.get(key);
+    if (pending) {
+      pending.generation = watchGenerationRef.current.get(key) ?? 0;
+      return;
+    }
+    const promise = bridge.fs.watchDocument(path);
+    const entry = { generation: watchGenerationRef.current.get(key) ?? 0, promise };
+    pendingWatchRef.current.set(key, entry);
+    void promise
+      .then((id) => {
+        if (entry.generation !== (watchGenerationRef.current.get(key) ?? 0)) {
+          void bridge.fs.unwatchDocument(id).catch(() => undefined);
+          return;
+        }
+        documentWatchersRef.current.set(key, id);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (pendingWatchRef.current.get(key) === entry) pendingWatchRef.current.delete(key);
+      });
+  }, []);
+
+  const stopWatchingDocument = useCallback((path: string): void => {
+    const key = documentPathKey(path);
+    watchGenerationRef.current.set(key, (watchGenerationRef.current.get(key) ?? 0) + 1);
+    const pending = pendingWatchRef.current.get(key);
+    if (pending) pending.generation = -1;
+    const id = documentWatchersRef.current.get(key);
+    documentWatchersRef.current.delete(key);
+    if (id) void bridge.fs.unwatchDocument(id).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -90,6 +135,9 @@ function Main() {
       setContents(restoredSession.contents);
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
+      for (const document of restoredSession.session.documents) {
+        startWatchingDocument(document.path);
+      }
       restoredRef.current = true;
       setRestored(true);
     };
@@ -97,7 +145,7 @@ function Main() {
     return () => {
       disposed = true;
     };
-  }, []);
+  }, [startWatchingDocument]);
 
   useEffect(() => {
     if (!wailsWindow) return;
@@ -162,12 +210,13 @@ function Main() {
             : [...previous, { path: canonical, name: baseName(canonical), locked: false }],
         );
         setActivePath(targetPath);
+        startWatchingDocument(targetPath);
         if (folderHint) addRoot(folderHint);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
     },
-    [addRoot],
+    [addRoot, startWatchingDocument],
   );
 
   // Wails delivers absolute paths for native file drops to the JS callback.
@@ -206,6 +255,69 @@ function Main() {
     });
     return () => off();
   }, [openPath]);
+
+  // Backend watchers push file changes here. The renderer re-reads text so
+  // external editors are reflected without reopening the tab. Deleted files
+  // keep their last rendered content and are only marked unavailable.
+  useEffect(() => {
+    const runtime = (window as Window & { runtime?: unknown }).runtime;
+    if (typeof runtime === "undefined") return;
+    const off = EventsOn(DOCUMENT_CHANGED_EVENT, (payload: unknown) => {
+      const change = parseDocumentChange(payload);
+      if (!change) return;
+      const key = documentPathKey(change.path);
+      const path = documentPathsRef.current.get(key);
+      if (!path) return;
+
+      if (change.type === "unlink") {
+        setUnavailableKeys((previous) => {
+          if (previous.has(key)) return previous;
+          return new Set(previous).add(key);
+        });
+        if (documentPathKey(activePath) === key) setFileStat(null);
+        return;
+      }
+
+      const sequence = (reloadSequenceRef.current.get(key) ?? 0) + 1;
+      reloadSequenceRef.current.set(key, sequence);
+      void bridge.fs
+        .readText(path)
+        .then((text) => {
+          if (reloadSequenceRef.current.get(key) !== sequence) return;
+          setContents((previous) => {
+            if (previous.get(path) === text) return previous;
+            const next = new Map(previous);
+            next.set(path, text);
+            return next;
+          });
+          setUnavailableKeys((previous) => {
+            if (!previous.has(key)) return previous;
+            const next = new Set(previous);
+            next.delete(key);
+            return next;
+          });
+          if (documentPathKey(activePath) === key) {
+            void bridge.fs.stat(path).then(setFileStat).catch(() => setFileStat(null));
+          }
+        })
+        .catch(() => {
+          if (reloadSequenceRef.current.get(key) !== sequence) return;
+          setUnavailableKeys((previous) => {
+            if (previous.has(key)) return previous;
+            return new Set(previous).add(key);
+          });
+        });
+    });
+    return () => off();
+  }, [activePath]);
+
+  // Stop backend pollers when the renderer unmounts (dev reload or app exit).
+  useEffect(
+    () => () => {
+      for (const key of [...documentWatchersRef.current.keys()]) stopWatchingDocument(key);
+    },
+    [stopWatchingDocument],
+  );
 
   // Launch arguments from the first run are consumed after the session is
   // restored, so command-line files take precedence over the saved tabs.
@@ -270,11 +382,27 @@ function Main() {
     }
   };
 
+  const forgetDocumentRuntimeState = useCallback(
+    (path: string): void => {
+      const key = documentPathKey(path);
+      stopWatchingDocument(path);
+      documentPathsRef.current.delete(key);
+      reloadSequenceRef.current.delete(key);
+      setUnavailableKeys((previous) => {
+        if (!previous.has(key)) return previous;
+        const next = new Set(previous);
+        next.delete(key);
+        return next;
+      });
+    },
+    [stopWatchingDocument],
+  );
+
   const closeTab = (path: string): void => {
     const document = documents.find((item) => item.path === path);
     if (document?.locked) return;
     const next = documents.filter((item) => item.path !== path);
-    documentPathsRef.current.delete(documentPathKey(path));
+    forgetDocumentRuntimeState(path);
     setDocuments(next);
     if (activePath === path) setActivePath(next[0]?.path ?? "");
     setContents((previous) => {
@@ -294,7 +422,7 @@ function Main() {
     );
     if (!confirmed) return;
     const removed = new Set(documents.filter((item) => !item.locked).map((item) => item.path));
-    for (const path of removed) documentPathsRef.current.delete(documentPathKey(path));
+    for (const path of removed) forgetDocumentRuntimeState(path);
     setDocuments(kept);
     if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
     setContents((previous) => {
@@ -515,6 +643,7 @@ function Main() {
       <StatusBar
         document={activeDocument}
         fileStat={fileStat}
+        fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
         lineCount={countLines(activeContent)}
         onOpenSettings={() => setSettingsOpen(true)}
       />

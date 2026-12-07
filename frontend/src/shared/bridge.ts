@@ -24,6 +24,10 @@ export interface PandaBridge {
     listDirectory(path: string): Promise<DirectoryEntry[]>;
     /** Resolve absolute paths delivered by the native drop callback. */
     classifyDroppedPaths(paths: string[]): Promise<DroppedPath[]>;
+    /** Start polling an open document; returns a watch id used to stop it. */
+    watchDocument(path: string): Promise<string>;
+    /** Stop one document watcher; unknown ids are ignored. */
+    unwatchDocument(watchId: string): Promise<void>;
   };
   session: {
     /** Read the persisted workspace/tab session; null when absent. */
@@ -125,6 +129,12 @@ function createBridge(): PandaBridge {
       },
       classifyDroppedPaths(paths) {
         return goMain.ClassifyDroppedPaths(paths);
+      },
+      watchDocument(path) {
+        return goMain.WatchDocument(path);
+      },
+      unwatchDocument(watchId) {
+        return goMain.UnwatchDocument(watchId);
       },
     },
     session: {

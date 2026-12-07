@@ -11,6 +11,8 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   StatFile: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
+  WatchDocument: vi.fn(async () => "watch-1"),
+  UnwatchDocument: vi.fn(async () => undefined),
   OpenExternal: vi.fn(async () => undefined),
   GetFileAssociation: vi.fn(async () => false),
   SetFileAssociation: vi.fn(async () => undefined),
@@ -38,6 +40,8 @@ describe("window.panda bridge", () => {
       "readImage",
       "readText",
       "stat",
+      "unwatchDocument",
+      "watchDocument",
     ]);
     expect(Object.keys(bridge.shell).sort()).toEqual([
       "getFileAssociation",
@@ -58,6 +62,15 @@ describe("window.panda bridge", () => {
     ]) {
       expect(fs[forbidden]).toBeUndefined();
     }
+  });
+
+  it("delegates document watch lifecycle", async () => {
+    const { WatchDocument, UnwatchDocument } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+    expect(await bridge.fs.watchDocument("D:\\notes\\a.md")).toBe("watch-1");
+    await bridge.fs.unwatchDocument("watch-1");
+    expect(WatchDocument).toHaveBeenCalledWith("D:\\notes\\a.md");
+    expect(UnwatchDocument).toHaveBeenCalledWith("watch-1");
   });
 
   it("persists the session snapshot without exposing document writes", async () => {

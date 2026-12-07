@@ -17,14 +17,16 @@ const openPathEvent = "app:open-path"
 
 // App is the Wails backend for Panda Live Lite (read-only Markdown viewer).
 type App struct {
-	ctx          context.Context
-	mu           sync.Mutex
-	pendingPaths []string
+	ctx              context.Context
+	mu               sync.Mutex
+	pendingPaths     []string
+	documentWatchers map[string]*documentWatcher
+	watcherSeq       uint64
 }
 
 // NewApp creates a new App application struct.
 func NewApp() *App {
-	return &App{}
+	return &App{documentWatchers: map[string]*documentWatcher{}}
 }
 
 // startup is called when the app starts. The context is saved so we can call runtime methods.
@@ -187,7 +189,11 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if err != nil {
 		return false // a dialog failure must not trap the user in the app
 	}
-	return !confirmed
+	if !confirmed {
+		return true
+	}
+	a.stopDocumentWatchers()
+	return false
 }
 
 // ConfirmAction shows the same native dialog as the exit confirmation for an

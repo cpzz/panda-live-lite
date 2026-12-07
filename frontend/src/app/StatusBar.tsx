@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 interface StatusBarProps {
   document: OpenDocument | undefined;
   fileStat: FileStat | null;
+  fileUnavailable?: boolean;
   lineCount: number;
   onOpenSettings(): void;
 }
@@ -32,7 +33,13 @@ export function formatModifiedAt(millis: number): string {
 }
 
 /** Bottom status bar: settings, path, file metadata, then line count. */
-export function StatusBar({ document, fileStat, lineCount, onOpenSettings }: StatusBarProps) {
+export function StatusBar({
+  document,
+  fileStat,
+  fileUnavailable = false,
+  lineCount,
+  onOpenSettings,
+}: StatusBarProps) {
   return (
     <footer className="statusbar">
       <button
@@ -49,9 +56,11 @@ export function StatusBar({ document, fileStat, lineCount, onOpenSettings }: Sta
         {document?.path || t("未打开文件")}
       </span>
       <span className="status-meta">
-        {fileStat
-          ? `${t("大小")} ${formatFileSize(fileStat.size)} · ${t("最后修改")} ${formatModifiedAt(fileStat.modifiedAt)}`
-          : ""}
+        {fileUnavailable
+          ? t("文件不可用")
+          : fileStat
+            ? `${t("大小")} ${formatFileSize(fileStat.size)} · ${t("最后修改")} ${formatModifiedAt(fileStat.modifiedAt)}`
+            : ""}
       </span>
       <span className="status-lines">
         {document ? `${lineCount} ${t("行")}` : ""}
