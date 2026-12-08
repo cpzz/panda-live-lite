@@ -75,6 +75,13 @@ button {
   justify-content: flex-end;
 }
 
+/* Only interactive controls opt out; empty title bar space stays draggable. */
+.toolbar-icon,
+.mode-bar,
+.window-controls {
+  --wails-draggable: no-drag;
+}
+
 .brand {
   display: flex;
   align-items: center;

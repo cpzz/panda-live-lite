@@ -428,7 +428,6 @@ function Main() {
   }, [wailsWindow]);
 
   const titleBarDrag = useMemo(() => ({ "--wails-draggable": "drag" }) as CSSProperties, []);
-  const noDrag = useMemo(() => ({ "--wails-draggable": "no-drag" }) as CSSProperties, []);
   const mathSignature = settings ? mathOptionsSignature() : "";
 
   useEffect(() => {
@@ -969,7 +968,7 @@ function Main() {
   return (
     <div className="app" style={shellDropTarget}>
       <header className="app-header" style={titleBarDrag}>
-        <div className="toolbar-start" style={noDrag}>
+        <div className="toolbar-start">
           <button
             type="button"
             className="icon-button toolbar-icon"
@@ -1013,7 +1012,7 @@ function Main() {
           <PandaMark size={19} />
           <span className="brand-name">{t("Panda Live Lite")}</span>
         </div>
-        <div className="toolbar-end" style={noDrag}>
+        <div className="toolbar-end">
           <ModeBar mode={mode} onModeChange={changeMode} />
           {wailsWindow && <span className="toolbar-divider" aria-hidden="true" />}
           {wailsWindow && (
