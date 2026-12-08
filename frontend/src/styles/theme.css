@@ -1,5 +1,5 @@
 /* UI theme variables ported from panda-live: light, dark and the 8 glass variants.
-   Only variables consumed by the read-only viewer are kept. */
+   Includes both viewer and CodeMirror source-editor colours. */
 
 :root {
   color-scheme: light;
@@ -49,9 +49,28 @@
   --focus-ring: rgba(11, 107, 79, 0.4);
   --shadow: 0 8px 28px rgba(31, 41, 55, 0.16);
   --modal-shadow: 0 12px 44px rgba(31, 41, 55, 0.24);
+  --editor-font-size: 14px;
+  --cm-tab-size: 2;
   --editor-bg: var(--surface);
   --editor-fg: var(--fg);
   --editor-selection: rgba(11, 107, 79, 0.16);
+  --editor-gutter-bg: #ffffff;
+  --editor-gutter-fg: #9aa3ad;
+  --editor-active-line: rgba(11, 107, 79, 0.055);
+  --search-match: rgba(240, 195, 109, 0.35);
+  --search-match-active: rgba(240, 195, 109, 0.65);
+  --cm-heading: #1f4d3d;
+  --cm-strong: #24292f;
+  --cm-link: #1d6fa5;
+  --cm-code: #8a4b1f;
+  --cm-keyword: #7a3e9d;
+  --cm-muted: #8b949e;
+  --cm-punct: #6b7280;
+  --cm-string: #a31515;
+  --cm-number: #098658;
+  --cm-type: #267f99;
+  --cm-tag: #800000;
+  --cm-attr: #0451a5;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e7781' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -89,7 +108,24 @@
   --focus-ring: rgba(88, 166, 255, 0.5);
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.46);
   --modal-shadow: 0 12px 44px rgba(0, 0, 0, 0.54);
+  --editor-gutter-bg: #1e1e1e;
+  --editor-gutter-fg: #858585;
+  --editor-active-line: rgba(255, 255, 255, 0.045);
   --editor-selection: rgba(88, 166, 255, 0.22);
+  --search-match: rgba(214, 168, 79, 0.3);
+  --search-match-active: rgba(214, 168, 79, 0.55);
+  --cm-heading: #9cdcfe;
+  --cm-strong: #e8e8e8;
+  --cm-link: #4fc1ff;
+  --cm-code: #ce9178;
+  --cm-keyword: #c586c0;
+  --cm-muted: #6a9955;
+  --cm-punct: #9d9d9d;
+  --cm-string: #ce9178;
+  --cm-number: #b5cea8;
+  --cm-type: #4ec9b0;
+  --cm-tag: #569cd6;
+  --cm-attr: #9cdcfe;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -129,9 +165,24 @@
   --focus-ring: rgba(56, 189, 248, 0.5);
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.46);
   --modal-shadow: 0 12px 44px rgba(0, 0, 0, 0.44);
-  --editor-bg: var(--surface);
-  --editor-fg: var(--fg);
+  --editor-gutter-bg: #0f172a;
+  --editor-gutter-fg: #64748b;
+  --editor-active-line: rgba(56, 189, 248, 0.07);
   --editor-selection: rgba(56, 189, 248, 0.22);
+  --search-match: rgba(240, 195, 109, 0.28);
+  --search-match-active: rgba(240, 195, 109, 0.52);
+  --cm-heading: #7dd3fc;
+  --cm-strong: #f1f5f9;
+  --cm-link: #38bdf8;
+  --cm-code: #fda4af;
+  --cm-keyword: #c4b5fd;
+  --cm-muted: #94a3b8;
+  --cm-punct: #a5b4fc;
+  --cm-string: #86efac;
+  --cm-number: #fbbf24;
+  --cm-type: #5eead4;
+  --cm-tag: #fb7185;
+  --cm-attr: #93c5fd;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -157,6 +208,26 @@
   --tooltip-fg: #ffffff;
   --shadow: 0 18px 50px rgba(31, 41, 55, 0.16);
   --modal-shadow: 0 10px 36px rgba(31, 41, 55, 0.18);
+  --editor-bg: #f8fafc;
+  --editor-fg: #1f2937;
+  --editor-gutter-bg: #f8fafc;
+  --editor-gutter-fg: #94a3b8;
+  --editor-active-line: rgba(2, 132, 199, 0.06);
+  --editor-selection: rgba(2, 132, 199, 0.16);
+  --search-match: rgba(240, 195, 109, 0.32);
+  --search-match-active: rgba(240, 195, 109, 0.58);
+  --cm-heading: #1d4ed8;
+  --cm-strong: #1f2937;
+  --cm-link: #0284c7;
+  --cm-code: #b45309;
+  --cm-keyword: #7e22ce;
+  --cm-muted: #64748b;
+  --cm-punct: #475569;
+  --cm-string: #15803d;
+  --cm-number: #a16207;
+  --cm-type: #0f766e;
+  --cm-tag: #be123c;
+  --cm-attr: #1d4ed8;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e7781' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 

@@ -138,6 +138,17 @@ describe("Lite session store", () => {
           return [];
         }),
         classifyDroppedPaths: vi.fn(async () => []),
+        readDocument: vi.fn(async () => ({
+          content: "",
+          hash: "hash-1",
+          eol: "lf",
+          bom: false,
+          encoding: "utf-8",
+          readOnly: false,
+          size: 0,
+          modifiedAt: 0,
+        })),
+        writeText: vi.fn(async () => ({ hash: "hash-2", size: 0, modifiedAt: 0 })),
         watchDocument: vi.fn(async () => "watch-1"),
         unwatchDocument: vi.fn(async () => undefined),
       },

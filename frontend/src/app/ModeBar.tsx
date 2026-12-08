@@ -1,0 +1,48 @@
+import { t } from "../i18n";
+import { documentPathKey } from "../utils/paths";
+import { Icon, type IconName } from "./icons";
+
+/** Visible panes: preview only, source only, or both side by side. */
+export type ViewMode = "preview" | "source" | "split";
+
+export const DEFAULT_VIEW_MODE: ViewMode = "preview";
+
+/** Each tab keeps its own mode while open; a newly opened file starts in preview. */
+export function viewModeForPath(modes: Map<string, ViewMode>, path: string): ViewMode {
+  if (!path) return DEFAULT_VIEW_MODE;
+  return modes.get(documentPathKey(path)) ?? DEFAULT_VIEW_MODE;
+}
+
+interface ModeBarProps {
+  mode: ViewMode;
+  onModeChange(mode: ViewMode): void;
+}
+
+const MODES: Array<{ id: ViewMode; icon: IconName; label: string }> = [
+  { id: "preview", icon: "eye", label: "预览模式" },
+  { id: "source", icon: "code", label: "代码模式" },
+  { id: "split", icon: "columns", label: "分栏模式" },
+];
+
+/** Right-aligned view mode switcher. Saving stays available through Ctrl+S. */
+export function ModeBar({ mode, onModeChange }: ModeBarProps) {
+  return (
+    <div className="mode-bar" role="toolbar" aria-label={t("视图模式")}>
+      <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
+        {MODES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={item.id === mode ? "mode-button active" : "mode-button"}
+            aria-label={t(item.label)}
+            title={t(item.label)}
+            aria-pressed={item.id === mode}
+            onClick={() => onModeChange(item.id)}
+          >
+            <Icon name={item.icon} size={15} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

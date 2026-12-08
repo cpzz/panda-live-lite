@@ -8,11 +8,11 @@
 
 ### 功能范围（沿用 Lite 档位决策）
 
-- 仅 Markdown 只读预览；非 Markdown 文件拒绝打开。
+- 仅 Markdown 文件；非 Markdown 文件拒绝打开。初始档位为只读预览，后续迭代已扩展为阅读与编辑（预览/代码/分栏三模式与显式保存）。
 - 保留：KaTeX 数学（含宏定义、单美元内联公式）、MathML、代码高亮（Shiki 白名单按需加载）、标题 slug 锚点与页内跳转、GFM 表格/任务列表。
 - 不识别 shebang：仅按 `.md` / `.markdown` 扩展名判定 Markdown（沿用 panda-live Lite 档位已确认的范围）。
-- 设置窗口仅保留：外观、数学、隐私、关于（与 Electron Lite 收敛一致）。
-- 不提供：编辑、源码视图、分栏、所见即所得、图表渲染、HTML/PDF 导出、Git、扩展系统、PDF/Office 预览。
+- 设置窗口保留：外观、编辑器、数学、隐私、关于（编辑器分区为后续迭代新增）。
+- 不提供：所见即所得、HTML/PDF 导出、Git、扩展系统、PDF/Office 预览。图表渲染与源码/分栏视图为后续迭代新增。
 
 ## 2. 技术选型
 
@@ -22,7 +22,7 @@
 | 前端 | React 19 + TypeScript + Vite | 与 panda-live 一致，模块可直接移植 |
 | Markdown | remark/rehype + remark-gfm + remark-math + rehype-katex + DOMPurify | 直接移植 `panda-live/src/formats/markdown/preview.ts` |
 | 代码高亮 | Shiki（`shiki/core` + 常用语言白名单） | 见 §5 体积优化 |
-| 样式 | 移植 `markdown.css` + `base.css` 子集 | 剔除编辑/Git/图表相关规则 |
+| 样式 | 移植 `markdown.css` + `base.css` 子集 | 剔除 Git/Office 相关规则；编辑与图表样式按需补回 |
 | i18n | 移植 `src/i18n`（中文为 key + 英文表） | 零耦合 |
 | 设置存储 | Tauri `store` 插件（JSON 持久化） | 替代 Electron 的 settings IPC |
 
@@ -53,7 +53,7 @@ panda-live-lite/
         ├── app/             # App.tsx、SettingsDialog、标签栏、文件树、大纲
         ├── render/          # code-highlight.ts、math/（katex/mathml）
         ├── formats/         # markdown/（preview/myst/md-node）
-        ├── services/        # settings-store、theme、document-manager（只读简化版）
+        ├── services/        # settings-store、theme、document-manager（文件与文档读写简化版）
         ├── shared/          # slug.ts、settings.ts
         ├── i18n/            # 移植
         └── styles/          # markdown.css、base.css 子集
@@ -84,11 +84,11 @@ panda-live-lite/
 
 ### P3 UI
 
-1. 标签栏（打开/关闭/未保存标记不需要——只读）、文件树（仅 Markdown 过滤）、预览面板、大纲（Markdown 标题）、设置窗口（4 分区）、只读状态栏。
+1. 标签栏（打开/关闭/锁定/拖动排序；未保存标记为后续迭代新增）、文件树（仅 Markdown 过滤）、预览面板、大纲（Markdown 标题）、设置窗口（初始 4 分区，后续新增编辑器分区）、状态栏。
 2. 拒绝非 Markdown：文件对话框过滤 + 打开时校验。
 3. 验证：手动走查 + 截图。
 
-**P3 实施结果（2026-12-05）**：标签栏（多文档打开/切换/关闭）、Markdown 文件树（目录按需加载）、预览面板、标题大纲（点击定位）、四分区设置窗口（外观/数学/隐私/关于）、只读状态栏均已落地。Go 侧新增 `OpenDirectoryDialog` 供文件树选择根目录；主题变量移植到 `styles/theme.css`（light/dark + 8 款 glass）。`go vet`、`tsc --noEmit`、`wails build` 通过；产物 15 MB（前端 dist 3.6 MB）。运行时手动走查与截图尚未执行。
+**P3 实施结果（2026-12-05）**：标签栏（多文档打开/切换/关闭）、Markdown 文件树（目录按需加载）、预览面板、标题大纲（点击定位）、四分区设置窗口（外观/数学/隐私/关于）、状态栏均已落地。Go 侧新增 `OpenDirectoryDialog` 供文件树选择根目录；主题变量移植到 `styles/theme.css`（light/dark + 8 款 glass）。`go vet`、`tsc --noEmit`、`wails build` 通过；产物 15 MB（前端 dist 3.6 MB）。运行时手动走查与截图尚未执行。后续迭代在此基座上增加了编辑、源码/分栏模式、图表渲染与五分区设置。
 
 ### P4 构建与打包
 
@@ -110,11 +110,11 @@ panda-live-lite/
 
 1. 按 M55 断言拆成分层测试，不引入 Electron/Playwright：
    - `app_test.go`（6 项）：Markdown 扩展名读取（含大小写与 `.markdown`）、非 Markdown/无扩展名拒绝、读取不修改源文件、目录只列 Markdown 与子目录、设置持久化、外链协议白名单。
-   - `frontend/test/unit/bridge.test.ts`（2 项）：`window.panda` 单一实例、仅暴露 `fs`/`settings`/`shell` 只读面，无写入/保存/删除通道。
+   - `frontend/test/unit/bridge.test.ts`（2 项）：`window.panda` 单一实例、桥接面只包含已授权的文档读写/监听与会话能力，无文件管理通道。
    - `frontend/test/unit/render-markdown.test.ts`（4 项）：标题 slug 与大纲、KaTeX 数学、GFM 表格、非白名单围栏保留纯文本、原始 HTML 脚本消毒。
    - `frontend/test/unit/code-highlight.test.ts`（3 项）：语言别名、白名单高亮、白名单外退化纯文本。
-   - `frontend/test/unit/settings.test.ts`（3 项）：设置分组仅外观/数学/隐私、范围校验、局部补丁。
-   - `frontend/test/unit/ui.test.tsx`（3 项）：设置四分区且无禁用项、只读状态栏、标签栏仅打开/文件夹/设置动作。
+   - `frontend/test/unit/settings.test.ts`（3 项）：设置分组、范围校验、局部补丁；后续补入编辑器分组断言。
+   - `frontend/test/unit/ui.test.tsx`（3 项）：设置分区、状态栏、标签栏动作；后续补入编辑器分区与未保存圆点断言。
 2. 运行方式：根目录 `go test ./...`；前端 `cd frontend && npm test`（Vitest 5.1.2 + jsdom 31.0.1，均为本地 devDependency）。
 3. 验证结果：Go 6/6、前端 15/15 通过；`go vet`、`tsc --noEmit`、`npm run build`、`wails build` 通过。产物 exe 15 MB、前端 dist 3.6 MB；构建仍提示单 chunk 超过 500 kB，属已知打包结构。
 4. 运行时手动走查与 NSIS 安装包实际安装仍待桌面执行；项目未初始化 git。
@@ -140,5 +140,5 @@ Electron Lite 的 13 MB 产物中约 9.3 MB 是 Shiki 全量语言分包（309 �
 ## 7. 不做的事
 
 - 不修改 `panda-live` 现有代码（除非移植时发现必须修复的 bug，先报告）。
-- 不引入 Git、编辑、导出能力。
+- 不引入 Git、导出能力；编辑能力为后续确认扩展，保持显式保存且不做草稿。
 - 不做自动更新（后续可评估 Wails 生态的更新方案）。

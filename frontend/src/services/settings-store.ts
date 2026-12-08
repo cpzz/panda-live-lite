@@ -57,6 +57,7 @@ export class SettingsStore {
 
   private apply(): void {
     const { theme, fontSize, markdownImageMaxWidth, language } = this.state.appearance;
+    const { tabSize } = this.state.editor;
     const systemLanguage = typeof navigator === "undefined" ? "zh" : navigator.language;
     setLocale(resolveLocale(language, systemLanguage));
     // Node environments (unit tests) have no DOM; skip CSS application.
@@ -65,6 +66,8 @@ export class SettingsStore {
     root.dataset["theme"] = theme;
     root.style.setProperty("--markdown-image-max-width", `${markdownImageMaxWidth}%`);
     root.style.setProperty("--prose-font-size", `${fontSize}px`);
+    root.style.setProperty("--editor-font-size", `${fontSize}px`);
+    root.style.setProperty("--cm-tab-size", String(tabSize));
   }
 
   private emit(): void {

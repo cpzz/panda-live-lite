@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting, PlantUML/Mermaid diagrams and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find, and session restore.
+Panda Live Lite is a local Markdown reader and editor with GFM, math, syntax highlighting, PlantUML/Mermaid diagrams and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find and replace, and session restore.
 
 ## Highlights
 
@@ -13,18 +13,20 @@ Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting, 
 - **Workspace** — multiple folder roots with per-root refresh and remove actions, file tree filtered to Markdown, drag and drop of files and folders onto the window.
 - **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist.
 - **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. Tabs can be dragged to reorder; locked tabs stay pinned on the left and can be reordered within their group, with the order saved in the session. Opening the same file from the workspace or a document link reuses one tab instead of duplicating it. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
-- **External change reload** — open documents refresh automatically when another program changes them on disk, keeping the current scroll position. Deleted or renamed files keep their tab and last rendered content, with the status bar marking the file unavailable.
+- **View modes** — preview, source and split; the switcher sits on the right of the title bar before the minimize button, separated by a `|` divider. Each open tab remembers its own mode and restores it when switched back; a newly opened or reopened file starts in preview. The source pane uses CodeMirror 6 with line numbers, syntax highlighting, folding, find/replace and Tab settings. Split view keeps both panes aligned at a 1/3 viewport marker, and the divider can be dragged to change the ratio.
+- **Explicit save** — `Ctrl+S` writes directly to disk while preserving EOL, BOM and file permissions. The save icon next to the unsaved status marker opens a Save / Discard / Cancel prompt; Discard reloads the file from disk and drops local unsaved changes. A saved document keeps showing "Saved" until it is edited again, and unsaved tabs show a dot. Closing or quitting offers save, discard or cancel. When another program changes the same file while local edits exist, a dialog offers overwrite or reload.
+- **External change reload** — clean open documents refresh automatically when another program changes them on disk, keeping the current scroll position. Deleted or renamed files keep their tab and last rendered content, with the status bar marking the file unavailable.
 - **Window and title bar** — frameless title bar: drag to move the window, with minimize / maximize (restore) / close controls on the right; closing asks for confirmation.
-- **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the status bar has the settings action at the far left, followed by a `|` divider, the full path of the active document, and its file size and last modified time.
-- **Find** — `Ctrl+F` opens the find toolbar with case-sensitive, whole-word and regex options.
-- **Settings** — appearance, math, privacy and about; changes apply immediately.
+- **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the status bar keeps the settings action, a `|` divider and the full document path on the left, with save state, cursor line/column, total lines and file size right-aligned on the right.
+- **Find** — `Ctrl+F` opens the preview find toolbar with case-sensitive, whole-word and regex options; source and split modes use the editor's built-in find/replace.
+- **Settings** — appearance, editor, math, privacy and about; changes apply immediately.
 - **Bilingual UI** — Simplified Chinese and English.
 
 ## Scope
 
 Supported: `.md` and `.markdown` files only (case-insensitive).
 
-Not included: editing, source view, Git, HTML/PDF export, PDF/Office preview, extensions.
+Not included: Git, HTML/PDF export, PDF/Office preview, extensions.
 
 ## Requirements
 

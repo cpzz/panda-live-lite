@@ -9,7 +9,7 @@ import {
 } from "../shared/settings";
 import { Icon, PandaMark, type IconName } from "./icons";
 
-type SettingsSection = "general" | "appearance" | "about";
+type SettingsSection = "general" | "appearance" | "editor" | "about";
 
 interface SettingsDialogProps {
   bridge: PandaBridge;
@@ -17,12 +17,14 @@ interface SettingsDialogProps {
   onClose(): void;
   onReset(): void;
   patchAppearance(patch: Partial<Settings["appearance"]>): void;
+  patchEditor(patch: Partial<Settings["editor"]>): void;
   patchMath(patch: Partial<Settings["math"]>): void;
   patchPrivacy(patch: Partial<Settings["privacy"]>): void;
 }
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName }> = [
   { id: "appearance", label: "外观", icon: "palette" },
+  { id: "editor", label: "编辑器", icon: "code" },
   { id: "general", label: "通用", icon: "link" },
   { id: "about", label: "关于", icon: "info" },
 ];
@@ -34,6 +36,7 @@ export function SettingsDialog({
   onClose,
   onReset,
   patchAppearance,
+  patchEditor,
   patchMath,
   patchPrivacy,
 }: SettingsDialogProps) {
@@ -206,13 +209,61 @@ export function SettingsDialog({
               </section>
             )}
 
+            {section === "editor" && (
+              <section className="settings-section">
+                <label className="settings-field settings-field-inline">
+                  <span>{t("Tab 宽度")}：</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    step={1}
+                    value={settings.editor.tabSize}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (Number.isFinite(value)) patchEditor({ tabSize: value });
+                    }}
+                  />
+                </label>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.editor.insertSpaces}
+                    onChange={(event) => patchEditor({ insertSpaces: event.target.checked })}
+                  />
+                  {t("Tab 插入空格")}
+                </label>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.editor.showLineNumbers}
+                    onChange={(event) => patchEditor({ showLineNumbers: event.target.checked })}
+                  />
+                  {t("显示行号")}
+                </label>
+                <label className="settings-field">
+                  <span>{t("换行符")}</span>
+                  <select
+                    value={settings.editor.eol}
+                    onChange={(event) =>
+                      patchEditor({ eol: event.target.value as Settings["editor"]["eol"] })
+                    }
+                  >
+                    <option value="preserve">{t("保留原文件")}</option>
+                    <option value="lf">LF</option>
+                    <option value="crlf">CRLF</option>
+                  </select>
+                </label>
+              </section>
+            )}
+
             {section === "about" && (
               <section className="settings-section">
                 <h3 className="about-title">
                   <PandaMark size={56} className="about-mark" />
                   <span>Panda Live Lite</span>
                 </h3>
-                <p className="settings-note">{t("Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。")}</p>
+                <p className="settings-note">{t("Panda Live Lite 是一款本地 Markdown 阅读与编辑工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。")}</p>
                 <dl className="about-list">
                   <dt>{t("版本")}</dt>
                   <dd>0.1.0</dd>

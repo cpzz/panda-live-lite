@@ -1,0 +1,469 @@
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import {
+  HighlightStyle,
+  bracketMatching,
+  codeFolding,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+  syntaxTree,
+} from "@codemirror/language";
+import {
+  closeSearchPanel,
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
+import { defaultKeymap, history, historyKeymap, indentMore } from "@codemirror/commands";
+import {
+  Compartment,
+  EditorState,
+  StateEffect,
+  StateField,
+  type Extension,
+  type Line,
+} from "@codemirror/state";
+import {
+  EditorView,
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import type { SyntaxNode } from "@lezer/common";
+import { t } from "../i18n";
+import { ratioMargin } from "../shared/scroll";
+
+export interface SelectionInfo {
+  line: number;
+  column: number;
+}
+
+export interface SourceEditorOptions {
+  parent: HTMLElement;
+  doc: string;
+  readOnly: boolean;
+  /** Tab width in spaces; defaults to 2. */
+  tabSize?: number;
+  /** Tab inserts spaces instead of a hard tab; defaults to true. */
+  insertSpaces?: boolean;
+  showLineNumbers?: boolean;
+  lineWrapping?: boolean;
+  onChange(content: string): void;
+  onSelection(info: SelectionInfo): void;
+}
+
+/** Every colour is a CSS variable so all ten themes work without rebuilding the editor. */
+const pandaHighlight = HighlightStyle.define([
+  { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], color: "var(--cm-heading)", fontWeight: "600" },
+  { tag: tags.strong, color: "var(--cm-strong)", fontWeight: "700" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: [tags.link, tags.url], color: "var(--cm-link)" },
+  { tag: tags.monospace, color: "var(--cm-code)" },
+  { tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword, tags.operatorKeyword, tags.self], color: "var(--cm-keyword)" },
+  { tag: [tags.string, tags.special(tags.string), tags.regexp, tags.character], color: "var(--cm-string)" },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--cm-number)" },
+  { tag: [tags.typeName, tags.className, tags.namespace], color: "var(--cm-type)" },
+  { tag: tags.tagName, color: "var(--cm-tag)" },
+  { tag: [tags.attributeName, tags.propertyName], color: "var(--cm-attr)" },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--cm-link)" },
+  { tag: tags.variableName, color: "var(--cm-strong)" },
+  { tag: [tags.operator, tags.bracket], color: "var(--cm-punct)" },
+  { tag: tags.meta, color: "var(--cm-muted)" },
+  { tag: tags.comment, color: "var(--cm-muted)", fontStyle: "italic" },
+  { tag: tags.punctuation, color: "var(--cm-punct)" },
+  { tag: tags.invalid, color: "var(--danger)" },
+]);
+
+function buildPhrases(): Record<string, string> {
+  return {
+    Find: t("查找"),
+    Replace: t("替换"),
+    next: t("下一个"),
+    previous: t("上一个"),
+    all: t("全部"),
+    "match case": t("区分大小写"),
+    regexp: t("正则"),
+    "by word": t("全词"),
+    replace: t("替换"),
+    "replace all": t("全部替换"),
+    close: t("关闭"),
+  };
+}
+
+const pandaTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    color: "var(--editor-fg)",
+    backgroundColor: "var(--editor-bg)",
+  },
+  ".cm-scroller": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "var(--editor-font-size)",
+    lineHeight: "1.7",
+  },
+  ".cm-content": {
+    padding: "16px 0",
+    caretColor: "var(--accent)",
+    tabSize: "var(--cm-tab-size)",
+  },
+  ".cm-gutters": {
+    backgroundColor: "var(--editor-gutter-bg)",
+    color: "var(--editor-gutter-fg)",
+    border: "none",
+  },
+  ".cm-activeLine": { backgroundColor: "var(--editor-active-line)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--editor-active-line)" },
+  ".cm-selectionBackground, .cm-focused .cm-selectionBackground, .cm-content ::selection": {
+    backgroundColor: "var(--editor-selection)",
+  },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
+  ".cm-panels": {
+    backgroundColor: "var(--surface-muted)",
+    color: "var(--fg)",
+  },
+  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
+  ".cm-searchMatch": { backgroundColor: "var(--search-match)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--search-match-active)" },
+  ".cm-foldPlaceholder": {
+    backgroundColor: "transparent",
+    color: "var(--muted)",
+    border: "none",
+    padding: "0 6px",
+    borderRadius: "3px",
+    cursor: "pointer",
+  },
+  ".cm-foldGutter .cm-fold-marker": {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "14px",
+    height: "100%",
+    color: "var(--editor-gutter-fg)",
+    opacity: "0.6",
+    cursor: "pointer",
+  },
+  ".cm-foldGutter .cm-gutterElement:hover .cm-fold-marker": {
+    opacity: "1",
+    color: "var(--accent)",
+  },
+  ".cm-tooltip": {
+    backgroundColor: "var(--tooltip-bg)",
+    color: "var(--tooltip-fg)",
+    border: "1px solid var(--border)",
+  },
+});
+
+const FOLD_CHEVRON =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
+
+function foldMarkerDOM(open: boolean): HTMLElement {
+  const marker = document.createElement("span");
+  marker.className = open ? "cm-fold-marker open" : "cm-fold-marker closed";
+  marker.innerHTML = FOLD_CHEVRON;
+  marker.setAttribute("aria-hidden", "true");
+  return marker;
+}
+
+const MARKDOWN_HEADING = /^(?:ATXHeading|SetextHeading)([1-6])$/;
+
+/** Heading level (1-6) when the line starts a heading, otherwise null. */
+function markdownHeadingLevel(state: EditorState, line: Line): number | null {
+  const node = syntaxTree(state).resolveInner(line.from, 1);
+  for (let current: SyntaxNode | null = node; current; current = current.parent) {
+    const match = MARKDOWN_HEADING.exec(current.name);
+    if (match && current.from === line.from) return Number(match[1]);
+  }
+  return null;
+}
+
+/**
+ * lang-markdown only folds tables, so headings and fenced blocks need their own
+ * service: a heading folds up to the next heading of the same or higher level.
+ */
+const markdownFolding: Extension = markdownLanguage.data.of({
+  foldService: (state: EditorState, from: number): { from: number; to: number } | null => {
+    const line = state.doc.lineAt(from);
+    const level = markdownHeadingLevel(state, line);
+    if (level !== null) {
+      for (let number = line.number + 1; number <= state.doc.lines; number += 1) {
+        const next = state.doc.line(number);
+        const nextLevel = markdownHeadingLevel(state, next);
+        if (nextLevel !== null && nextLevel <= level) {
+          return next.from > line.to ? { from: line.to, to: next.from } : null;
+        }
+      }
+      return state.doc.length > line.to ? { from: line.to, to: state.doc.length } : null;
+    }
+    const node = syntaxTree(state).resolveInner(from, -1);
+    for (let current: SyntaxNode | null = node; current; current = current.parent) {
+      if (current.name === "FencedCode" && current.from === from) {
+        const first = state.doc.lineAt(current.from);
+        const last = state.doc.lineAt(current.to);
+        if (first.number >= last.number) return null;
+        return { from: first.to, to: last.from };
+      }
+    }
+    return null;
+  },
+});
+
+const setInsertSpacesEffect = StateEffect.define<boolean>();
+
+/** Held in a field so the Tab command reads the current setting without a rebuild. */
+const insertSpacesField = StateField.define<boolean>({
+  create: () => true,
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setInsertSpacesEffect)) return effect.value;
+    }
+    return value;
+  },
+});
+
+function tabCommand(view: EditorView): boolean {
+  const state = view.state;
+  if (state.selection.ranges.length > 1 || !state.selection.main.empty) return indentMore(view);
+  const insertSpaces = state.field(insertSpacesField, false) ?? true;
+  view.dispatch(state.replaceSelection(insertSpaces ? " ".repeat(state.tabSize) : "\t"));
+  return true;
+}
+
+function buildIndentExtension(tabSize: number, insertSpaces: boolean): Extension {
+  return [EditorState.tabSize.of(tabSize), indentUnit.of(insertSpaces ? " ".repeat(tabSize) : "\t")];
+}
+
+const editorSetup: Extension[] = [
+  insertSpacesField,
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  history(),
+  foldGutter({ markerDOM: foldMarkerDOM }),
+  drawSelection(),
+  dropCursor(),
+  EditorState.allowMultipleSelections.of(true),
+  indentOnInput(),
+  bracketMatching(),
+  rectangularSelection(),
+  crosshairCursor(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  // Ahead of defaultKeymap, whose Tab would otherwise always indent the block.
+  keymap.of([{ key: "Tab", run: tabCommand }]),
+  keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
+];
+
+function createState(
+  doc: string,
+  readOnly: boolean,
+  updateListener: ReturnType<typeof EditorView.updateListener.of>,
+  tabSizeCompartment: Compartment,
+  tabSize: number,
+  insertSpaces: boolean,
+  lineWrapping: boolean,
+): EditorState {
+  return EditorState.create({
+    doc,
+    extensions: [
+      editorSetup,
+      EditorState.phrases.of(buildPhrases()),
+      markdown(),
+      markdownFolding,
+      search({ top: true }),
+      ...(lineWrapping ? [EditorView.lineWrapping] : []),
+      tabSizeCompartment.of(buildIndentExtension(tabSize, insertSpaces)),
+      syntaxHighlighting(pandaHighlight),
+      pandaTheme,
+      codeFolding(),
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
+      updateListener,
+    ],
+  });
+}
+
+/** CodeMirror 6 wrapper for the Markdown source pane. */
+export class SourceEditor {
+  private readonly view: EditorView;
+  private readonly updateListener: ReturnType<typeof EditorView.updateListener.of>;
+  private readonly tabSizeCompartment = new Compartment();
+  private tabSize: number;
+  private insertSpaces: boolean;
+  private showLineNumbers: boolean;
+  private readonly lineWrapping: boolean;
+  private suppressChange = false;
+
+  constructor(private readonly options: SourceEditorOptions) {
+    this.tabSize = options.tabSize ?? 2;
+    this.insertSpaces = options.insertSpaces ?? true;
+    this.showLineNumbers = options.showLineNumbers ?? true;
+    this.lineWrapping = options.lineWrapping ?? true;
+    this.updateListener = EditorView.updateListener.of((update) => {
+      if (update.docChanged && !this.suppressChange) {
+        options.onChange(update.state.doc.toString());
+      }
+      if (update.selectionSet || update.docChanged) {
+        const head = update.state.selection.main.head;
+        const line = update.state.doc.lineAt(head);
+        options.onSelection({ line: line.number, column: head - line.from + 1 });
+      }
+    });
+
+    this.view = new EditorView({
+      state: createState(
+        options.doc,
+        options.readOnly,
+        this.updateListener,
+        this.tabSizeCompartment,
+        this.tabSize,
+        this.insertSpaces,
+        this.lineWrapping,
+      ),
+      parent: options.parent,
+    });
+    this.applyShowLineNumbers();
+    if (!this.insertSpaces) {
+      this.view.dispatch({ effects: setInsertSpacesEffect.of(false) });
+    }
+  }
+
+  setTabSize(size: number): void {
+    if (size === this.tabSize) return;
+    this.tabSize = size;
+    this.view.dispatch({
+      effects: this.tabSizeCompartment.reconfigure(buildIndentExtension(size, this.insertSpaces)),
+    });
+  }
+
+  setInsertSpaces(enabled: boolean): void {
+    if (enabled === this.insertSpaces) return;
+    this.insertSpaces = enabled;
+    this.view.dispatch({
+      effects: [
+        setInsertSpacesEffect.of(enabled),
+        this.tabSizeCompartment.reconfigure(buildIndentExtension(this.tabSize, enabled)),
+      ],
+    });
+  }
+
+  /** Reapply all editor settings, including to a state restored from another tab. */
+  applySettings(tabSize: number, insertSpaces: boolean, showLineNumbers: boolean): void {
+    const currentSpaces = this.view.state.field(insertSpacesField, false) ?? true;
+    this.tabSize = tabSize;
+    this.insertSpaces = insertSpaces;
+    if (this.view.state.tabSize !== tabSize || currentSpaces !== insertSpaces) {
+      this.view.dispatch({
+        effects: [
+          setInsertSpacesEffect.of(insertSpaces),
+          this.tabSizeCompartment.reconfigure(buildIndentExtension(tabSize, insertSpaces)),
+        ],
+      });
+    }
+    this.setShowLineNumbers(showLineNumbers);
+  }
+
+  /** Line numbers are hidden through CSS so undo history survives the toggle. */
+  setShowLineNumbers(enabled: boolean): void {
+    if (enabled === this.showLineNumbers) return;
+    this.showLineNumbers = enabled;
+    this.applyShowLineNumbers();
+  }
+
+  get scroller(): HTMLElement {
+    return this.view.scrollDOM;
+  }
+
+  private applyShowLineNumbers(): void {
+    this.view.dom.classList.toggle("hide-line-numbers", !this.showLineNumbers);
+  }
+
+  get state(): EditorState {
+    return this.view.state;
+  }
+
+  get content(): string {
+    return this.view.state.doc.toString();
+  }
+
+  /** Swap in a saved state (tab switch) without reporting the change back. */
+  setState(state: EditorState): void {
+    this.suppressChange = true;
+    this.view.setState(state);
+    this.suppressChange = false;
+    this.applyShowLineNumbers();
+  }
+
+  /** Rebuild from new content; used for external reloads that invalidate history. */
+  reset(content: string, readOnly: boolean): void {
+    this.setState(
+      createState(
+        content,
+        readOnly,
+        this.updateListener,
+        this.tabSizeCompartment,
+        this.tabSize,
+        this.insertSpaces,
+        this.lineWrapping,
+      ),
+    );
+  }
+
+  focus(): void {
+    this.view.focus();
+  }
+
+  openSearch(): void {
+    openSearchPanel(this.view);
+  }
+
+  closeSearch(): void {
+    closeSearchPanel(this.view);
+  }
+
+  /**
+   * Source line at a viewport height ratio, used to map the source position onto
+   * preview anchors in split mode. lineBlockAtHeight stays valid for the whole
+   * document, while posAtCoords returns null outside the rendered viewport.
+   */
+  getViewportLineAtRatio(ratio = 1 / 3): number {
+    const scroller = this.view.scrollDOM;
+    if (scroller.clientHeight <= 0) return 1;
+    const rect = scroller.getBoundingClientRect();
+    const y = rect.top + rect.height * Math.min(1, Math.max(0, ratio));
+    const block = this.view.lineBlockAtHeight(Math.max(0, y - this.view.documentTop));
+    return this.view.state.doc.lineAt(block.from).number;
+  }
+
+  /**
+   * Scroll the source to a line at the given viewport ratio without touching the
+   * selection. Writing scrollTop synchronously lets the split-view echo check
+   * match the exact target instead of a timing window.
+   */
+  revealLineAtRatio(line: number, ratio = 1 / 3): void {
+    const state = this.view.state;
+    const lineInfo = state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
+    const scroller = this.view.scrollDOM;
+    const viewportHeight = scroller.clientHeight;
+    if (viewportHeight <= 0) return;
+    const yMargin = ratioMargin(viewportHeight, ratio);
+    const block = this.view.lineBlockAt(lineInfo.from);
+    const offset = block.top + this.view.documentTop - scroller.getBoundingClientRect().top;
+    const max = Math.max(0, scroller.scrollHeight - viewportHeight);
+    const target = Math.min(max, Math.max(0, scroller.scrollTop + offset - yMargin));
+    if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
+  }
+
+  destroy(): void {
+    this.view.destroy();
+  }
+}

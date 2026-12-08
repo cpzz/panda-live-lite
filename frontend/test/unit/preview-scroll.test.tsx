@@ -25,9 +25,9 @@ let root: Root | null = null;
 let outlineCalls = 0;
 
 const documents = [
-  { path: "C:\\docs\\a.md", name: "a.md", locked: false },
-  { path: "C:\\docs\\b.md", name: "b.md", locked: false },
-  { path: "C:\\docs\\c.md", name: "c.md", locked: false },
+  { path: "C:\\docs\\a.md", name: "a.md" },
+  { path: "C:\\docs\\b.md", name: "b.md" },
+  { path: "C:\\docs\\c.md", name: "c.md" },
 ];
 
 function props(activePath: string, content: string, openDocuments = documents) {
@@ -37,11 +37,8 @@ function props(activePath: string, content: string, openDocuments = documents) {
     content,
     mathSignature: "",
     findToken: 0,
-    onSelectTab: () => {},
-    onCloseTab: () => {},
-    onCloseAllTabs: () => {},
-    onToggleLock: () => {},
-    onReorderTab: () => {},
+    annotateSource: false,
+    hidden: false,
     onFindDismiss: () => {},
     onOpenLocalFile: () => {},
     onOutlineChange: () => {

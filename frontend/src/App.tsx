@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
   EventsOn,
   OnFileDrop,
@@ -10,32 +10,87 @@ import {
   WindowToggleMaximise,
 } from "../wailsjs/runtime/runtime";
 import { Icon, PandaMark } from "./app/icons";
-import { ViewerDialog } from "./app/ViewerDialog";
+import {
+  DEFAULT_VIEW_MODE,
+  ModeBar,
+  type ViewMode,
+  viewModeForPath,
+} from "./app/ModeBar";
 import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
+import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
 import { StatusBar } from "./app/StatusBar";
 import {
   orderDocuments,
   reorderDocuments,
+  TabBar,
   type OpenDocument,
   type TabDropPosition,
 } from "./app/TabBar";
+import { ViewerDialog } from "./app/ViewerDialog";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
 import type { OutlineItem } from "./services/outline";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
-import { installBridge, type FileStat, type PandaBridge } from "./shared/bridge";
+import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
-import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
+import {
+  elementScrollRatio,
+  LineAnchorGeometry,
+  monotonicAnchorIndices,
+  nearestAnchorForLine,
+  nearestAnchorForViewportTop,
+  ratioScrollTop,
+  scrollTopForRatio,
+} from "./shared/scroll";
 import { buildSession, maxLockOrder } from "./shared/session";
-import { documentPathKey, normalizeDocumentPath } from "./utils/paths";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
+import type { SelectionInfo } from "./source/codemirror";
+import { documentPathKey, normalizeDocumentPath } from "./utils/paths";
+import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
 import "./App.css";
 
 const bridge: PandaBridge = installBridge();
+
+const fileChangedPrefix = "E_FILE_CHANGED: ";
+const encodingUnsupportedPrefix = "E_ENCODING_UNSUPPORTED: ";
+const unsavedExitEvent = "app:unsaved-exit";
+
+/** Working state for one tab: current text plus the on-disk baseline. */
+interface DocumentState {
+  content: string;
+  savedContent: string;
+  savedOnce: boolean;
+  hash: string;
+  eol: string;
+  encoding: string;
+  readOnly: boolean;
+  conflict: boolean;
+  size: number;
+  modifiedAt: number;
+}
+
+function isDirty(state: DocumentState | undefined): boolean {
+  return Boolean(state && !state.readOnly && state.content !== state.savedContent);
+}
+
+function documentStateFrom(doc: MarkdownDocument, savedOnce = false): DocumentState {
+  return {
+    content: doc.content,
+    savedContent: doc.content,
+    savedOnce,
+    hash: doc.hash,
+    eol: doc.eol,
+    encoding: doc.encoding,
+    readOnly: doc.readOnly,
+    conflict: false,
+    size: doc.size,
+    modifiedAt: doc.modifiedAt,
+  };
+}
 
 function baseName(path: string): string {
   const parts = path.split(/[\\/]/);
@@ -51,40 +106,76 @@ function Main() {
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getState);
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [activePath, setActivePath] = useState("");
-  const [contents, setContents] = useState<Map<string, string>>(new Map());
-  const [outline, setOutline] = useState<OutlineItem[]>([]);
-  const [findToken, setFindToken] = useState(0);
+  const [docStates, setDocStates] = useState<Map<string, DocumentState>>(new Map());
   const [rootPaths, setRootPaths] = useState<string[]>([]);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
   const [error, setError] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dropActive, setDropActive] = useState(false);
-  const [maximised, setMaximised] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [maximised, setMaximised] = useState(false);
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
   const [unavailableKeys, setUnavailableKeys] = useState<Set<string>>(new Set());
+  const [modeByPath, setModeByPath] = useState<Map<string, ViewMode>>(new Map());
+  const [splitRatio, setSplitRatio] = useState(50);
+  const [resizing, setResizing] = useState(false);
+  const [selection, setSelection] = useState<SelectionInfo>({ line: 1, column: 1 });
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [reloadTokens, setReloadTokens] = useState<Map<string, number>>(new Map());
+  const [findToken, setFindToken] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
+
   const dropDepthRef = useRef(0);
   const documentPathsRef = useRef(new Map<string, string>());
   const documentWatchersRef = useRef(new Map<string, string>());
-  const pendingWatchRef = useRef(
-    new Map<string, { generation: number; promise: Promise<string> }>(),
-  );
+  const pendingWatchRef = useRef(new Map<string, { generation: number; promise: Promise<string> }>());
   const watchGenerationRef = useRef(new Map<string, number>());
   const reloadSequenceRef = useRef(new Map<string, number>());
+  const conflictPromptRef = useRef(new Set<string>());
   const lockSequenceRef = useRef(0);
   const launchPathsRef = useRef<string[]>([]);
   const restoredRef = useRef(false);
+  const settingsRef = useRef(settings);
+  const docStatesRef = useRef(docStates);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const sourcePaneRef = useRef<SourcePaneHandle>(null);
 
-  // Window controls only exist inside the Wails runtime; hidden in browser dev.
+  settingsRef.current = settings;
+  docStatesRef.current = docStates;
+
+  const activeState = activePath ? docStates.get(activePath) : undefined;
+  const activeContent = activeState?.content ?? "";
+  const mode = viewModeForPath(modeByPath, activePath);
+  const changeMode = useCallback(
+    (next: ViewMode): void => {
+      if (!activePath) return;
+      const key = documentPathKey(activePath);
+      setModeByPath((previous) => {
+        if ((previous.get(key) ?? DEFAULT_VIEW_MODE) === next) return previous;
+        const updated = new Map(previous);
+        updated.set(key, next);
+        return updated;
+      });
+    },
+    [activePath],
+  );
+  const displayDocuments = useMemo(
+    () => documents.map((document) => ({ ...document, dirty: isDirty(docStates.get(document.path)) })),
+    [documents, docStates],
+  );
+  const dirtyCount = displayDocuments.filter((document) => document.dirty).length;
+  const activeDocument = documents.find((document) => document.path === activePath);
   const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
+
+  const workspaceStyle = useMemo(
+    () => ({ "--split-ratio": `${splitRatio}%` }) as CSSProperties,
+    [splitRatio],
+  );
 
   const startWatchingDocument = useCallback((path: string): void => {
     const key = documentPathKey(path);
     if (documentWatchersRef.current.has(key)) return;
-    // A tab may be closed and reopened while the binding call is in flight.
-    // Share that call and let the newest requester own the resulting watcher.
     const pending = pendingWatchRef.current.get(key);
     if (pending) {
       pending.generation = watchGenerationRef.current.get(key) ?? 0;
@@ -117,12 +208,191 @@ function Main() {
     if (id) void bridge.fs.unwatchDocument(id).catch(() => undefined);
   }, []);
 
+  const applyDocumentState = useCallback((path: string, doc: MarkdownDocument): void => {
+    setDocStates((previous) => {
+      if (!previous.has(path)) return previous;
+      const next = new Map(previous);
+      next.set(path, documentStateFrom(doc, previous.get(path)?.savedOnce ?? false));
+      return next;
+    });
+    setReloadTokens((previous) => new Map(previous).set(path, (previous.get(path) ?? 0) + 1));
+    setUnavailableKeys((previous) => {
+      if (!previous.has(documentPathKey(path))) return previous;
+      const next = new Set(previous);
+      next.delete(documentPathKey(path));
+      return next;
+    });
+    void bridge.fs.stat(path).then(setFileStat).catch(() => setFileStat(null));
+  }, []);
+
+  const reloadFromDisk = useCallback(
+    async (path: string): Promise<void> => {
+      try {
+        const doc = await bridge.fs.readDocument(path);
+        setDocStates((previous) => {
+          const next = new Map(previous);
+          next.set(path, documentStateFrom(doc, previous.get(path)?.savedOnce ?? false));
+          return next;
+        });
+        setReloadTokens((previous) => new Map(previous).set(path, (previous.get(path) ?? 0) + 1));
+        setUnavailableKeys((previous) => {
+          const key = documentPathKey(path);
+          if (!previous.has(key)) return previous;
+          const next = new Set(previous);
+          next.delete(key);
+          return next;
+        });
+        if (documentPathKey(activePath) === documentPathKey(path)) {
+          void bridge.fs.stat(path).then(setFileStat).catch(() => setFileStat(null));
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [activePath],
+  );
+
+  const saveDocument = useCallback(
+    async (path: string, options: { force?: boolean } = {}): Promise<boolean> => {
+      const state = docStatesRef.current.get(path);
+      if (!state || state.readOnly || state.content === state.savedContent) return true;
+      const eolSetting = settingsRef.current.editor.eol;
+      const eol = eolSetting === "preserve" ? state.eol : eolSetting;
+      try {
+        const result = await bridge.fs.writeText({
+          path,
+          content: state.content,
+          baseHash: options.force ? "" : state.hash,
+          eol,
+        });
+        setDocStates((previous) => {
+          const current = previous.get(path);
+          if (!current) return previous;
+          const next = new Map(previous);
+          next.set(path, {
+            ...current,
+            savedContent: current.content,
+            savedOnce: true,
+            hash: result.hash,
+            eol,
+            conflict: false,
+            size: result.size,
+            modifiedAt: result.modifiedAt,
+          });
+          return next;
+        });
+        setUnavailableKeys((previous) => {
+          const key = documentPathKey(path);
+          if (!previous.has(key)) return previous;
+          const next = new Set(previous);
+          next.delete(key);
+          return next;
+        });
+        if (documentPathKey(activePath) === documentPathKey(path)) setFileStat({
+          size: result.size,
+          modifiedAt: result.modifiedAt,
+        });
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.startsWith(fileChangedPrefix) && !options.force) {
+          const overwrite = t("覆盖");
+          const reload = t("重新载入");
+          const choice = await bridge.ui.confirmChoice(
+            t("文件已被外部修改"),
+            t("磁盘上的文件已在本应用读取后被修改。覆盖会丢弃外部修改，重新载入会丢弃本地未保存修改。"),
+            { buttons: [overwrite, reload], defaultButton: reload },
+          );
+          if (choice === overwrite) return saveDocument(path, { force: true });
+          if (choice === reload) {
+            await reloadFromDisk(path);
+            return false;
+          }
+          return false;
+        }
+        if (message.startsWith(encodingUnsupportedPrefix)) {
+          setDocStates((previous) => {
+            const current = previous.get(path);
+            if (!current) return previous;
+            const next = new Map(previous);
+            next.set(path, { ...current, readOnly: true });
+            return next;
+          });
+        }
+        setError(message);
+        return false;
+      }
+    },
+    [activePath, reloadFromDisk],
+  );
+
+  const handleExternalConflict = useCallback(
+    (path: string): void => {
+      const key = documentPathKey(path);
+      if (conflictPromptRef.current.has(key)) return;
+      conflictPromptRef.current.add(key);
+      const overwrite = t("覆盖");
+      const reload = t("重新载入");
+      void bridge.ui
+        .confirmChoice(
+          t("文件已被外部修改"),
+          t("磁盘上的文件已在本应用读取后被修改。覆盖会丢弃外部修改，重新载入会丢弃本地未保存修改。"),
+          { buttons: [overwrite, reload], defaultButton: reload },
+        )
+        .then((choice) => {
+          conflictPromptRef.current.delete(key);
+          if (choice === overwrite) void saveDocument(path, { force: true });
+          else if (choice === reload) void reloadFromDisk(path);
+        });
+    },
+    [reloadFromDisk, saveDocument],
+  );
+
+  const promptSave = useCallback(async (): Promise<void> => {
+    const path = activePath;
+    if (!path || !isDirty(docStatesRef.current.get(path))) return;
+    const save = t("保存");
+    const discard = t("放弃");
+    const cancel = t("取消");
+    const choice = await bridge.ui.confirmChoice(
+      t("保存文档"),
+      t("「{0}」有未保存的修改。选择「保存」写回磁盘，「放弃」重新加载文件并丢弃未保存修改，或「取消」返回。", baseName(path)),
+      { buttons: [save, discard, cancel], defaultButton: cancel },
+    );
+    if (choice === save) await saveDocument(path);
+    else if (choice === discard) await reloadFromDisk(path);
+  }, [activePath, bridge, reloadFromDisk, saveDocument]);
+
   useEffect(() => {
     let disposed = false;
     const bootstrap = async (): Promise<void> => {
       await settingsStore.load(bridge);
       const saved = await loadSession(bridge);
       const restoredSession = await restoreSession(bridge, saved);
+      const states = await Promise.all(
+        restoredSession.session.documents.map(async (document) => {
+          try {
+            return [document.path, documentStateFrom(await bridge.fs.readDocument(document.path))] as const;
+          } catch {
+            const content = restoredSession.contents.get(document.path) ?? "";
+            return [
+              document.path,
+              {
+                content,
+                savedContent: content,
+                savedOnce: false,
+                hash: "",
+                eol: "lf",
+                encoding: "unknown",
+                readOnly: true,
+                conflict: false,
+                size: 0,
+                modifiedAt: 0,
+              },
+            ] as const;
+          }
+        }),
+      );
       if (disposed) return;
       setRootPaths(restoredSession.session.rootPaths);
       documentPathsRef.current = new Map(
@@ -132,7 +402,7 @@ function Main() {
         ]),
       );
       setDocuments(restoredSession.session.documents);
-      setContents(restoredSession.contents);
+      setDocStates(new Map(states));
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
       for (const document of restoredSession.session.documents) {
@@ -157,19 +427,10 @@ function Main() {
     return () => window.removeEventListener("resize", onResize);
   }, [wailsWindow]);
 
-  // Frameless Wails window: the web title bar is the application title bar.
-  const titleBarDrag = useMemo(
-    () => ({ "--wails-draggable": "drag" }) as CSSProperties,
-    [],
-  );
+  const titleBarDrag = useMemo(() => ({ "--wails-draggable": "drag" }) as CSSProperties, []);
   const noDrag = useMemo(() => ({ "--wails-draggable": "no-drag" }) as CSSProperties, []);
-
   const mathSignature = settings ? mathOptionsSignature() : "";
-  const activeDocument = documents.find((document) => document.path === activePath);
-  const activeContent = activePath ? contents.get(activePath) ?? "" : "";
 
-  // File metadata is read from disk on every tab switch; the viewer is read-only,
-  // so a failed stat simply leaves the status field blank.
   useEffect(() => {
     let disposed = false;
     setFileStat(null);
@@ -191,19 +452,16 @@ function Main() {
   const openPath = useCallback(
     async (path: string, folderHint?: string): Promise<void> => {
       setError("");
-      // Links can carry "./" or "../" segments and a different letter case
-      // than the file tree. Canonicalize once so every opening route shares
-      // the same tab identity.
       const canonical = normalizeDocumentPath(path);
       if (!canonical) return;
       try {
-        const text = await bridge.fs.readText(canonical);
-        // Keep the existing tab's stored spelling so the active path still
-        // matches its document when only case or separators differ.
         const key = documentPathKey(canonical);
         const targetPath = documentPathsRef.current.get(key) ?? canonical;
         documentPathsRef.current.set(key, targetPath);
-        setContents((previous) => new Map(previous).set(targetPath, text));
+        if (!docStatesRef.current.has(targetPath)) {
+          const doc = await bridge.fs.readDocument(canonical);
+          setDocStates((previous) => new Map(previous).set(targetPath, documentStateFrom(doc)));
+        }
         setDocuments((previous) =>
           previous.some((document) => documentPathKey(document.path) === key)
             ? previous
@@ -219,8 +477,6 @@ function Main() {
     [addRoot, startWatchingDocument],
   );
 
-  // Wails delivers absolute paths for native file drops to the JS callback.
-  // Go classifies them through a binding because the renderer cannot stat paths.
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
     if (typeof runtime === "undefined") return;
@@ -241,9 +497,6 @@ function Main() {
     return () => OnFileDropOff();
   }, [addRoot, openPath]);
 
-  // Another launch forwards its Markdown arguments to this instance through
-  // the event. Paths arriving before session restore are queued so they are
-  // not overwritten by the restored document list.
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
     if (typeof runtime === "undefined") return;
@@ -256,9 +509,6 @@ function Main() {
     return () => off();
   }, [openPath]);
 
-  // Backend watchers push file changes here. The renderer re-reads text so
-  // external editors are reflected without reopening the tab. Deleted files
-  // keep their last rendered content and are only marked unavailable.
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
     if (typeof runtime === "undefined") return;
@@ -267,9 +517,14 @@ function Main() {
       if (!change) return;
       const key = documentPathKey(change.path);
       const path = documentPathsRef.current.get(key);
-      if (!path) return;
+      const state = path ? docStatesRef.current.get(path) : undefined;
+      if (!path || !state) return;
 
       if (change.type === "unlink") {
+        if (isDirty(state)) {
+          handleExternalConflict(path);
+          return;
+        }
         setUnavailableKeys((previous) => {
           if (previous.has(key)) return previous;
           return new Set(previous).add(key);
@@ -281,24 +536,16 @@ function Main() {
       const sequence = (reloadSequenceRef.current.get(key) ?? 0) + 1;
       reloadSequenceRef.current.set(key, sequence);
       void bridge.fs
-        .readText(path)
-        .then((text) => {
+        .readDocument(path)
+        .then((doc) => {
           if (reloadSequenceRef.current.get(key) !== sequence) return;
-          setContents((previous) => {
-            if (previous.get(path) === text) return previous;
-            const next = new Map(previous);
-            next.set(path, text);
-            return next;
-          });
-          setUnavailableKeys((previous) => {
-            if (!previous.has(key)) return previous;
-            const next = new Set(previous);
-            next.delete(key);
-            return next;
-          });
-          if (documentPathKey(activePath) === key) {
-            void bridge.fs.stat(path).then(setFileStat).catch(() => setFileStat(null));
+          const current = docStatesRef.current.get(path);
+          if (!current || doc.hash === current.hash) return;
+          if (isDirty(current)) {
+            handleExternalConflict(path);
+            return;
           }
+          applyDocumentState(path, doc);
         })
         .catch(() => {
           if (reloadSequenceRef.current.get(key) !== sequence) return;
@@ -309,9 +556,44 @@ function Main() {
         });
     });
     return () => off();
-  }, [activePath]);
+  }, [activePath, applyDocumentState, handleExternalConflict]);
 
-  // Stop backend pollers when the renderer unmounts (dev reload or app exit).
+  useEffect(() => {
+    const runtime = (window as Window & { runtime?: unknown }).runtime;
+    if (typeof runtime === "undefined") return;
+    const off = EventsOn(unsavedExitEvent, (payload: { count?: unknown }) => {
+      const count = typeof payload?.count === "number" ? payload.count : dirtyCount;
+      const save = t("保存并关闭");
+      const discard = t("放弃修改");
+      const cancel = t("取消");
+      void bridge.ui
+        .confirmChoice(t("退出应用"), t("仍有 {0} 个文档包含未保存修改。", count), {
+          buttons: [save, discard, cancel],
+          defaultButton: cancel,
+        })
+        .then(async (choice) => {
+          if (choice === save) {
+            for (const path of [...docStatesRef.current.keys()]) {
+              if (isDirty(docStatesRef.current.get(path)) && !(await saveDocument(path))) {
+                await bridge.ui.cancelQuit();
+                return;
+              }
+            }
+          } else if (choice !== discard) {
+            await bridge.ui.cancelQuit();
+            return;
+          }
+          await bridge.ui.setUnsavedCount(0);
+          await bridge.ui.approveQuit();
+        });
+    });
+    return () => off();
+  }, [dirtyCount, saveDocument]);
+
+  useEffect(() => {
+    void bridge.ui.setUnsavedCount(dirtyCount).catch(() => undefined);
+  }, [dirtyCount, bridge]);
+
   useEffect(
     () => () => {
       for (const key of [...documentWatchersRef.current.keys()]) stopWatchingDocument(key);
@@ -319,8 +601,6 @@ function Main() {
     [stopWatchingDocument],
   );
 
-  // Launch arguments from the first run are consumed after the session is
-  // restored, so command-line files take precedence over the saved tabs.
   useEffect(() => {
     if (!restored) return;
     const drain = (): void => {
@@ -335,8 +615,6 @@ function Main() {
       .catch(drain);
   }, [restored, bridge, openPath]);
 
-  // Persist workspace/tab state after the session has been restored, so the
-  // initial empty render cannot overwrite the saved session.
   useEffect(() => {
     if (!restored) return;
     void saveSession(bridge, buildSession({ rootPaths, documents, activePath }));
@@ -344,16 +622,23 @@ function Main() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "s") {
         event.preventDefault();
-        setFindToken((previous) => previous + 1);
+        if (activePath) void saveDocument(activePath);
+        return;
+      }
+      if (key === "f" && !event.defaultPrevented) {
+        event.preventDefault();
+        if (mode === "preview") setFindToken((previous) => previous + 1);
+        else sourcePaneRef.current?.openSearch();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [activePath, mode, saveDocument]);
 
-  // Inline images and diagram SVGs share one enlarged viewer.
   useEffect(() => {
     const onOpen = (event: Event): void => {
       const detail = (event as CustomEvent<ViewerOpenDetail>).detail;
@@ -363,6 +648,119 @@ function Main() {
     window.addEventListener(VIEWER_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(VIEWER_OPEN_EVENT, onOpen);
   }, []);
+
+  // Split view maps both panes onto the same 1/3 viewport marker. Programmatic
+  // scroll writes are ignored once at their expected position so the two panes
+  // do not ping-pong; real input clears the pending echo.
+  useEffect(() => {
+    if (mode !== "split") return;
+    const source = sourcePaneRef.current?.scroller();
+    const preview = workspaceRef.current?.querySelector<HTMLElement>(".preview-scroll");
+    if (!source || !preview) return;
+    const ratio = 1 / 3;
+    const echoMs = 250;
+    type Pane = "source" | "preview";
+    const expected = new Map<Pane, { top: number; until: number }>();
+    const panes: Record<Pane, HTMLElement> = { source, preview };
+
+    const readAnchors = (): { elements: HTMLElement[]; anchors: LineAnchorGeometry[] } => {
+      const elements = [...preview.querySelectorAll<HTMLElement>("[data-src-line]")].filter(
+        (element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && !element.parentElement?.closest("[data-src-line]");
+        },
+      );
+      const hostRect = preview.getBoundingClientRect();
+      const scrollTop = preview.scrollTop;
+      const candidates = elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        const start = Number(element.dataset.srcLine);
+        const end = Number(element.dataset.srcEndLine ?? element.dataset.srcLine);
+        return {
+          start: Number.isFinite(start) ? start : 1,
+          end: Number.isFinite(end) ? end : start,
+          top: rect.top - hostRect.top + scrollTop,
+          bottom: rect.bottom - hostRect.top + scrollTop,
+        };
+      });
+      const indices = monotonicAnchorIndices(candidates);
+      return {
+        elements: indices.map((index) => elements[index]!),
+        anchors: indices.map((index) => candidates[index]!),
+      };
+    };
+
+    const writeScroll = (pane: Pane, top: number): void => {
+      const host = panes[pane];
+      if (Math.abs(host.scrollTop - top) < 1) return;
+      host.scrollTop = top;
+      expected.set(pane, { top: host.scrollTop, until: performance.now() + echoMs });
+    };
+
+    const isEcho = (pane: Pane): boolean => {
+      const pending = expected.get(pane);
+      if (!pending) return false;
+      expected.delete(pane);
+      return performance.now() <= pending.until && Math.abs(panes[pane].scrollTop - pending.top) <= 2;
+    };
+
+    const apply = (from: Pane): void => {
+      const { elements, anchors } = readAnchors();
+      if (anchors.length === 0) {
+        const sourceRatio = elementScrollRatio(source);
+        if (from === "source" && sourceRatio !== null) {
+          writeScroll("preview", scrollTopForRatio(preview, sourceRatio));
+        } else {
+          const previewRatio = elementScrollRatio(preview);
+          if (previewRatio !== null) writeScroll("source", scrollTopForRatio(source, previewRatio));
+        }
+        return;
+      }
+      if (from === "source") {
+        const line = sourcePaneRef.current?.getViewportLineAtRatio(ratio);
+        if (!line) return;
+        const index = nearestAnchorForLine(anchors, line);
+        const target = index === null ? undefined : elements[index];
+        if (!target) return;
+        const rect = target.getBoundingClientRect();
+        writeScroll("preview", ratioScrollTop(preview.scrollTop, rect.top - preview.getBoundingClientRect().top, preview.clientHeight, ratio));
+        return;
+      }
+      const marker = preview.scrollTop + preview.clientHeight * ratio;
+      const index = nearestAnchorForViewportTop(anchors, marker);
+      const anchor = index === null ? undefined : anchors[index];
+      if (!anchor?.start) return;
+      if (sourcePaneRef.current?.getViewportLineAtRatio(ratio) === anchor.start) return;
+      sourcePaneRef.current?.revealLineAtRatio(anchor.start, ratio);
+      expected.set("source", { top: source.scrollTop, until: performance.now() + echoMs });
+    };
+
+    const onSource = (): void => {
+      if (!isEcho("source")) apply("source");
+    };
+    const onPreview = (): void => {
+      if (!isEcho("preview")) apply("preview");
+    };
+    const clearEcho = (): void => expected.clear();
+    source.addEventListener("scroll", onSource, { passive: true });
+    preview.addEventListener("scroll", onPreview, { passive: true });
+    for (const element of [source, preview]) {
+      element.addEventListener("wheel", clearEcho, { passive: true });
+      element.addEventListener("pointerdown", clearEcho, { passive: true });
+      element.addEventListener("keydown", clearEcho, { passive: true });
+    }
+    window.addEventListener("pointerdown", clearEcho, true);
+    return () => {
+      source.removeEventListener("scroll", onSource);
+      preview.removeEventListener("scroll", onPreview);
+      for (const element of [source, preview]) {
+        element.removeEventListener("wheel", clearEcho);
+        element.removeEventListener("pointerdown", clearEcho);
+        element.removeEventListener("keydown", clearEcho);
+      }
+      window.removeEventListener("pointerdown", clearEcho, true);
+    };
+  }, [mode, activePath, activeContent]);
 
   const openFile = async (): Promise<void> => {
     try {
@@ -386,8 +784,21 @@ function Main() {
     (path: string): void => {
       const key = documentPathKey(path);
       stopWatchingDocument(path);
+      sourcePaneRef.current?.forget(path);
       documentPathsRef.current.delete(key);
       reloadSequenceRef.current.delete(key);
+      conflictPromptRef.current.delete(key);
+      setModeByPath((previous) => {
+        if (!previous.has(key)) return previous;
+        const next = new Map(previous);
+        next.delete(key);
+        return next;
+      });
+      setReloadTokens((previous) => {
+        const next = new Map(previous);
+        next.delete(path);
+        return next;
+      });
       setUnavailableKeys((previous) => {
         if (!previous.has(key)) return previous;
         const next = new Set(previous);
@@ -398,14 +809,30 @@ function Main() {
     [stopWatchingDocument],
   );
 
-  const closeTab = (path: string): void => {
+  const closeTab = async (path: string): Promise<void> => {
     const document = documents.find((item) => item.path === path);
     if (document?.locked) return;
+    const state = docStates.get(path);
+    if (isDirty(state)) {
+      const save = t("保存并关闭");
+      const discard = t("放弃修改");
+      const cancel = t("取消");
+      const choice = await bridge.ui.confirmChoice(
+        t("未保存的修改"),
+        t("「{0}」有未保存的修改。选择「保存并关闭」写回磁盘，或「放弃修改」关闭标签。", document?.name ?? baseName(path)),
+        { buttons: [save, discard, cancel], defaultButton: cancel },
+      );
+      if (choice === save) {
+        if (!(await saveDocument(path))) return;
+      } else if (choice !== discard) {
+        return;
+      }
+    }
     const next = documents.filter((item) => item.path !== path);
     forgetDocumentRuntimeState(path);
     setDocuments(next);
     if (activePath === path) setActivePath(next[0]?.path ?? "");
-    setContents((previous) => {
+    setDocStates((previous) => {
       const updated = new Map(previous);
       updated.delete(path);
       return updated;
@@ -415,17 +842,35 @@ function Main() {
   const closeAllTabs = async (): Promise<void> => {
     const kept = documents.filter((item) => item.locked);
     if (kept.length === documents.length) return;
-    const closableCount = documents.length - kept.length;
+    const closable = documents.filter((item) => !item.locked);
+    const dirtyPaths = closable.filter((item) => isDirty(docStates.get(item.path))).map((item) => item.path);
     const confirmed = await bridge.ui.confirm(
       t("关闭全部标签"),
-      t("确定关闭全部 {0} 个标签吗？", closableCount),
+      t("确定关闭全部 {0} 个标签吗？", closable.length),
     );
     if (!confirmed) return;
-    const removed = new Set(documents.filter((item) => !item.locked).map((item) => item.path));
+    if (dirtyPaths.length > 0) {
+      const save = t("保存并关闭");
+      const discard = t("放弃修改");
+      const cancel = t("取消");
+      const choice = await bridge.ui.confirmChoice(
+        t("未保存的修改"),
+        t("仍有 {0} 个文档包含未保存修改。", dirtyPaths.length),
+        { buttons: [save, discard, cancel], defaultButton: cancel },
+      );
+      if (choice === save) {
+        for (const path of dirtyPaths) {
+          if (!(await saveDocument(path))) return;
+        }
+      } else if (choice !== discard) {
+        return;
+      }
+    }
+    const removed = new Set(closable.map((item) => item.path));
     for (const path of removed) forgetDocumentRuntimeState(path);
     setDocuments(kept);
     if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
-    setContents((previous) => {
+    setDocStates((previous) => {
       const updated = new Map(previous);
       removed.forEach((path) => updated.delete(path));
       return updated;
@@ -439,6 +884,11 @@ function Main() {
     );
     if (!confirmed) return;
     setRootPaths((previous) => previous.filter((item) => item !== path));
+  };
+
+  const requestQuit = async (): Promise<void> => {
+    await bridge.ui.setUnsavedCount(dirtyCount).catch(() => undefined);
+    Quit();
   };
 
   const toggleLock = (path: string): void => {
@@ -478,6 +928,9 @@ function Main() {
   const patchAppearance = (patch: Partial<Settings["appearance"]>): void => {
     void settingsStore.update({ appearance: patch }, bridge);
   };
+  const patchEditor = (patch: Partial<Settings["editor"]>): void => {
+    void settingsStore.update({ editor: patch }, bridge);
+  };
   const patchMath = (patch: Partial<Settings["math"]>): void => {
     void settingsStore.update({ math: patch }, bridge);
   };
@@ -488,8 +941,28 @@ function Main() {
     void settingsStore.update(DEFAULT_SETTINGS, bridge);
   };
 
-  // Native Wails drag-over is signalled by a CSS custom property on the drop target.
   const shellDropTarget = useMemo(() => ({ "--wails-drop-target": "drop" }) as CSSProperties, []);
+
+  const beginResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const container = workspaceRef.current?.querySelector<HTMLElement>(".workspace-panes");
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const onMove = (move: PointerEvent): void => {
+      const ratio = ((move.clientX - rect.left) / rect.width) * 100;
+      setSplitRatio(Math.min(75, Math.max(25, ratio)));
+    };
+    const onUp = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setResizing(false);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    setResizing(true);
+  };
 
   if (!settings) return <div className="app-loading">{t("加载中")}…</div>;
 
@@ -541,6 +1014,8 @@ function Main() {
           <span className="brand-name">{t("Panda Live Lite")}</span>
         </div>
         <div className="toolbar-end" style={noDrag}>
+          <ModeBar mode={mode} onModeChange={changeMode} />
+          {wailsWindow && <span className="toolbar-divider" aria-hidden="true" />}
           {wailsWindow && (
             <div className="window-controls">
               <button
@@ -566,7 +1041,7 @@ function Main() {
                 className="window-control close"
                 aria-label={t("关闭")}
                 title={t("关闭")}
-                onClick={() => Quit()}
+                onClick={() => void requestQuit()}
               >
                 <Icon name="close" size={13} />
               </button>
@@ -621,22 +1096,57 @@ function Main() {
             onSelectHeading={jumpToActiveHeading}
           />
         )}
-        <main className="preview-area">
-          <PreviewPane
-            documents={documents}
-            activePath={activePath}
-            content={activeContent}
-            mathSignature={mathSignature}
-            findToken={findToken}
-            onSelectTab={setActivePath}
-            onCloseTab={closeTab}
-            onCloseAllTabs={closeAllTabs}
-            onToggleLock={toggleLock}
-            onReorderTab={reorderTabs}
-            onFindDismiss={() => {}}
-            onOpenLocalFile={onOpenLocalFile}
-            onOutlineChange={setOutline}
-          />
+        <main ref={workspaceRef} className={`workspace mode-${mode}`} style={workspaceStyle}>
+          <div className="pane-tabstrip">
+            <TabBar
+              documents={displayDocuments}
+              activePath={activePath}
+              onSelect={setActivePath}
+              onClose={(path) => void closeTab(path)}
+              onCloseAll={() => void closeAllTabs()}
+              onToggleLock={toggleLock}
+              onReorder={reorderTabs}
+            />
+          </div>
+          <div className="workspace-panes">
+            <SourcePane
+              ref={sourcePaneRef}
+              activePath={activePath}
+              content={activeContent}
+              readOnly={activeState?.readOnly ?? true}
+              settings={settings}
+              reloadToken={reloadTokens.get(activePath) ?? 0}
+              hidden={mode === "preview"}
+              openPaths={documents.map((document) => document.path)}
+              onChange={(content) => {
+                setDocStates((previous) => {
+                  const current = previous.get(activePath);
+                  if (!current || current.content === content) return previous;
+                  const next = new Map(previous);
+                  next.set(activePath, { ...current, content });
+                  return next;
+                });
+              }}
+              onSelection={setSelection}
+            />
+            <div
+              className={resizing ? "resizer dragging" : "resizer"}
+              hidden={mode !== "split"}
+              onPointerDown={beginResize}
+            />
+            <PreviewPane
+              documents={displayDocuments}
+              activePath={activePath}
+              content={activeContent}
+              mathSignature={mathSignature}
+              findToken={findToken}
+              annotateSource={mode === "split"}
+              hidden={mode === "source"}
+              onFindDismiss={() => {}}
+              onOpenLocalFile={onOpenLocalFile}
+              onOutlineChange={setOutline}
+            />
+          </div>
         </main>
       </div>
 
@@ -644,7 +1154,11 @@ function Main() {
         document={activeDocument}
         fileStat={fileStat}
         fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
+        dirty={isDirty(activeState)}
+        savedOnce={Boolean(activeState?.savedOnce)}
         lineCount={countLines(activeContent)}
+        cursor={mode === "preview" ? null : selection}
+        onSavePrompt={() => void promptSave()}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -655,6 +1169,7 @@ function Main() {
           onClose={() => setSettingsOpen(false)}
           onReset={resetSettings}
           patchAppearance={patchAppearance}
+          patchEditor={patchEditor}
           patchMath={patchMath}
           patchPrivacy={patchPrivacy}
         />

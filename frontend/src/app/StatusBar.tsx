@@ -7,7 +7,11 @@ interface StatusBarProps {
   document: OpenDocument | undefined;
   fileStat: FileStat | null;
   fileUnavailable?: boolean;
+  dirty: boolean;
+  savedOnce: boolean;
+  cursor?: { line: number; column: number } | null;
   lineCount: number;
+  onSavePrompt(): void;
   onOpenSettings(): void;
 }
 
@@ -32,14 +36,25 @@ export function formatModifiedAt(millis: number): string {
   });
 }
 
-/** Bottom status bar: settings, path, file metadata, then line count. */
+/** Bottom status bar: settings and path on the left, document state on the right. */
 export function StatusBar({
   document,
   fileStat,
   fileUnavailable = false,
+  dirty,
+  savedOnce,
+  cursor = null,
   lineCount,
+  onSavePrompt,
   onOpenSettings,
 }: StatusBarProps) {
+  const showSaveState = dirty || savedOnce;
+  const meta = fileUnavailable
+    ? t("文件不可用")
+    : fileStat
+      ? `${t("大小")} ${formatFileSize(fileStat.size)}`
+      : "";
+
   return (
     <footer className="statusbar">
       <button
@@ -55,16 +70,31 @@ export function StatusBar({
       <span className="status-path" title={document?.path ?? ""}>
         {document?.path || t("未打开文件")}
       </span>
-      <span className="status-meta">
-        {fileUnavailable
-          ? t("文件不可用")
-          : fileStat
-            ? `${t("大小")} ${formatFileSize(fileStat.size)} · ${t("最后修改")} ${formatModifiedAt(fileStat.modifiedAt)}`
-            : ""}
-      </span>
-      <span className="status-lines">
-        {document ? `${lineCount} ${t("行")}` : ""}
-      </span>
+      <div className="status-right">
+        {dirty && (
+          <button
+            type="button"
+            className="status-save"
+            aria-label={t("保存")}
+            title={t("保存")}
+            onClick={onSavePrompt}
+          >
+            <Icon name="save" size={13} />
+          </button>
+        )}
+        {dirty && <span className="status-state unsaved">{t("未保存")}</span>}
+        {!dirty && savedOnce && <span className="status-state saved">{t("已保存")}</span>}
+        {showSaveState && (
+          <span className="status-pipe" aria-hidden="true">
+            |
+          </span>
+        )}
+        {cursor && (
+          <span className="status-cursor">{t("行 {0}，列 {1}", cursor.line, cursor.column)}</span>
+        )}
+        {document && <span className="status-lines">{lineCount} {t("行")}</span>}
+        {meta && <span className="status-meta">{meta}</span>}
+      </div>
     </footer>
   );
 }

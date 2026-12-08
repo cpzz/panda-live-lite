@@ -2,7 +2,8 @@
  * window.panda compatibility bridge for Panda Live Lite.
  * Maps the panda-live renderer API surface onto Wails Go bindings so that
  * ported modules (settings store, preview pipeline) keep working unchanged.
- * Only read-only capabilities are exposed; there is no write/save channel.
+ * Document writes go through fs.writeText, which refuses to overwrite a file
+ * that changed on disk since it was read.
  */
 import * as goMain from "../../wailsjs/go/backend/App";
 
@@ -19,6 +20,10 @@ export interface PandaBridge {
     readText(path: string): Promise<string>;
     /** Read an image as base64 for inline display; rejects non-image paths. */
     readImage(path: string): Promise<ImageFile>;
+    /** Read a Markdown file with the metadata needed to write it back unchanged. */
+    readDocument(path: string): Promise<MarkdownDocument>;
+    /** Write Markdown back to disk; rejects with an E_FILE_CHANGED error on conflict. */
+    writeText(request: WriteTextRequest): Promise<WriteResult>;
     /** File size and modification time; null when the path is unavailable. */
     stat(path: string): Promise<FileStat | null>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
@@ -48,7 +53,22 @@ export interface PandaBridge {
   ui: {
     /** Native confirmation with the same placement as the exit dialog. */
     confirm(title: string, message: string): Promise<boolean>;
+    /** Native dialog with caller-supplied buttons; returns the selected label or "". */
+    confirmChoice(title: string, message: string, options: ConfirmChoiceOptions): Promise<string>;
+    /** Publish the number of dirty documents so exit can ask before quitting. */
+    setUnsavedCount(count: number): Promise<void>;
+    /** Resume an exit vetoed for dirty documents. */
+    approveQuit(): Promise<void>;
+    /** Cancel a pending dirty-document exit prompt. */
+    cancelQuit(): Promise<void>;
   };
+}
+
+/** Options for a native dialog with custom button labels. */
+export interface ConfirmChoiceOptions {
+  buttons: string[];
+  /** Defaults to the last (cancel) button. */
+  defaultButton?: string;
 }
 
 /** Metadata for an open Markdown document or image, supplied by the Go backend. */
@@ -62,6 +82,34 @@ export interface FileStat {
 export interface ImageFile {
   mime: string;
   data: string;
+}
+
+/** Markdown text plus the metadata needed to write it back unchanged. */
+export interface MarkdownDocument {
+  content: string;
+  hash: string;
+  eol: string;
+  bom: boolean;
+  encoding: string;
+  readOnly: boolean;
+  size: number;
+  modifiedAt: number;
+}
+
+/** Request payload for a base-hash checked Markdown write. */
+export interface WriteTextRequest {
+  path: string;
+  content: string;
+  baseHash: string;
+  /** "lf" or "crlf"; empty keeps the file's existing ending. */
+  eol: string;
+}
+
+/** On-disk state after a successful write. */
+export interface WriteResult {
+  hash: string;
+  size: number;
+  modifiedAt: number;
 }
 
 export interface DirectoryEntry {
@@ -113,6 +161,17 @@ function createBridge(): PandaBridge {
       },
       readText(path) {
         return goMain.ReadTextFile(path);
+      },
+      readDocument(path) {
+        return goMain.ReadMarkdownDocument(path);
+      },
+      writeText(request) {
+        return goMain.WriteMarkdownDocument(
+          request.path,
+          request.content,
+          request.baseHash,
+          request.eol,
+        );
       },
       readImage(path) {
         return goMain.ReadImageFile(path);
@@ -168,6 +227,28 @@ function createBridge(): PandaBridge {
         } catch {
           return false; // a dialog failure must never trigger a destructive action
         }
+      },
+      async confirmChoice(title, message, options) {
+        const fallback = options.buttons[options.buttons.length - 1] ?? "";
+        try {
+          return await goMain.ConfirmChoice(
+            title,
+            message,
+            options.buttons,
+            options.defaultButton ?? fallback,
+          );
+        } catch {
+          return ""; // an unavailable dialog is always treated as cancel
+        }
+      },
+      async setUnsavedCount(count) {
+        await goMain.SetUnsavedCount(count);
+      },
+      async approveQuit() {
+        await goMain.ApproveQuit();
+      },
+      async cancelQuit() {
+        await goMain.CancelQuit();
       },
     },
   };

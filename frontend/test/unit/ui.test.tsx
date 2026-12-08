@@ -93,6 +93,7 @@ describe("Lite viewer UI", () => {
           resetCalls += 1;
         }}
         patchAppearance={() => {}}
+        patchEditor={() => {}}
         patchMath={() => {}}
         patchPrivacy={() => {}}
       />,
@@ -104,12 +105,19 @@ describe("Lite viewer UI", () => {
     const labels = [...element.querySelectorAll(".dialog-nav-item")].map((item) =>
       item.textContent?.trim(),
     );
-    expect(labels).toEqual(["外观", "通用", "关于"]);
-    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(3);
+    expect(labels).toEqual(["外观", "编辑器", "通用", "关于"]);
+    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(4);
     expect(element.querySelector(".settings-field-inline input[type=number]")).not.toBeNull();
     expect(element.textContent).not.toContain("图表适配宽度");
     expect(element.textContent).not.toContain("Git");
     expect(element.textContent).not.toContain("KaTeX 宏");
+
+    clickButton(element, "编辑器");
+    expect(element.textContent).toContain("Tab 宽度");
+    expect(element.textContent).toContain("Tab 插入空格");
+    expect(element.textContent).toContain("显示行号");
+    expect(element.textContent).toContain("换行符");
+    expect(element.querySelector(".settings-field select")?.textContent).toContain("保留原文件");
 
     clickButton(element, "通用");
     expect(element.textContent).toContain("关联 Markdown 文件");
@@ -120,7 +128,7 @@ describe("Lite viewer UI", () => {
     expect(element.querySelector(".about-title svg")).not.toBeNull();
     expect(element.querySelector(".about-mark")?.getAttribute("width")).toBe("56");
     expect(element.textContent).toContain(
-      "Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。",
+      "Panda Live Lite 是一款本地 Markdown 阅读与编辑工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。",
     );
     expect(element.textContent).not.toContain("只读");
 
@@ -148,6 +156,7 @@ describe("Lite viewer UI", () => {
         onClose={() => {}}
         onReset={() => {}}
         patchAppearance={() => {}}
+        patchEditor={() => {}}
         patchMath={() => {}}
         patchPrivacy={() => {}}
       />,
@@ -171,13 +180,17 @@ describe("Lite viewer UI", () => {
     expect(checkbox.checked).toBe(false);
   });
 
-  it("puts the settings action and divider before the full path in the status bar", () => {
+  it("keeps settings/path on the left and groups status info on the right", () => {
     let settingsCalls = 0;
     const element = mount(
       <StatusBar
         document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
         fileStat={{ size: 2048, modifiedAt: Date.UTC(2026, 11, 6, 2, 30) }}
-        lineCount={42}
+        dirty={false}
+        savedOnce={false}
+        cursor={{ line: 10, column: 5 }}
+        lineCount={300}
+        onSavePrompt={() => {}}
         onOpenSettings={() => {
           settingsCalls += 1;
         }}
@@ -189,16 +202,86 @@ describe("Lite viewer UI", () => {
       "status-action",
       "status-divider",
       "status-path",
-      "status-meta",
+      "status-right",
+    ]);
+    const right = element.querySelector(".status-right");
+    expect([...(right?.children ?? [])].map((item) => item.className)).toEqual([
+      "status-cursor",
       "status-lines",
+      "status-meta",
     ]);
     expect(element.querySelector(".status-path")?.textContent?.trim()).toBe("C:\\docs\\readme.md");
-    expect(element.querySelector(".status-meta")?.textContent).toContain("2.0 KB");
-    expect(element.querySelector(".status-meta")?.textContent).toContain("2026");
-    expect(element.querySelector(".status-readonly")).toBeNull();
-    expect(element.textContent).toContain("42 行");
+    expect(right?.textContent).toContain("行 10");
+    expect(right?.textContent).toContain("列 5");
+    expect(right?.textContent).toContain("300 行");
+    expect(right?.textContent).toContain("大小 2.0 KB");
+    expect(right?.textContent).not.toContain("2026");
+    expect(element.querySelector(".status-save")).toBeNull();
+    expect(element.querySelector(".status-state")).toBeNull();
     clickButton(element, "设置");
     expect(settingsCalls).toBe(1);
+  });
+
+  it("shows an unsaved state with a save action that opens the prompt", () => {
+    let prompts = 0;
+    const element = mount(
+      <StatusBar
+        document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty
+        savedOnce={false}
+        cursor={{ line: 10, column: 5 }}
+        lineCount={300}
+        onSavePrompt={() => {
+          prompts += 1;
+        }}
+        onOpenSettings={() => {}}
+      />,
+    );
+    const right = element.querySelector(".status-right");
+    expect([...(right?.children ?? [])].map((item) => item.className)).toEqual([
+      "status-save",
+      "status-state unsaved",
+      "status-pipe",
+      "status-cursor",
+      "status-lines",
+      "status-meta",
+    ]);
+    expect(element.querySelector(".status-state.unsaved")?.textContent).toBe("未保存");
+    clickButton(element, "保存");
+    expect(prompts).toBe(1);
+  });
+
+  it("shows saved only after a document has been saved", () => {
+    const saved = mount(
+      <StatusBar
+        document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty={false}
+        savedOnce
+        lineCount={300}
+        onSavePrompt={() => {}}
+        onOpenSettings={() => {}}
+      />,
+    );
+    expect(saved.querySelector(".status-state.saved")?.textContent).toBe("已保存");
+    expect(saved.querySelector(".status-save")).toBeNull();
+
+    act(() =>
+      root!.render(
+        <StatusBar
+          document={{ path: "C:\\docs\\clean.md", name: "clean.md", locked: false }}
+          fileStat={{ size: 2048, modifiedAt: 0 }}
+          dirty={false}
+          savedOnce={false}
+          lineCount={300}
+          onSavePrompt={() => {}}
+          onOpenSettings={() => {}}
+        />,
+      ),
+    );
+    expect(saved.querySelector(".status-state")).toBeNull();
+    expect(saved.querySelector(".status-pipe")).toBeNull();
   });
 
   it("formats status bar size and timestamp values", () => {
@@ -577,5 +660,26 @@ describe("Lite viewer UI", () => {
 
     clickButton(element, "移除 C:\\docs");
     expect(removed).toBe("C:\\docs");
+  });
+
+  it("marks unsaved tabs with a dot", () => {
+    const documents: OpenDocument[] = [
+      { path: "C:\\docs\\saved.md", name: "saved.md", locked: false },
+      { path: "C:\\docs\\dirty.md", name: "dirty.md", locked: false, dirty: true },
+    ];
+    const element = mount(
+      <TabBar
+        documents={documents}
+        activePath={documents[1]!.path}
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {}}
+        onToggleLock={() => {}}
+        onReorder={() => {}}
+      />,
+    );
+    const dots = [...element.querySelectorAll(".tab-dirty-dot")];
+    expect(dots).toHaveLength(1);
+    expect(dots[0]?.getAttribute("aria-label")).toBe("未保存");
   });
 });

@@ -10,6 +10,8 @@ export interface OpenDocument {
   name: string;
   locked: boolean;
   lockOrder?: number;
+  /** Unsaved local changes; shown as a dot before the name. */
+  dirty?: boolean;
 }
 
 /** Locked tabs first, ordered by the sequence in which they were locked. */
@@ -230,6 +232,7 @@ export function TabBar({
                 onClick={() => onSelect(document.path)}
                 title={document.path}
               >
+                {document.dirty && <span className="tab-dirty-dot" aria-label={t("未保存")} />}
                 {document.name}
               </button>
               <button
@@ -319,7 +322,10 @@ export function TabBar({
                               <Icon name="file-text" size={13} className="tab-menu-icon" />
                               {document.locked && <Icon name="lock" size={9} className="tab-menu-badge" />}
                             </span>
-                            <span className="tab-menu-name">{document.name}</span>
+                            <span className="tab-menu-name">
+                              {document.dirty && <span className="tab-dirty-dot" aria-hidden="true" />}
+                              {document.name}
+                            </span>
                             {active && <span className="tab-menu-mark">{t("当前")}</span>}
                           </button>
                         </div>

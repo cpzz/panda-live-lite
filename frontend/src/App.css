@@ -363,6 +363,121 @@ button {
   font-family: var(--font-mono);
 }
 
+/* Workspace: one shared tab strip and mode bar above the source/preview panes. */
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workspace-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace .pane-tabstrip {
+  flex: 0 0 auto;
+}
+
+.mode-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.mode-bar-modes {
+  display: flex;
+  gap: 2px;
+}
+
+.mode-button {
+  display: inline-flex;
+  min-width: 28px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+
+.mode-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.mode-button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mode-button:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.source-pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--editor-bg);
+}
+
+.workspace.mode-split .source-pane {
+  flex: 0 0 var(--split-ratio, 50%);
+}
+
+.source-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.source-editor .cm-editor {
+  height: 100%;
+}
+
+.source-editor.hide-line-numbers .cm-lineNumbers {
+  display: none;
+}
+
+.resizer {
+  position: relative;
+  flex: 0 0 5px;
+  background: var(--border);
+  cursor: col-resize;
+}
+
+.resizer:hover,
+.resizer.dragging {
+  background: var(--accent);
+}
+
+.source-pane[hidden],
+.preview-pane[hidden],
+.resizer[hidden] {
+  display: none;
+}
+
+.tab-dirty-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 /* Preview area: horizontal panes with independent tab strips. */
 .preview-area {
   display: flex;
@@ -959,7 +1074,51 @@ button {
   white-space: nowrap;
 }
 
+.status-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.status-save {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent);
+}
+
+.status-save:hover {
+  background: var(--surface-hover);
+}
+
+.status-state,
+.status-pipe {
+  white-space: nowrap;
+}
+
+.status-state.unsaved {
+  color: var(--accent);
+}
+
+.status-state.saved {
+  color: var(--statusbar-muted);
+}
+
+.status-pipe {
+  color: var(--border-strong);
+}
+
 .status-meta,
+.status-cursor,
 .status-lines {
   color: var(--statusbar-muted);
   white-space: nowrap;

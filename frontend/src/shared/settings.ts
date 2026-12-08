@@ -1,6 +1,6 @@
 /**
- * User settings for Panda Live Lite (read-only Markdown viewer).
- * Trimmed from panda-live: only appearance, math and privacy groups remain.
+ * User settings for Panda Live Lite (Markdown viewer and editor).
+ * Trimmed from panda-live: appearance, editor, math and privacy groups remain.
  * Unknown groups are preserved on read to survive future upgrades.
  */
 
@@ -20,6 +20,9 @@ export const GLASS_THEMES = [
 
 export type GlassTheme = (typeof GLASS_THEMES)[number];
 export type ThemePreference = "light" | "dark" | GlassTheme;
+
+/** Save-time line ending policy; `preserve` keeps the document's detected EOL. */
+export type SaveEol = "preserve" | "lf" | "crlf";
 
 export const GLASS_THEME_LABELS: Record<GlassTheme, string> = {
   glass: "深海蓝",
@@ -64,6 +67,16 @@ export interface Settings {
     /** UI language; defaults to Chinese. */
     language: LanguagePreference;
   };
+  editor: {
+    /** Tab width in spaces; range 1-8. */
+    tabSize: number;
+    /** Tab inserts spaces instead of a hard tab. */
+    insertSpaces: boolean;
+    /** Show CodeMirror line numbers. */
+    showLineNumbers: boolean;
+    /** Line ending used when saving; preserve keeps the file's existing ending. */
+    eol: SaveEol;
+  };
   math: {
     /** Parse `$...$` single-dollar inline math; off means only `$$...$$` and `\(...\)`. */
     singleDollar: boolean;
@@ -79,6 +92,7 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   appearance: { theme: "light", fontSize: 15, markdownImageMaxWidth: 50, language: "zh" },
+  editor: { tabSize: 2, insertSpaces: true, showLineNumbers: true, eol: "preserve" },
   math: { singleDollar: true },
   privacy: { logLevel: "info" },
 };
@@ -106,6 +120,7 @@ function pickNumber(value: unknown, fallback: number, min: number, max: number):
 export function mergeSettings(raw: unknown): Settings {
   const source = isRecord(raw) ? raw : {};
   const appearance = isRecord(source.appearance) ? source.appearance : {};
+  const editor = isRecord(source.editor) ? source.editor : {};
   const math = isRecord(source.math) ? source.math : {};
   const privacy = isRecord(source.privacy) ? source.privacy : {};
 
@@ -127,6 +142,18 @@ export function mergeSettings(raw: unknown): Settings {
         ["system", "zh", "en"] as const,
         DEFAULT_SETTINGS.appearance.language,
       ),
+    },
+    editor: {
+      tabSize: pickNumber(editor.tabSize, DEFAULT_SETTINGS.editor.tabSize, 1, 8),
+      insertSpaces:
+        typeof editor.insertSpaces === "boolean"
+          ? editor.insertSpaces
+          : DEFAULT_SETTINGS.editor.insertSpaces,
+      showLineNumbers:
+        typeof editor.showLineNumbers === "boolean"
+          ? editor.showLineNumbers
+          : DEFAULT_SETTINGS.editor.showLineNumbers,
+      eol: pickEnum(editor.eol, ["preserve", "lf", "crlf"] as const, DEFAULT_SETTINGS.editor.eol),
     },
     math: {
       singleDollar:

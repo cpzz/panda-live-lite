@@ -8,6 +8,17 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   OpenFileDialog: vi.fn(async () => ""),
   OpenDirectoryDialog: vi.fn(async () => ""),
   ReadTextFile: vi.fn(async () => ""),
+  ReadMarkdownDocument: vi.fn(async () => ({
+    content: "",
+    hash: "hash-1",
+    eol: "lf",
+    bom: false,
+    encoding: "utf-8",
+    readOnly: false,
+    size: 0,
+    modifiedAt: 0,
+  })),
+  WriteMarkdownDocument: vi.fn(async () => ({ hash: "hash-2", size: 3, modifiedAt: 1 })),
   StatFile: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
@@ -18,30 +29,36 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   SetFileAssociation: vi.fn(async () => undefined),
   GetPendingOpenPaths: vi.fn(async (): Promise<string[]> => []),
   ConfirmAction: vi.fn(async () => true),
+  ConfirmChoice: vi.fn(async () => "Cancel"),
+  SetUnsavedCount: vi.fn(async () => undefined),
+  ApproveQuit: vi.fn(async () => undefined),
+  CancelQuit: vi.fn(async () => undefined),
 }));
 
 import { SettingsStore } from "../../src/services/settings-store";
 import { installBridge } from "../../src/shared/bridge";
 
 describe("window.panda bridge", () => {
-  it("installs one read-only bridge instance", () => {
+  it("installs one bridge instance", () => {
     const first = installBridge();
     expect(installBridge()).toBe(first);
     expect(Object.keys(first).sort()).toEqual(["fs", "session", "settings", "shell", "ui"]);
   });
 
-  it("exposes only read capabilities", () => {
+  it("exposes document read/write and watch capabilities without file management", () => {
     const bridge = installBridge();
     expect(Object.keys(bridge.fs).sort()).toEqual([
       "classifyDroppedPaths",
       "listDirectory",
       "openDirectory",
       "openFile",
+      "readDocument",
       "readImage",
       "readText",
       "stat",
       "unwatchDocument",
       "watchDocument",
+      "writeText",
     ]);
     expect(Object.keys(bridge.shell).sort()).toEqual([
       "getFileAssociation",
@@ -51,17 +68,67 @@ describe("window.panda bridge", () => {
     ]);
 
     const fs = bridge.fs as unknown as Record<string, unknown>;
-    for (const forbidden of [
-      "writeText",
-      "writeFile",
-      "save",
-      "saveAs",
-      "create",
-      "delete",
-      "rename",
-    ]) {
+    for (const forbidden of ["writeFile", "save", "saveAs", "create", "delete", "rename"]) {
       expect(fs[forbidden]).toBeUndefined();
     }
+  });
+
+  it("delegates rich document reads and base-hash writes", async () => {
+    const { ReadMarkdownDocument, WriteMarkdownDocument } =
+      await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+
+    const document = await bridge.fs.readDocument("D:\\notes\\a.md");
+    expect(document.hash).toBe("hash-1");
+    expect(ReadMarkdownDocument).toHaveBeenCalledWith("D:\\notes\\a.md");
+
+    const request = {
+      path: "D:\\notes\\a.md",
+      content: "# edited\n",
+      baseHash: "hash-1",
+      eol: "crlf",
+    };
+    await expect(bridge.fs.writeText(request)).resolves.toEqual({
+      hash: "hash-2",
+      size: 3,
+      modifiedAt: 1,
+    });
+    expect(WriteMarkdownDocument).toHaveBeenCalledWith(
+      request.path,
+      request.content,
+      request.baseHash,
+      request.eol,
+    );
+  });
+
+  it("delegates custom-button confirmations and fails safe", async () => {
+    const { ConfirmChoice } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+    expect(Object.keys(bridge.ui).sort()).toEqual([
+      "approveQuit",
+      "cancelQuit",
+      "confirm",
+      "confirmChoice",
+      "setUnsavedCount",
+    ]);
+
+    await expect(
+      bridge.ui.confirmChoice("Conflict", "Choose", {
+        buttons: ["Overwrite", "Reload"],
+        defaultButton: "Reload",
+      }),
+    ).resolves.toBe("Cancel");
+    expect(ConfirmChoice).toHaveBeenCalledWith(
+      "Conflict",
+      "Choose",
+      ["Overwrite", "Reload"],
+      "Reload",
+    );
+
+    vi.mocked(ConfirmChoice).mockRejectedValueOnce(new Error("dialog failed"));
+    await expect(
+      bridge.ui.confirmChoice("Conflict", "Choose", { buttons: ["Overwrite", "Reload"] }),
+    ).resolves.toBe("");
   });
 
   it("delegates document watch lifecycle", async () => {
@@ -118,7 +185,13 @@ describe("window.panda bridge", () => {
   it("routes confirmations to the native dialog and fails safe on error", async () => {
     const { ConfirmAction } = await import("../../wailsjs/go/backend/App");
     const bridge = installBridge();
-    expect(Object.keys(bridge.ui)).toEqual(["confirm"]);
+    expect(Object.keys(bridge.ui).sort()).toEqual([
+      "approveQuit",
+      "cancelQuit",
+      "confirm",
+      "confirmChoice",
+      "setUnsavedCount",
+    ]);
 
     await expect(bridge.ui.confirm("Title", "Message")).resolves.toBe(true);
     expect(ConfirmAction).toHaveBeenCalledWith("Title", "Message");

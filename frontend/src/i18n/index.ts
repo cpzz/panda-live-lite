@@ -50,8 +50,8 @@ const EN: Record<string, string> = {
   "移除 {0}": "Remove {0}",
   从工作区移除文件夹: "Remove folder from workspace",
   "确定从工作区移除「{0}」吗？": "Remove \"{0}\" from the workspace?",
-  "打开 Markdown 文件或添加文件夹开始只读预览。":
-    "Open a Markdown file or add a folder to start reading.",
+  "打开 Markdown 文件或添加文件夹开始阅读与编辑。":
+    "Open a Markdown file or add a folder to start reading and editing.",
   复位设置: "Reset settings",
   设置分区: "Settings sections",
   外观: "Appearance",
@@ -67,15 +67,15 @@ const EN: Record<string, string> = {
   日志级别: "Log level",
   "本应用不上传文件内容；所有解析均在本地完成。":
     "File contents are never uploaded; all parsing happens locally.",
-  "Panda Live Lite 是一款本地 Markdown 阅读工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找和会话恢复。": "Panda Live Lite is a local Markdown reader with GFM, math, syntax highlighting and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find, and session restore.",
+  "Panda Live Lite 是一款本地 Markdown 阅读与编辑工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。": "Panda Live Lite is a local Markdown reader and editor with GFM, math, syntax highlighting and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find and replace, and session restore.",
   版本: "Version",
   技术栈: "Stack",
   能力: "Features",
   "Markdown / GFM / KaTeX / 代码高亮 / MyST": "Markdown / GFM / KaTeX / Code highlight / MyST",
   加载中: "Loading",
   "欢迎使用 Panda Live Lite": "Welcome to Panda Live Lite",
-  "打开 Markdown 文件或选择文件夹开始只读预览。":
-    "Open a Markdown file or choose a folder to start reading.",
+  "打开 Markdown 文件或选择文件夹开始阅读与编辑。":
+    "Open a Markdown file or choose a folder to start reading and editing.",
   渲染失败: "Render failed",
   "正在渲染图表…": "Rendering diagram…",
   "图表渲染失败：{0}": "Diagram render failed: {0}",
@@ -136,6 +136,41 @@ const EN: Record<string, string> = {
   加载图片: "Load image",
   "刷新 {0}": "Refresh {0}",
   "SVG 渲染失败：源码无效或不安全": "SVG render failed: invalid or unsafe source",
+  预览: "Preview",
+  代码: "Source",
+  分栏: "Split",
+  视图模式: "View mode",
+  预览模式: "Preview mode",
+  代码模式: "Source mode",
+  分栏模式: "Split mode",
+  保存: "Save",
+  已保存: "Saved",
+  未保存: "Unsaved",
+  编辑器: "Editor",
+  "Tab 宽度": "Tab width",
+  "Tab 插入空格": "Insert spaces on Tab",
+  显示行号: "Show line numbers",
+  换行符: "Line ending",
+  保留原文件: "Preserve file",
+  覆盖: "Overwrite",
+  重新载入: "Reload",
+  放弃: "Discard",
+  放弃修改: "Discard changes",
+  取消: "Cancel",
+  保存并关闭: "Save and close",
+  保存文档: "Save document",
+  "「{0}」有未保存的修改。选择「保存」写回磁盘，「放弃」重新加载文件并丢弃未保存修改，或「取消」返回。":
+    '"{0}" has unsaved changes. Choose Save to write to disk, Discard to reload the file and drop unsaved changes, or Cancel to return.',
+  "文件已被外部修改": "File changed externally",
+  "磁盘上的文件已在本应用读取后被修改。覆盖会丢弃外部修改，重新载入会丢弃本地未保存修改。":
+    "The file on disk changed after it was opened. Overwrite discards external edits; reload discards unsaved local edits.",
+  "未保存的修改": "Unsaved changes",
+  "「{0}」有未保存的修改。选择「保存并关闭」写回磁盘，或「放弃修改」关闭标签。":
+    "\"{0}\" has unsaved changes. Choose Save and close to write them to disk, or Discard changes to close the tab.",
+  "仍有 {0} 个文档包含未保存修改。": "{0} documents still have unsaved changes.",
+  "行 {0}，列 {1}": "Line {0}, column {1}",
+  只读文件: "Read-only file",
+  "该文件使用不支持写入的编码，仅可查看。": "This file uses an encoding that cannot be written back; it is view-only.",
 };
 
 /** Chinese is the source language; missing English falls back to Chinese. */

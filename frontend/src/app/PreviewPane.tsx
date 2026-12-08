@@ -4,36 +4,30 @@ import { t } from "../i18n";
 import { extractOutline, type OutlineItem } from "../services/outline";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
-import { TabBar, type TabDropPosition } from "./TabBar";
 
 interface PreviewPaneProps {
-  documents: Array<{ path: string; name: string; locked: boolean }>;
+  documents: Array<{ path: string; name: string }>;
   activePath: string;
   content: string;
   mathSignature: string;
   findToken: number;
-  onSelectTab(path: string): void;
-  onCloseTab(path: string): void;
-  onCloseAllTabs(): void;
-  onToggleLock(path: string): void;
-  onReorderTab(fromPath: string, toPath: string, position: TabDropPosition): void;
+  /** Annotate block elements with source lines for split-view scrolling. */
+  annotateSource: boolean;
+  hidden: boolean;
   onFindDismiss(): void;
   onOpenLocalFile(href: string, fromPath: string): void;
   onOutlineChange(items: OutlineItem[]): void;
 }
 
-/** Single read-only preview area with document tabs and a Ctrl+F find toolbar. */
+/** Rendered Markdown pane with a Ctrl+F find toolbar. */
 export function PreviewPane({
   documents,
   activePath,
   content,
   mathSignature,
   findToken,
-  onSelectTab,
-  onCloseTab,
-  onCloseAllTabs,
-  onToggleLock,
-  onReorderTab,
+  annotateSource,
+  hidden,
   onFindDismiss,
   onOpenLocalFile,
   onOutlineChange,
@@ -57,7 +51,7 @@ export function PreviewPane({
       return;
     }
     let cancelled = false;
-    void renderMarkdownToHtml(content)
+    void renderMarkdownToHtml(content, { annotateSource })
       .then((output) => {
         if (cancelled) return;
         htmlPathRef.current = activePath;
@@ -71,7 +65,7 @@ export function PreviewPane({
     return () => {
       cancelled = true;
     };
-  }, [activePath, content, mathSignature, onOutlineChange]);
+  }, [activePath, content, mathSignature, annotateSource, onOutlineChange]);
 
   useEffect(() => {
     if (findToken === 0 || findToken === handledFindRef.current) return;
@@ -135,18 +129,7 @@ export function PreviewPane({
   };
 
   return (
-    <section className="preview-pane active">
-      <div className="pane-tabstrip">
-        <TabBar
-          documents={documents}
-          activePath={activePath}
-          onSelect={onSelectTab}
-          onClose={onCloseTab}
-          onCloseAll={onCloseAllTabs}
-          onToggleLock={onToggleLock}
-          onReorder={onReorderTab}
-        />
-      </div>
+    <section className="preview-pane" hidden={hidden}>
       {renderError && <div className="app-error">{renderError}</div>}
       {findOpen && (
         <PreviewSearchPanel
@@ -172,7 +155,7 @@ export function PreviewPane({
         ) : (
           <div className="app-empty">
             <h2>{t("欢迎使用 Panda Live Lite")}</h2>
-            <p>{t("打开 Markdown 文件或添加文件夹开始只读预览。")}</p>
+            <p>{t("打开 Markdown 文件或添加文件夹开始阅读与编辑。")}</p>
           </div>
         )}
       </div>

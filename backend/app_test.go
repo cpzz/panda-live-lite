@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -393,5 +394,108 @@ func TestGetPendingOpenPathsDrainsQueue(t *testing.T) {
 	}
 	if second := app.GetPendingOpenPaths(); len(second) != 0 {
 		t.Fatalf("expected empty queue after drain, got %v", second)
+	}
+}
+
+func TestUnsavedExitState(t *testing.T) {
+	app := NewApp()
+	app.SetUnsavedCount(2)
+	app.mu.Lock()
+	prompting := app.quitPrompting
+	count := app.unsavedCount
+	app.mu.Unlock()
+	if count != 2 || prompting {
+		t.Fatalf("unsaved state = count %d, prompting %v, want 2/false", count, prompting)
+	}
+
+	app.mu.Lock()
+	app.quitPrompting = true
+	app.mu.Unlock()
+	app.CancelQuit()
+	app.mu.Lock()
+	prompting = app.quitPrompting
+	app.mu.Unlock()
+	if prompting {
+		t.Fatal("CancelQuit() did not clear the pending prompt")
+	}
+
+	app.SetUnsavedCount(-1)
+	app.mu.Lock()
+	count = app.unsavedCount
+	app.mu.Unlock()
+	if count != 0 {
+		t.Fatalf("SetUnsavedCount(-1) = %d, want 0", count)
+	}
+}
+
+func TestNormalizeChoiceButtons(t *testing.T) {
+	buttons, defaultButton, err := normalizeChoiceButtons(
+		[]string{" Overwrite ", "Reload", "Cancel"},
+		"Unknown",
+	)
+	if err != nil {
+		t.Fatalf("normalizeChoiceButtons() error = %v", err)
+	}
+	if len(buttons) != 3 || buttons[0] != "Overwrite" || buttons[2] != "Cancel" {
+		t.Fatalf("normalized buttons = %q, want trimmed labels", buttons)
+	}
+	if defaultButton != "Cancel" {
+		t.Fatalf("defaultButton = %q, want last button Cancel", defaultButton)
+	}
+
+	buttons, defaultButton, err = normalizeChoiceButtons([]string{"Save", "Discard", "Cancel"}, "Discard")
+	if err != nil || defaultButton != "Discard" {
+		t.Fatalf("valid default = %q, err = %v, want Discard", defaultButton, err)
+	}
+
+	for _, invalid := range [][]string{nil, {"Only"}, {"A", ""}, {"A", "A"}} {
+		if _, _, err := normalizeChoiceButtons(invalid, ""); err == nil {
+			t.Errorf("normalizeChoiceButtons(%q) expected an error", invalid)
+		}
+	}
+}
+
+func TestMapMessageDialogResult(t *testing.T) {
+	buttons := []string{"Save", "Discard", "Cancel"}
+	cases := map[string]string{
+		"Yes":     "Save",
+		"No":      "Discard",
+		"Cancel":  "Cancel",
+		"Discard": "Discard",
+		"other":   "",
+	}
+	for result, want := range cases {
+		if got := mapMessageDialogResult(result, buttons); got != want {
+			t.Errorf("mapMessageDialogResult(%q) = %q, want %q", result, got, want)
+		}
+	}
+}
+
+func TestConfirmChoiceDelegatesToNativeDialog(t *testing.T) {
+	original := choiceDialog
+	t.Cleanup(func() { choiceDialog = original })
+
+	var gotButtons []string
+	var gotDefault string
+	choiceDialog = func(_ context.Context, title, message string, buttons []string, defaultButton string) (string, error) {
+		if title != "Title" || message != "Message" {
+			t.Errorf("dialog text = %q / %q", title, message)
+		}
+		gotButtons = append([]string(nil), buttons...)
+		gotDefault = defaultButton
+		return "Discard", nil
+	}
+
+	app := NewApp()
+	app.ctx = context.Background()
+	got, err := app.ConfirmChoice("Title", "Message", []string{" Save ", "Discard", "Cancel"}, "Cancel")
+	if err != nil {
+		t.Fatalf("ConfirmChoice() error = %v", err)
+	}
+	if got != "Discard" {
+		t.Errorf("ConfirmChoice() = %q, want Discard", got)
+	}
+	if strings.Join(gotButtons, ",") != "Save,Discard,Cancel" || gotDefault != "Cancel" {
+		t.Errorf("dialog buttons = %q, default = %q", gotButtons, gotDefault)
 	}
 }

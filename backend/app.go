@@ -13,15 +13,21 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const openPathEvent = "app:open-path"
+const (
+	openPathEvent    = "app:open-path"
+	unsavedExitEvent = "app:unsaved-exit"
+)
 
-// App is the Wails backend for Panda Live Lite (read-only Markdown viewer).
+// App is the Wails backend for Panda Live Lite (Markdown viewer and editor).
 type App struct {
 	ctx              context.Context
 	mu               sync.Mutex
 	pendingPaths     []string
 	documentWatchers map[string]*documentWatcher
 	watcherSeq       uint64
+	unsavedCount     int
+	quitPrompting    bool
+	quitApproved     bool
 }
 
 // NewApp creates a new App application struct.
@@ -184,6 +190,30 @@ func askQuestion(ctx context.Context, title, message string) (bool, error) {
 // prevents the exit; it covers the window close button, Alt+F4, the taskbar
 // menu and the in-app close button (which calls runtime.Quit).
 func (a *App) beforeClose(ctx context.Context) bool {
+	a.mu.Lock()
+	approved := a.quitApproved
+	prompting := a.quitPrompting
+	unsaved := a.unsavedCount
+	a.mu.Unlock()
+
+	if approved {
+		a.stopDocumentWatchers()
+		return false
+	}
+	// Unsaved documents are handled by the renderer, which can still save them.
+	// Veto this first close and ask once; the renderer approves or cancels.
+	if unsaved > 0 {
+		if prompting {
+			return true // a prompt is already open; do not stack dialogs
+		}
+		a.mu.Lock()
+		a.quitPrompting = true
+		a.mu.Unlock()
+		if a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, unsavedExitEvent, map[string]int{"count": unsaved})
+		}
+		return true
+	}
 	labels := closeDialogLabelsForLanguage(currentUILanguage())
 	confirmed, err := askQuestion(ctx, labels.Title, labels.Message)
 	if err != nil {
@@ -196,11 +226,101 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	return false
 }
 
+// SetUnsavedCount tells the backend how many documents need a save decision
+// before exit. The renderer updates it whenever a document's dirty state changes.
+func (a *App) SetUnsavedCount(count int) {
+	if count < 0 {
+		count = 0
+	}
+	a.mu.Lock()
+	a.unsavedCount = count
+	a.mu.Unlock()
+}
+
+// CancelQuit clears a pending unsaved-document prompt without exiting.
+func (a *App) CancelQuit() {
+	a.mu.Lock()
+	a.quitPrompting = false
+	a.mu.Unlock()
+}
+
+// ApproveQuit resumes an exit vetoed for unsaved documents and quits the app.
+func (a *App) ApproveQuit() {
+	a.mu.Lock()
+	a.quitApproved = true
+	a.quitPrompting = false
+	a.mu.Unlock()
+	if a.ctx != nil {
+		wailsruntime.Quit(a.ctx)
+	}
+}
+
 // ConfirmAction shows the same native dialog as the exit confirmation for an
 // in-app action. The renderer supplies the localized title and message; the
 // returned error lets the caller fail safe when the dialog cannot be shown.
 func (a *App) ConfirmAction(title, message string) (bool, error) {
 	return askQuestion(a.ctx, title, message)
+}
+
+// normalizeChoiceButtons validates caller-supplied dialog buttons and picks
+// the last button as both cancel and safe fallback default.
+func normalizeChoiceButtons(buttons []string, defaultButton string) ([]string, string, error) {
+	if len(buttons) < 2 || len(buttons) > 4 {
+		return nil, "", errors.New("a confirmation needs two to four buttons")
+	}
+	clean := make([]string, 0, len(buttons))
+	seen := make(map[string]bool, len(buttons))
+	for _, button := range buttons {
+		label := strings.TrimSpace(button)
+		if label == "" || seen[label] {
+			return nil, "", errors.New("confirmation buttons must be non-empty and unique")
+		}
+		seen[label] = true
+		clean = append(clean, label)
+	}
+	if !seen[defaultButton] {
+		defaultButton = clean[len(clean)-1]
+	}
+	return clean, defaultButton, nil
+}
+
+// choiceDialog is the platform-specific native implementation. It is a variable
+// so unit tests can replace it without opening a real dialog.
+var choiceDialog = showChoiceDialog
+
+// mapMessageDialogResult converts Wails' Windows Yes/No/Cancel result to the
+// caller's button label. Other platforms already return the label itself.
+func mapMessageDialogResult(result string, buttons []string) string {
+	for _, button := range buttons {
+		if strings.EqualFold(strings.TrimSpace(result), button) {
+			return button
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(result)) {
+	case "yes", "ok":
+		return buttons[0]
+	case "no":
+		if len(buttons) > 1 {
+			return buttons[1]
+		}
+	case "cancel":
+		return buttons[len(buttons)-1]
+	}
+	return ""
+}
+
+// ConfirmChoice shows a native question dialog with caller-supplied button
+// labels and returns the selected label. An empty result means the dialog could
+// not be shown; the renderer must treat that as the safe choice.
+func (a *App) ConfirmChoice(title, message string, buttons []string, defaultButton string) (string, error) {
+	if a.ctx == nil {
+		return "", errors.New("application context is not ready")
+	}
+	clean, defaultButton, err := normalizeChoiceButtons(buttons, defaultButton)
+	if err != nil {
+		return "", err
+	}
+	return choiceDialog(a.ctx, title, message, clean, defaultButton)
 }
 
 // DroppedPath is the renderer-facing description of a dropped file or folder.
