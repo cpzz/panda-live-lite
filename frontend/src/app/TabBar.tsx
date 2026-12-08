@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { Icon } from "./icons";
@@ -70,6 +70,8 @@ interface TabBarProps {
   onCloseAll(): void;
   onToggleLock(path: string): void;
   onReorder(fromPath: string, toPath: string, position: TabDropPosition): void;
+  /** Trailing controls rendered at the far right of the strip. */
+  trailing?: ReactNode;
 }
 
 /** Document tabs with grouped scroll controls and an all-tabs menu. */
@@ -81,6 +83,7 @@ export function TabBar({
   onCloseAll,
   onToggleLock,
   onReorder,
+  trailing,
 }: TabBarProps) {
   const closableCount = documents.filter((document) => !document.locked).length;
 
@@ -89,7 +92,8 @@ export function TabBar({
   const allTabsMenuRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const [allTabsAnchor, setAllTabsAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [hasOverflow, setHasOverflow] = useState(false);
+  const [allTabsAnchor, setAllTabsAnchor] = useState<{ top: number; left: number } | null>(null);
   const [dragPath, setDragPath] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{ path: string; position: TabDropPosition } | null>(null);
 
@@ -130,6 +134,8 @@ export function TabBar({
   const updateScrollState = useCallback(() => {
     const element = scrollRef.current;
     if (!element) return;
+    const overflow = element.scrollWidth - element.clientWidth;
+    setHasOverflow(overflow > 1);
     setCanScrollLeft(element.scrollLeft > 1);
     setCanScrollRight(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
   }, []);
@@ -137,6 +143,15 @@ export function TabBar({
   useEffect(() => {
     updateScrollState();
   }, [documents, updateScrollState]);
+
+  // Track container resizes (window resize, sidebar collapse, pane changes).
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateScrollState);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [updateScrollState]);
 
   // Keep the active tab visible when it changes or tabs are reordered (e.g. locking).
   // The inline key also covers the all-tabs menu and workspace file selection paths.
@@ -176,6 +191,87 @@ export function TabBar({
 
   return (
     <div className="tabstrip">
+      {documents.length > 0 && (
+        <div className="tab-all-tabs tab-all-leading">
+          <button
+            ref={allTabsButtonRef}
+            type="button"
+            className="tab-all-button"
+            aria-label={t("全部标签")}
+            title={t("全部标签")}
+            aria-expanded={allTabsAnchor !== null}
+            onClick={() => {
+              if (allTabsAnchor) {
+                setAllTabsAnchor(null);
+                return;
+              }
+              const rect = allTabsButtonRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              setAllTabsAnchor({ top: rect.bottom + 2, left: rect.left });
+            }}
+          >
+            <Icon name="list" size={15} />
+          </button>
+          {allTabsAnchor &&
+            createPortal(
+              <div
+                ref={allTabsMenuRef}
+                className="tab-all-menu"
+                role="menu"
+                aria-label={t("全部标签")}
+                style={{ top: allTabsAnchor.top, left: allTabsAnchor.left }}
+              >
+                <div className="tab-all-list">
+                  {documents.map((document) => {
+                    const active = document.path === activePath;
+                    return (
+                      <div key={document.path} className={active ? "tab-all-item active" : "tab-all-item"}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="tab-all-open"
+                          title={document.path}
+                          onClick={() => {
+                            onSelect(document.path);
+                            setAllTabsAnchor(null);
+                          }}
+                        >
+                          <span className="tab-menu-glyph">
+                            <Icon name="file-text" size={13} className="tab-menu-icon" />
+                            {document.locked && <Icon name="lock" size={9} className="tab-menu-badge" />}
+                          </span>
+                          <span className="tab-menu-name">
+                            {document.dirty && <span className="tab-dirty-dot" aria-hidden="true" />}
+                            {document.name}
+                          </span>
+                          {active && <span className="tab-menu-mark">{t("当前")}</span>}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="tab-menu-footer">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tab-menu-action"
+                    disabled={closableCount === 0}
+                    title={closableCount === 0 ? t("锁定标签不可关闭") : t("关闭全部")}
+                    onClick={() => {
+                      setAllTabsAnchor(null);
+                      if (closableCount === 0) return;
+                      onCloseAll();
+                    }}
+                  >
+                    <Icon name="close" size={12} />
+                    {t("关闭全部")}
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            )}
+        </div>
+      )}
       <div
         className="tabstrip-tabs"
         ref={scrollRef}
@@ -249,7 +345,7 @@ export function TabBar({
           );
         })}
       </div>
-      {documents.length > 0 && (
+      {hasOverflow && (
         <div className="tabstrip-actions">
           <div className="tab-scroll-group" role="group" aria-label={t("标签滚动")}>
             <button
@@ -273,88 +369,9 @@ export function TabBar({
               <Icon name="chevron-right" size={14} />
             </button>
           </div>
-          <span className="tabstrip-divider" aria-hidden="true" />
-          <div className="tab-all-tabs">
-            <button
-              ref={allTabsButtonRef}
-              type="button"
-              className="tab-all-button"
-              aria-label={t("全部标签")}
-              title={t("全部标签")}
-              aria-expanded={allTabsAnchor !== null}
-              onClick={() => {
-                if (allTabsAnchor) {
-                  setAllTabsAnchor(null);
-                  return;
-                }
-                const rect = allTabsButtonRef.current?.getBoundingClientRect();
-                if (!rect) return;
-                setAllTabsAnchor({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
-              }}
-            >
-              <Icon name="list" size={15} />
-            </button>
-            {allTabsAnchor &&
-              createPortal(
-                <div
-                  ref={allTabsMenuRef}
-                  className="tab-all-menu"
-                  role="menu"
-                  aria-label={t("全部标签")}
-                  style={{ top: allTabsAnchor.top, right: allTabsAnchor.right }}
-                >
-                  <div className="tab-all-list">
-                    {documents.map((document) => {
-                      const active = document.path === activePath;
-                      return (
-                        <div key={document.path} className={active ? "tab-all-item active" : "tab-all-item"}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="tab-all-open"
-                            title={document.path}
-                            onClick={() => {
-                              onSelect(document.path);
-                              setAllTabsAnchor(null);
-                            }}
-                          >
-                            <span className="tab-menu-glyph">
-                              <Icon name="file-text" size={13} className="tab-menu-icon" />
-                              {document.locked && <Icon name="lock" size={9} className="tab-menu-badge" />}
-                            </span>
-                            <span className="tab-menu-name">
-                              {document.dirty && <span className="tab-dirty-dot" aria-hidden="true" />}
-                              {document.name}
-                            </span>
-                            {active && <span className="tab-menu-mark">{t("当前")}</span>}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div className="tab-menu-footer">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="tab-menu-action"
-                      disabled={closableCount === 0}
-                      title={closableCount === 0 ? t("锁定标签不可关闭") : t("关闭全部")}
-                      onClick={() => {
-                        setAllTabsAnchor(null);
-                        if (closableCount === 0) return;
-                        onCloseAll();
-                      }}
-                    >
-                      <Icon name="close" size={12} />
-                      {t("关闭全部")}
-                    </button>
-                  </div>
-                </div>,
-                document.body,
-              )}
-          </div>
         </div>
       )}
+      {trailing}
     </div>
   );
 }

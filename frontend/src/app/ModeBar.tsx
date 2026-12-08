@@ -20,7 +20,7 @@ interface ModeBarProps {
 
 const MODES: Array<{ id: ViewMode; icon: IconName; label: string }> = [
   { id: "preview", icon: "eye", label: "预览模式" },
-  { id: "source", icon: "code", label: "代码模式" },
+  { id: "source", icon: "code", label: "编辑模式" },
   { id: "split", icon: "columns", label: "分栏模式" },
 ];
 

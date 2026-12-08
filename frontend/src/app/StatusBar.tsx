@@ -1,7 +1,6 @@
 import { localeTag, t } from "../i18n";
 import type { FileStat } from "../shared/bridge";
 import type { OpenDocument } from "./TabBar";
-import { Icon } from "./icons";
 
 interface StatusBarProps {
   document: OpenDocument | undefined;
@@ -11,8 +10,6 @@ interface StatusBarProps {
   savedOnce: boolean;
   cursor?: { line: number; column: number } | null;
   lineCount: number;
-  onSavePrompt(): void;
-  onOpenSettings(): void;
 }
 
 /** Compact byte count for the status bar. */
@@ -45,8 +42,6 @@ export function StatusBar({
   savedOnce,
   cursor = null,
   lineCount,
-  onSavePrompt,
-  onOpenSettings,
 }: StatusBarProps) {
   const showSaveState = dirty || savedOnce;
   const meta = fileUnavailable
@@ -57,31 +52,10 @@ export function StatusBar({
 
   return (
     <footer className="statusbar">
-      <button
-        type="button"
-        className="status-action"
-        aria-label={t("设置")}
-        title={t("设置")}
-        onClick={onOpenSettings}
-      >
-        <Icon name="settings" size={14} />
-      </button>
-      <span className="status-divider" aria-hidden="true" />
       <span className="status-path" title={document?.path ?? ""}>
         {document?.path || t("未打开文件")}
       </span>
       <div className="status-right">
-        {dirty && (
-          <button
-            type="button"
-            className="status-save"
-            aria-label={t("保存")}
-            title={t("保存")}
-            onClick={onSavePrompt}
-          >
-            <Icon name="save" size={13} />
-          </button>
-        )}
         {dirty && <span className="status-state unsaved">{t("未保存")}</span>}
         {!dirty && savedOnce && <span className="status-state saved">{t("已保存")}</span>}
         {showSaveState && (

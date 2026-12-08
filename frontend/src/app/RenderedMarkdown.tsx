@@ -147,7 +147,7 @@ const EXTERNAL_TRUST_KEY = "panda.preview.trustExternalLinks";
 async function confirmOpenExternal(url: string): Promise<boolean> {
   if (localStorage.getItem(EXTERNAL_TRUST_KEY) === "1") return true;
   const proceed = globalThis.confirm(
-    t("即将用默认浏览器打开：\n{0}", url),
+    t("是否在默认浏览器中打开？\n{0}", url),
   );
   if (proceed) localStorage.setItem(EXTERNAL_TRUST_KEY, "1");
   return proceed;

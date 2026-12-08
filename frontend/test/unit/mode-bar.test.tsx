@@ -46,7 +46,7 @@ describe("ModeBar", () => {
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
       "预览模式",
-      "代码模式",
+      "编辑模式",
       "分栏模式",
     ]);
     expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");

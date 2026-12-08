@@ -300,7 +300,7 @@ function Main() {
           const reload = t("重新载入");
           const choice = await bridge.ui.confirmChoice(
             t("文件已被外部修改"),
-            t("磁盘上的文件已在本应用读取后被修改。覆盖会丢弃外部修改，重新载入会丢弃本地未保存修改。"),
+            t("「{0}」要覆盖还是重新载入？", baseName(path)),
             { buttons: [overwrite, reload], defaultButton: reload },
           );
           if (choice === overwrite) return saveDocument(path, { force: true });
@@ -336,7 +336,7 @@ function Main() {
       void bridge.ui
         .confirmChoice(
           t("文件已被外部修改"),
-          t("磁盘上的文件已在本应用读取后被修改。覆盖会丢弃外部修改，重新载入会丢弃本地未保存修改。"),
+          t("「{0}」要覆盖还是重新载入？", baseName(path)),
           { buttons: [overwrite, reload], defaultButton: reload },
         )
         .then((choice) => {
@@ -347,21 +347,6 @@ function Main() {
     },
     [reloadFromDisk, saveDocument],
   );
-
-  const promptSave = useCallback(async (): Promise<void> => {
-    const path = activePath;
-    if (!path || !isDirty(docStatesRef.current.get(path))) return;
-    const save = t("保存");
-    const discard = t("放弃");
-    const cancel = t("取消");
-    const choice = await bridge.ui.confirmChoice(
-      t("保存文档"),
-      t("「{0}」有未保存的修改。选择「保存」写回磁盘，「放弃」重新加载文件并丢弃未保存修改，或「取消」返回。", baseName(path)),
-      { buttons: [save, discard, cancel], defaultButton: cancel },
-    );
-    if (choice === save) await saveDocument(path);
-    else if (choice === discard) await reloadFromDisk(path);
-  }, [activePath, bridge, reloadFromDisk, saveDocument]);
 
   useEffect(() => {
     let disposed = false;
@@ -566,7 +551,7 @@ function Main() {
       const discard = t("放弃修改");
       const cancel = t("取消");
       void bridge.ui
-        .confirmChoice(t("退出应用"), t("仍有 {0} 个文档包含未保存修改。", count), {
+        .confirmChoice(t("退出应用"), t("有 {0} 个文档未保存，是否保存？", count), {
           buttons: [save, discard, cancel],
           defaultButton: cancel,
         })
@@ -818,7 +803,7 @@ function Main() {
       const cancel = t("取消");
       const choice = await bridge.ui.confirmChoice(
         t("未保存的修改"),
-        t("「{0}」有未保存的修改。选择「保存并关闭」写回磁盘，或「放弃修改」关闭标签。", document?.name ?? baseName(path)),
+        t("「{0}」有未保存的修改，是否保存？", document?.name ?? baseName(path)),
         { buttons: [save, discard, cancel], defaultButton: cancel },
       );
       if (choice === save) {
@@ -854,7 +839,7 @@ function Main() {
       const cancel = t("取消");
       const choice = await bridge.ui.confirmChoice(
         t("未保存的修改"),
-        t("仍有 {0} 个文档包含未保存修改。", dirtyPaths.length),
+        t("有 {0} 个文档未保存，是否保存？", dirtyPaths.length),
         { buttons: [save, discard, cancel], defaultButton: cancel },
       );
       if (choice === save) {
@@ -1013,8 +998,15 @@ function Main() {
           <span className="brand-name">{t("Panda Live Lite")}</span>
         </div>
         <div className="toolbar-end">
-          <ModeBar mode={mode} onModeChange={changeMode} />
-          {wailsWindow && <span className="toolbar-divider" aria-hidden="true" />}
+          <button
+            type="button"
+            className="window-control settings-control"
+            aria-label={t("设置")}
+            title={t("设置")}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <span className="settings-nut" aria-hidden="true" />
+          </button>
           {wailsWindow && (
             <div className="window-controls">
               <button
@@ -1105,6 +1097,12 @@ function Main() {
               onCloseAll={() => void closeAllTabs()}
               onToggleLock={toggleLock}
               onReorder={reorderTabs}
+              trailing={
+                <>
+                  <span className="tabstrip-divider" aria-hidden="true" />
+                  <ModeBar mode={mode} onModeChange={changeMode} />
+                </>
+              }
             />
           </div>
           <div className="workspace-panes">
@@ -1157,8 +1155,6 @@ function Main() {
         savedOnce={Boolean(activeState?.savedOnce)}
         lineCount={countLines(activeContent)}
         cursor={mode === "preview" ? null : selection}
-        onSavePrompt={() => void promptSave()}
-        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {settingsOpen && (

@@ -42,6 +42,22 @@ function clickButton(element: HTMLElement, label: string): void {
   act(() => button.click());
 }
 
+/** jsdom has no layout; simulate tab strip overflow for the scroll controls. */
+function mockTabStripWidth(scrollWidth: number, clientWidth: number): void {
+  Object.defineProperty(Element.prototype, "scrollWidth", {
+    configurable: true,
+    get(this: Element) {
+      return this.classList.contains("tabstrip-tabs") ? scrollWidth : 0;
+    },
+  });
+  Object.defineProperty(Element.prototype, "clientWidth", {
+    configurable: true,
+    get(this: Element) {
+      return this.classList.contains("tabstrip-tabs") ? clientWidth : 0;
+    },
+  });
+}
+
 function fakeDataTransfer() {
   const data = new Map<string, string>();
   return {
@@ -66,6 +82,9 @@ function dragEvent(
   return event;
 }
 
+const nativeScrollWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth");
+const nativeClientWidth = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -76,6 +95,10 @@ afterEach(() => {
   container = null;
   root = null;
   vi.restoreAllMocks();
+  if (nativeScrollWidth) Object.defineProperty(Element.prototype, "scrollWidth", nativeScrollWidth);
+  else Reflect.deleteProperty(Element.prototype, "scrollWidth");
+  if (nativeClientWidth) Object.defineProperty(Element.prototype, "clientWidth", nativeClientWidth);
+  else Reflect.deleteProperty(Element.prototype, "clientWidth");
 });
 
 describe("Lite viewer UI", () => {
@@ -180,8 +203,7 @@ describe("Lite viewer UI", () => {
     expect(checkbox.checked).toBe(false);
   });
 
-  it("keeps settings/path on the left and groups status info on the right", () => {
-    let settingsCalls = 0;
+  it("keeps the path on the left and groups status info on the right", () => {
     const element = mount(
       <StatusBar
         document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
@@ -190,17 +212,11 @@ describe("Lite viewer UI", () => {
         savedOnce={false}
         cursor={{ line: 10, column: 5 }}
         lineCount={300}
-        onSavePrompt={() => {}}
-        onOpenSettings={() => {
-          settingsCalls += 1;
-        }}
       />,
     );
 
     const children = [...(element.querySelector(".statusbar")?.children ?? [])];
     expect(children.map((item) => item.className)).toEqual([
-      "status-action",
-      "status-divider",
       "status-path",
       "status-right",
     ]);
@@ -218,12 +234,10 @@ describe("Lite viewer UI", () => {
     expect(right?.textContent).not.toContain("2026");
     expect(element.querySelector(".status-save")).toBeNull();
     expect(element.querySelector(".status-state")).toBeNull();
-    clickButton(element, "设置");
-    expect(settingsCalls).toBe(1);
+    expect(element.querySelector(".status-action")).toBeNull();
   });
 
-  it("shows an unsaved state with a save action that opens the prompt", () => {
-    let prompts = 0;
+  it("shows an unsaved state without a save button", () => {
     const element = mount(
       <StatusBar
         document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
@@ -232,15 +246,10 @@ describe("Lite viewer UI", () => {
         savedOnce={false}
         cursor={{ line: 10, column: 5 }}
         lineCount={300}
-        onSavePrompt={() => {
-          prompts += 1;
-        }}
-        onOpenSettings={() => {}}
       />,
     );
     const right = element.querySelector(".status-right");
     expect([...(right?.children ?? [])].map((item) => item.className)).toEqual([
-      "status-save",
       "status-state unsaved",
       "status-pipe",
       "status-cursor",
@@ -248,8 +257,7 @@ describe("Lite viewer UI", () => {
       "status-meta",
     ]);
     expect(element.querySelector(".status-state.unsaved")?.textContent).toBe("未保存");
-    clickButton(element, "保存");
-    expect(prompts).toBe(1);
+    expect(element.querySelector(".status-save")).toBeNull();
   });
 
   it("shows saved only after a document has been saved", () => {
@@ -260,8 +268,6 @@ describe("Lite viewer UI", () => {
         dirty={false}
         savedOnce
         lineCount={300}
-        onSavePrompt={() => {}}
-        onOpenSettings={() => {}}
       />,
     );
     expect(saved.querySelector(".status-state.saved")?.textContent).toBe("已保存");
@@ -275,8 +281,6 @@ describe("Lite viewer UI", () => {
           dirty={false}
           savedOnce={false}
           lineCount={300}
-          onSavePrompt={() => {}}
-          onOpenSettings={() => {}}
         />,
       ),
     );
@@ -294,6 +298,7 @@ describe("Lite viewer UI", () => {
   });
 
   it("shows the tab icon before the label with grouped scroll and all-tabs actions", () => {
+    mockTabStripWidth(800, 300);
     let selectedPath = "";
     const element = mount(
       <TabBar
@@ -317,10 +322,12 @@ describe("Lite viewer UI", () => {
       "向左滚动标签",
       "向右滚动标签",
     ]);
+    const strip = element.querySelector(".tabstrip");
+    expect(strip?.firstElementChild?.classList.contains("tab-all-tabs")).toBe(true);
+    expect(strip?.firstElementChild?.classList.contains("tab-all-leading")).toBe(true);
     const actionsGroup = element.querySelector(".tabstrip-actions");
-    expect(actionsGroup?.lastElementChild?.classList.contains("tab-all-tabs")).toBe(true);
     expect(actionsGroup?.querySelector(".tab-scroll-group")).not.toBeNull();
-    expect(actionsGroup?.querySelector(".tabstrip-divider")).not.toBeNull();
+    expect(actionsGroup?.querySelector(".tab-all-tabs")).toBeNull();
 
     const tabs = [...element.querySelectorAll(".tab-item")];
     expect(tabs[0]?.firstElementChild?.classList.contains("tab-pin-slot")).toBe(true);
@@ -375,6 +382,28 @@ describe("Lite viewer UI", () => {
     expect(selectedPath).toBe("C:\\docs\\locked.md");
     expect(document.querySelector(".tab-all-menu")).toBeNull();
     expect(element.textContent).not.toMatch(/保存|导出|Git|所见即所得/);
+  });
+
+  it("hides the scroll buttons when all tabs fit in the strip", () => {
+    mockTabStripWidth(300, 300);
+    const element = mount(
+      <TabBar
+        documents={[
+          { path: "C:\\docs\\readme.md", name: "readme.md", locked: false },
+          { path: "C:\\docs\\locked.md", name: "locked.md", locked: false },
+        ]}
+        activePath="C:\\docs\\readme.md"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {}}
+        onToggleLock={() => {}}
+        onReorder={() => {}}
+      />,
+    );
+    expect(element.querySelector(".tabstrip-actions")).toBeNull();
+    expect(element.querySelectorAll(".tab-scroll-button")).toHaveLength(0);
+    // All-tabs button stays available regardless of overflow.
+    expect(element.querySelector(".tab-all-button")).not.toBeNull();
   });
 
   it("scrolls the active tab into view when selection changes", () => {
