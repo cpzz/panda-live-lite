@@ -4,14 +4,25 @@ import { isMarkdownPath } from "./languages";
 /** Rendered preview target for a file; null means text-only. */
 export type PreviewTarget =
   | { kind: "markdown" }
+  | { kind: "html" }
+  | { kind: "image" }
   | { kind: "svg" }
   | { kind: "diagram"; diagram: DiagramKind }
   | { kind: "tex" }
   | { kind: "mathml" }
   | { kind: "table"; delimiter: "\t" | "," };
 
-/** Kinds that use the specialized preview pipeline instead of Markdown. */
-export type StandalonePreviewKind = Exclude<PreviewTarget["kind"], "markdown">;
+/** Binary image extensions opened as image documents (SVG stays editable text). */
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico"]);
+
+/** HTML extensions rendered as a full page in a sandboxed iframe. */
+const HTML_EXTENSIONS = new Set(["html", "htm", "xhtml"]);
+
+/** Kinds that use the standalone HTML-string preview pipeline. */
+export type StandalonePreviewKind = Extract<
+  PreviewTarget["kind"],
+  "svg" | "diagram" | "tex" | "mathml" | "table"
+>;
 
 function extensionOf(path: string): string {
   const name = path.split(/[\\/]/).pop() ?? "";
@@ -38,6 +49,8 @@ export function diagramKindForPath(path: string): DiagramKind | null {
 export function previewTargetForPath(path: string): PreviewTarget | null {
   if (isMarkdownPath(path)) return { kind: "markdown" };
   const extension = extensionOf(path);
+  if (IMAGE_EXTENSIONS.has(extension)) return { kind: "image" };
+  if (HTML_EXTENSIONS.has(extension)) return { kind: "html" };
   if (extension === "svg") return { kind: "svg" };
   const diagram = diagramKindForPath(path);
   if (diagram) return { kind: "diagram", diagram };

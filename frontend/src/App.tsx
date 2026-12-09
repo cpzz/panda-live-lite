@@ -21,6 +21,7 @@ import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
 import { StatusBar } from "./app/StatusBar";
+import { usePageZoom } from "./app/usePageZoom";
 import { useStandaloneZoom } from "./app/useStandaloneZoom";
 import {
   orderDocuments,
@@ -95,6 +96,22 @@ function documentStateFrom(doc: MarkdownDocument, savedOnce = false): DocumentSt
   };
 }
 
+/** Binary images have no editable text; keep a read-only placeholder tab state. */
+function imageDocumentState(): DocumentState {
+  return {
+    content: "",
+    savedContent: "",
+    savedOnce: false,
+    hash: "",
+    eol: "lf",
+    encoding: "binary",
+    readOnly: true,
+    conflict: false,
+    size: 0,
+    modifiedAt: 0,
+  };
+}
+
 function baseName(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] || path;
@@ -163,13 +180,18 @@ function Main() {
         activePreviewTarget?.kind === "diagram" ? activePreviewTarget.diagram : ""
       }`
     : "none";
+  const pageKind = activePreviewTarget?.kind === "markdown" ||
+    activePreviewTarget?.kind === "html" ||
+    activePreviewTarget?.kind === "image";
   const standalonePreviewActive = Boolean(
-    activePreviewTarget && activePreviewTarget.kind !== "markdown",
+    activePreviewTarget && !pageKind && activePreviewTarget.kind !== undefined,
   );
   const standaloneZoom = useStandaloneZoom(
     standaloneZoomKey,
     standalonePreviewActive && mode !== "source",
   );
+  const pageZoomKey = activePath ? `${documentPathKey(activePath)}:${activePreviewTarget?.kind ?? "none"}` : "none";
+  const pageZoom = usePageZoom(pageZoomKey, Boolean(pageKind) && mode !== "source");
   const changeMode = useCallback(
     (next: ViewMode): void => {
       if (!activePath || (!previewAvailable && next !== "source")) return;
@@ -383,6 +405,9 @@ function Main() {
       const restoredSession = await restoreSession(bridge, saved);
       const states = await Promise.all(
         restoredSession.session.documents.map(async (document) => {
+          if (previewTargetForPath(document.path)?.kind === "image") {
+            return [document.path, imageDocumentState()] as const;
+          }
           try {
             return [document.path, documentStateFrom(await bridge.fs.readDocument(document.path))] as const;
           } catch {
@@ -418,7 +443,7 @@ function Main() {
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
       for (const document of restoredSession.session.documents) {
-        startWatchingDocument(document.path);
+        if (previewTargetForPath(document.path)?.kind !== "image") startWatchingDocument(document.path);
       }
       restoredRef.current = true;
       setRestored(true);
@@ -470,8 +495,12 @@ function Main() {
         const targetPath = documentPathsRef.current.get(key) ?? canonical;
         documentPathsRef.current.set(key, targetPath);
         if (!docStatesRef.current.has(targetPath)) {
-          const doc = await bridge.fs.readDocument(canonical);
-          setDocStates((previous) => new Map(previous).set(targetPath, documentStateFrom(doc)));
+          if (previewTargetForPath(canonical)?.kind === "image") {
+            setDocStates((previous) => new Map(previous).set(targetPath, imageDocumentState()));
+          } else {
+            const doc = await bridge.fs.readDocument(canonical);
+            setDocStates((previous) => new Map(previous).set(targetPath, documentStateFrom(doc)));
+          }
         }
         setDocuments((previous) =>
           previous.some((document) => documentPathKey(document.path) === key)
@@ -479,7 +508,7 @@ function Main() {
             : [...previous, { path: canonical, name: baseName(canonical), locked: false }],
         );
         setActivePath(targetPath);
-        startWatchingDocument(targetPath);
+        if (previewTargetForPath(targetPath)?.kind !== "image") startWatchingDocument(targetPath);
         if (folderHint) addRoot(folderHint);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -1130,7 +1159,7 @@ function Main() {
               onToggleLock={toggleLock}
               onReorder={reorderTabs}
               trailing={
-                activePath && previewAvailable ? (
+                activePath && previewAvailable && activePreviewTarget?.kind !== "image" ? (
                   <>
                     <span className="tabstrip-divider" aria-hidden="true" />
                     <ModeBar
@@ -1183,6 +1212,7 @@ function Main() {
               onOpenLocalFile={onOpenLocalFile}
               onOutlineChange={setOutline}
               zoom={standaloneZoom}
+              pageZoom={pageZoom}
             />
           </div>
         </main>
@@ -1194,9 +1224,9 @@ function Main() {
         fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
         dirty={isDirty(activeState)}
         savedOnce={Boolean(activeState?.savedOnce)}
-        lineCount={mode === "preview" ? null : countLines(activeContent)}
-        cursor={mode === "preview" ? null : selection}
-        zoomControls={standaloneZoom.enabled ? standaloneZoom : null}
+        lineCount={mode === "preview" || activePreviewTarget?.kind === "image" ? null : countLines(activeContent)}
+        cursor={mode === "preview" || activePreviewTarget?.kind === "image" ? null : selection}
+        zoomControls={standaloneZoom.enabled ? standaloneZoom : pageZoom.enabled ? pageZoom : null}
       />
 
       {settingsOpen && (

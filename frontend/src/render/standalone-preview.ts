@@ -1,6 +1,6 @@
 import DOMPurify, { type Config } from "dompurify";
 import { t } from "../i18n";
-import type { PreviewTarget } from "../shared/preview-kind";
+import type { PreviewTarget, StandalonePreviewKind } from "../shared/preview-kind";
 import { currentDiagramTheme, getDiagramService } from "./diagram";
 import { sanitizeDiagramSvg } from "./diagram/sanitize";
 import { renderKatex } from "./math/katex";
@@ -148,7 +148,7 @@ function renderTable(source: string, delimiter: "," | "\t"): string {
 /** Render a standalone (non-Markdown) file into sanitized HTML. */
 export async function renderStandalonePreview(
   source: string,
-  target: Exclude<PreviewTarget, { kind: "markdown" }>,
+  target: Extract<PreviewTarget, { kind: StandalonePreviewKind }>,
   options: StandaloneRenderOptions,
 ): Promise<string> {
   let html: string;

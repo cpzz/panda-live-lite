@@ -6,9 +6,12 @@ import { extractOutline, type OutlineItem } from "../services/outline";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import type { PreviewTarget } from "../shared/preview-kind";
 import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
+import { HtmlPreviewPane } from "./HtmlPreviewPane";
+import { ImagePreviewPane } from "./ImagePreviewPane";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
 import type { StandaloneZoomController } from "./useStandaloneZoom";
+import type { PageZoomController } from "./usePageZoom";
 
 interface PreviewPaneProps {
   documents: Array<{ path: string; name: string }>;
@@ -26,6 +29,8 @@ interface PreviewPaneProps {
   onOutlineChange(items: OutlineItem[]): void;
   /** Supplied by App for non-Markdown standalone previews. */
   zoom?: StandaloneZoomController;
+  /** Supplied by App for Markdown/HTML/image page-wide zoom. */
+  pageZoom?: PageZoomController;
 }
 
 /** Rendered Markdown pane with a Ctrl+F find toolbar. */
@@ -42,6 +47,7 @@ export function PreviewPane({
   onOpenLocalFile,
   onOutlineChange,
   zoom,
+  pageZoom,
 }: PreviewPaneProps) {
   const [html, setHtml] = useState("");
   const [rendering, setRendering] = useState(false);
@@ -50,8 +56,11 @@ export function PreviewPane({
   const [findOpen, setFindOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const zoomContentRef = useRef<HTMLDivElement>(null);
+  const markdownContentRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const pageZoomRef = useRef(pageZoom);
+  pageZoomRef.current = pageZoom;
   const handledFindRef = useRef(0);
   const scrollPositionsRef = useRef(new Map<string, number>());
   const lastPathRef = useRef(activePath);
@@ -62,8 +71,18 @@ export function PreviewPane({
   // Markdown enhances diagrams in-place on theme change; standalone diagrams
   // are rendered here, so only they need to rebuild when the theme changes.
   const renderTheme = previewTarget && previewTarget.kind !== "markdown" ? theme : "light";
-  const isStandalone = Boolean(previewTarget && previewTarget.kind !== "markdown");
+  const isHtml = previewTarget?.kind === "html";
+  const isImage = previewTarget?.kind === "image";
+  const isStandalone = Boolean(
+    previewTarget &&
+      previewTarget.kind !== "markdown" &&
+      previewTarget.kind !== "html" &&
+      previewTarget.kind !== "image",
+  );
   const zoomActive = Boolean(isStandalone && zoom?.enabled);
+  const pageZoomActive = Boolean(
+    (previewTarget?.kind === "markdown" || isHtml || isImage) && pageZoom?.enabled,
+  );
 
   useEffect(() => {
     if (!content) {
@@ -81,6 +100,9 @@ export function PreviewPane({
     setRenderError("");
     let cancelled = false;
     const render = async (): Promise<string> => {
+      // HTML uses an iframe session and images load binary bytes; neither is
+      // rendered through the text pipeline.
+      if (isHtml || isImage) return "";
       if (previewTarget && previewTarget.kind !== "markdown") {
         return renderStandalonePreview(content, previewTarget, {
           id: `standalone:${activePath}`,
@@ -108,7 +130,17 @@ export function PreviewPane({
     return () => {
       cancelled = true;
     };
-  }, [activePath, content, previewTarget, mathSignature, annotateSource, renderTheme, onOutlineChange]);
+  }, [
+    activePath,
+    content,
+    previewTarget,
+    mathSignature,
+    annotateSource,
+    renderTheme,
+    isHtml,
+    isImage,
+    onOutlineChange,
+  ]);
 
   useEffect(() => {
     if (findToken === 0 || findToken === handledFindRef.current) return;
@@ -118,20 +150,34 @@ export function PreviewPane({
 
   // Measure the usable pane width; fit-width follows split drags and resizes.
   useLayoutEffect(() => {
-    if (!zoomActive || !zoom) return;
+    if (!zoomActive && !pageZoomActive) return;
     const scroller = previewRef.current;
     if (!scroller) return;
     const measure = (): void => {
       const style = getComputedStyle(scroller);
       const inset =
         Number.parseFloat(style.paddingLeft || "0") + Number.parseFloat(style.paddingRight || "0");
-      zoom.reportViewportWidth(Math.max(0, scroller.clientWidth - inset));
+      const width = Math.max(0, scroller.clientWidth - inset);
+      if (zoomActive) zoom?.reportViewportWidth(width);
+      if (pageZoomActive && previewTarget?.kind === "markdown" && pageZoom) {
+        // Markdown is fluid: natural and page width coincide, so the initial
+        // smaller-of rule resolves to 100% without a feedback loop from zoom.
+        pageZoom.reportViewportWidth(width);
+        pageZoom.reportContentSize(width);
+      }
     };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(scroller);
     return () => observer?.disconnect();
-  }, [zoomActive, zoom?.reportViewportWidth]);
+  }, [
+    zoomActive,
+    pageZoomActive,
+    previewTarget?.kind,
+    zoom?.reportViewportWidth,
+    pageZoom?.reportViewportWidth,
+    pageZoom?.reportContentSize,
+  ]);
 
   // The inner node keeps its natural layout size; transform scales it visually.
   useLayoutEffect(() => {
@@ -145,21 +191,22 @@ export function PreviewPane({
     return () => observer?.disconnect();
   }, [zoomActive, zoom?.reportContentSize, html, rendering, renderError]);
 
-  // Ctrl+wheel zoom is scoped to the standalone preview scroller.
+  // Ctrl+wheel zoom is scoped to the preview scroller. HTML binds its own
+  // handler globally (including inside the cross-origin iframe).
   useEffect(() => {
-    if (!zoomActive) return;
+    if (!zoomActive && !(pageZoomActive && !isHtml)) return;
     const scroller = previewRef.current;
     if (!scroller) return;
     const onWheel = (event: WheelEvent): void => {
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      const controller = zoomRef.current;
+      const controller = zoomActive ? zoomRef.current : pageZoomRef.current;
       if (!controller) return;
       controller.changeZoom(controller.zoom + (event.deltaY < 0 ? VIEWER_ZOOM_STEP : -VIEWER_ZOOM_STEP));
     };
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
-  }, [zoomActive]);
+  }, [zoomActive, pageZoomActive, isHtml]);
 
   // Preview panes share one scroller. Remember each tab's offset so switching
   // back restores it; a file with no stored offset (first open) starts at 0.
@@ -235,7 +282,13 @@ export function PreviewPane({
         }}
       >
         {activePath ? (
-          rendering && !html && !renderError ? (
+          isHtml ? (
+            pageZoom ? (
+              <HtmlPreviewPane path={activePath} content={content} zoom={pageZoom} />
+            ) : null
+          ) : isImage ? (
+            pageZoom ? <ImagePreviewPane path={activePath} zoom={pageZoom} /> : null
+          ) : rendering && !html && !renderError ? (
             <div className="preview-loading" role="status">
               {previewTarget?.kind === "diagram" ? t("正在渲染图表…") : `${t("加载中")}…`}
             </div>
@@ -261,6 +314,18 @@ export function PreviewPane({
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             )
+          ) : pageZoomActive && pageZoom ? (
+            <div
+              ref={markdownContentRef}
+              className="page-zoom-content"
+              style={{ zoom: pageZoom.scale }}
+            >
+              <RenderedMarkdown
+                html={html}
+                filePath={activePath}
+                onOpenLocalFile={(href) => onOpenLocalFile(href, activePath)}
+              />
+            </div>
           ) : (
             <RenderedMarkdown
               html={html}

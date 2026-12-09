@@ -33,6 +33,9 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   SetUnsavedCount: vi.fn(async () => undefined),
   ApproveQuit: vi.fn(async () => undefined),
   CancelQuit: vi.fn(async () => undefined),
+  OpenHtmlPreview: vi.fn(async () => ({ id: "session-1", url: "http://127.0.0.1:1/page.html" })),
+  UpdateHtmlPreview: vi.fn(async () => undefined),
+  CloseHtmlPreview: vi.fn(async () => undefined),
 }));
 
 import { SettingsStore } from "../../src/services/settings-store";
@@ -42,7 +45,7 @@ describe("window.panda bridge", () => {
   it("installs one bridge instance", () => {
     const first = installBridge();
     expect(installBridge()).toBe(first);
-    expect(Object.keys(first).sort()).toEqual(["fs", "session", "settings", "shell", "ui"]);
+    expect(Object.keys(first).sort()).toEqual(["fs", "html", "session", "settings", "shell", "ui"]);
   });
 
   it("exposes document read/write and watch capabilities without file management", () => {

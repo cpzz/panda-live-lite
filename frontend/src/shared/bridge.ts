@@ -34,6 +34,14 @@ export interface PandaBridge {
     /** Stop one document watcher; unknown ids are ignored. */
     unwatchDocument(watchId: string): Promise<void>;
   };
+  html: {
+    /** Start a loopback preview session serving an HTML document. */
+    openSession(path: string, content: string): Promise<HtmlPreviewSession>;
+    /** Replace the in-memory document served by a session. */
+    updateSession(id: string, content: string): Promise<void>;
+    /** Stop one preview session; unknown ids are ignored. */
+    closeSession(id: string): Promise<void>;
+  };
   session: {
     /** Read the persisted workspace/tab session; null when absent. */
     get(): Promise<unknown>;
@@ -82,6 +90,12 @@ export interface FileStat {
 export interface ImageFile {
   mime: string;
   data: string;
+}
+
+/** Loopback HTTP session for an HTML preview iframe. */
+export interface HtmlPreviewSession {
+  id: string;
+  url: string;
 }
 
 /** Markdown text plus the metadata needed to write it back unchanged. */
@@ -194,6 +208,17 @@ function createBridge(): PandaBridge {
       },
       unwatchDocument(watchId) {
         return goMain.UnwatchDocument(watchId);
+      },
+    },
+    html: {
+      openSession(path, content) {
+        return goMain.OpenHtmlPreview(path, content);
+      },
+      updateSession(id, content) {
+        return goMain.UpdateHtmlPreview(id, content);
+      },
+      closeSession(id) {
+        return goMain.CloseHtmlPreview(id);
       },
     },
     session: {

@@ -26,7 +26,7 @@ Panda Live Lite 是一款本地文本阅读与编辑工具，支持 Markdown 完
 
 支持 Shiki 内置语言映射覆盖的文本格式（含 `.md` / `.markdown`、各语言源码、JSON/YAML/CSS/XML/TOML 等配置与标记文件、`.svg`、`.txt`，扩展名大小写不敏感）；映射快照见 `frontend/src/shared/shiki-languages.json`，后端使用同一快照校验。
 
-预览渲染按类型分派：Markdown 走完整排版管线；`.svg` 直接渲染图形；`.mmd` / `.mermaid` / `.puml` / `.uml` / `.plantuml` 走沙箱渲染为图表；`.tex` / `.latex` 整篇按 KaTeX 公式渲染；`.mathml` / `.mml` 以原生 MathML 渲染；CSV/TSV 显示表格。独立预览默认按自然尺寸与页宽中较小者显示；状态栏提供「默认显示」「页宽显示」与缩放控件，支持 Ctrl + 鼠标滚轮缩放，超出页宽时预览区出现水平滚动条。其余文本格式（含 JSON/YAML）只有编辑模式，不显示模式按钮组。`.puml` / `.uml` / `.plantuml` 因 Shiki 无对应语法，源码以纯文本编辑。Windows 文件关联仍只覆盖 `.md` / `.markdown`。
+预览渲染按类型分派：Markdown 走完整排版管线；`.html` / `.htm` / `.xhtml` 通过本地回环服务在沙箱 iframe 中渲染完整页面，保留编辑/分栏模式按钮组；`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp` / `.bmp` / `.ico` 以位图显示，作为只读文档且不显示模式按钮组；`.svg` 直接渲染图形；`.mmd` / `.mermaid` / `.puml` / `.uml` / `.plantuml` 走沙箱渲染为图表；`.tex` / `.latex` 整篇按 KaTeX 公式渲染；`.mathml` / `.mml` 以原生 MathML 渲染；CSV/TSV 显示表格。Markdown、HTML 与位图采用页面整体 CSS 缩放（整页重排），独立预览采用等比缩放；所有可渲染文件默认按自然尺寸与页宽中较小者显示。状态栏提供「默认显示」「页宽显示」与缩放控件，支持 Ctrl + 鼠标滚轮缩放，超出页宽时预览区出现水平滚动条。其余文本格式（含 JSON/YAML）只有编辑模式，不显示模式按钮组。`.puml` / `.uml` / `.plantuml` 因 Shiki 无对应语法，源码以纯文本编辑。Windows 文件关联仍只覆盖 `.md` / `.markdown`。
 
 不包含：Git、HTML/PDF 导出、PDF/Office 预览、扩展系统。
 

@@ -26,6 +26,7 @@ type App struct {
 	pendingPaths     []string
 	documentWatchers map[string]*documentWatcher
 	watcherSeq       uint64
+	htmlPreviews     map[string]*htmlPreviewSession
 	unsavedCount     int
 	quitPrompting    bool
 	quitApproved     bool
@@ -33,7 +34,10 @@ type App struct {
 
 // NewApp creates a new App application struct.
 func NewApp() *App {
-	return &App{documentWatchers: map[string]*documentWatcher{}}
+	return &App{
+		documentWatchers: map[string]*documentWatcher{},
+		htmlPreviews:     map[string]*htmlPreviewSession{},
+	}
 }
 
 // startup is called when the app starts. The context is saved so we can call runtime methods.
@@ -42,11 +46,11 @@ func (a *App) startup(ctx context.Context) {
 	a.queueOpenPaths(os.Args[1:])
 }
 
-// extractEditableArgs filters command line arguments down to Shiki-supported text files.
-func extractEditableArgs(args []string) []string {
+// extractOpenableArgs filters command line arguments down to openable documents.
+func extractOpenableArgs(args []string) []string {
 	paths := make([]string, 0, len(args))
 	for _, arg := range args {
-		if strings.HasPrefix(arg, "-") || !isShikiPath(arg) {
+		if strings.HasPrefix(arg, "-") || !isOpenablePath(arg) {
 			continue
 		}
 		absolute, err := filepath.Abs(arg)
@@ -60,7 +64,7 @@ func extractEditableArgs(args []string) []string {
 
 // queueOpenPaths stores launch arguments until the renderer asks for them.
 func (a *App) queueOpenPaths(args []string) {
-	paths := extractEditableArgs(args)
+	paths := extractOpenableArgs(args)
 	a.mu.Lock()
 	a.pendingPaths = append(a.pendingPaths, paths...)
 	a.mu.Unlock()
@@ -78,7 +82,7 @@ func (a *App) GetPendingOpenPaths() []string {
 // onSecondInstanceLaunch forwards file arguments from a second launch to the
 // running instance, which owns the only visible window.
 func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
-	paths := extractEditableArgs(data.Args)
+	paths := extractOpenableArgs(data.Args)
 	if a.ctx == nil || len(paths) == 0 {
 		return
 	}
@@ -199,6 +203,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 
 	if approved {
 		a.stopDocumentWatchers()
+		a.closeAllHtmlPreviews()
 		return false
 	}
 	// Unsaved documents are handled by the renderer, which can still save them.
@@ -224,6 +229,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		return true
 	}
 	a.stopDocumentWatchers()
+	a.closeAllHtmlPreviews()
 	return false
 }
 
@@ -352,7 +358,7 @@ func classifyDroppedPaths(paths []string) []DroppedPath {
 		result = append(result, DroppedPath{
 			Path:       path,
 			IsDir:      info.IsDir(),
-			IsEditable: !info.IsDir() && isShikiPath(path),
+			IsEditable: !info.IsDir() && isOpenablePath(path),
 		})
 	}
 	return result
@@ -455,15 +461,29 @@ func shikiFilePattern() string {
 	return strings.Join(patterns, ";")
 }
 
-// OpenFileDialog shows a native dialog filtered to Shiki-supported text files.
+// bitmapFilePattern builds the native dialog pattern for binary image files.
+func bitmapFilePattern() string {
+	patterns := make([]string, 0, len(bitmapExtMIME))
+	for extension := range bitmapExtMIME {
+		patterns = append(patterns, "*."+extension)
+	}
+	sort.Strings(patterns)
+	return strings.Join(patterns, ";")
+}
+
+// OpenFileDialog shows a native dialog filtered to supported documents.
 // Returns an empty string when the user cancels.
 func (a *App) OpenFileDialog() (string, error) {
 	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Open Text File",
+		Title: "Open File",
 		Filters: []wailsruntime.FileFilter{
 			{
 				DisplayName: "Supported text files",
 				Pattern:     shikiFilePattern(),
+			},
+			{
+				DisplayName: "Image files",
+				Pattern:     bitmapFilePattern(),
 			},
 		},
 	})
@@ -521,9 +541,9 @@ type DirectoryEntry struct {
 	IsEditable bool   `json:"isEditable"`
 }
 
-// ListMarkdownDirectory lists editable files (and subdirectories) under dir.
+// ListMarkdownDirectory lists openable files (and subdirectories) under dir.
 // Directories are always included so the file tree can navigate; files are
-// filtered to Shiki-supported extensions. Hidden entries are skipped.
+// filtered to supported text and image extensions. Hidden entries are skipped.
 func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -536,14 +556,14 @@ func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 			continue
 		}
 		isDir := entry.IsDir()
-		if !isDir && !isShikiPath(name) {
+		if !isDir && !isOpenablePath(name) {
 			continue
 		}
 		result = append(result, DirectoryEntry{
 			Name:       name,
 			Path:       filepath.Join(dir, name),
 			IsDir:      isDir,
-			IsEditable: !isDir && isShikiPath(name),
+			IsEditable: !isDir && isOpenablePath(name),
 		})
 	}
 	return result, nil

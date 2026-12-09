@@ -1,0 +1,11 @@
+/** postMessage protocol shared by the HTML preview iframe bridge and its host. */
+
+export const MSG_HTML_READY = "panda-lite:html-preview:ready";
+export const MSG_HTML_GESTURE = "panda-lite:html-preview:gesture";
+export const MSG_HTML_APPLY = "panda-lite:html-preview:apply";
+export const MSG_HTML_FIT_REQUEST = "panda-lite:html-preview:fit-width-request";
+export const MSG_HTML_FIT_RESULT = "panda-lite:html-preview:fit-width-result";
+export const MSG_HTML_NAVIGATE = "panda-lite:html-preview:navigate";
+
+/** Gesture actions emitted by the injected iframe script. */
+export type HtmlZoomGesture = "in" | "out" | "reset";

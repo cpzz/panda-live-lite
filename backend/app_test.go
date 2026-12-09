@@ -374,7 +374,7 @@ func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
 }
 
 func TestExtractEditableArgsFiltersUnsupportedFiles(t *testing.T) {
-	paths := extractEditableArgs([]string{"--flag", "payload.exe", "notes.txt", "readme.md", "notes.MARKDOWN"})
+	paths := extractOpenableArgs([]string{"--flag", "payload.exe", "notes.txt", "readme.md", "notes.MARKDOWN"})
 	if len(paths) != 3 {
 		t.Fatalf("expected 3 editable paths, got %d: %v", len(paths), paths)
 	}

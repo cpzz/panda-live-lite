@@ -20,6 +20,7 @@ func TestReadImageFileAcceptsImageTypes(t *testing.T) {
 		{"vector.svg", "image/svg+xml"},
 		{"pic.webp", "image/webp"},
 		{"pic.bmp", "image/bmp"},
+		{"favicon.ico", "image/x-icon"},
 	}
 	for _, tc := range cases {
 		path := filepath.Join(dir, tc.name)

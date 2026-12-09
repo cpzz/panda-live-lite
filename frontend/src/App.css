@@ -951,6 +951,35 @@ button {
   max-width: 100%;
 }
 
+/* Page-wide zoom content: CSS zoom reflows Markdown, images and HTML pages. */
+.page-zoom-content {
+  width: 100%;
+}
+
+.html-preview-host,
+.image-preview-host {
+  position: relative;
+  min-height: 100%;
+}
+
+.html-preview-frame {
+  display: block;
+  width: 100%;
+  min-height: 60vh;
+  border: 0;
+  background: #fff;
+}
+
+.image-preview-host {
+  display: flex;
+  align-items: flex-start;
+}
+
+.image-preview-image {
+  display: block;
+  max-width: none;
+}
+
 /* Zoomed standalone content keeps its natural layout size inside a sized frame. */
 .standalone-zoom-frame {
   position: relative;

@@ -12,6 +12,8 @@ func TestShikiLanguageForPath(t *testing.T) {
 		"style.css":      "css",
 		"config.yml":     "yaml",
 		"shape.svg":      "xml",
+		"page.htm":       "html",
+		"page.xhtml":     "html",
 		"flow.puml":      "text",
 		"flow.uml":       "text",
 		"flow.plantuml":  "text",

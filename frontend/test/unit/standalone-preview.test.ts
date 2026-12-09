@@ -24,6 +24,14 @@ describe("standalone preview classification", () => {
     expect(previewTargetForPath("formula.tex")).toEqual({ kind: "tex" });
     expect(previewTargetForPath("formula.mathml")).toEqual({ kind: "mathml" });
     expect(previewTargetForPath("formula.mml")).toEqual({ kind: "mathml" });
+    for (const name of ["photo.PNG", "photo.jpg", "photo.jpeg", "photo.gif", "photo.webp", "photo.bmp", "favicon.ico"]) {
+      expect(previewTargetForPath(name)).toEqual({ kind: "image" });
+    }
+    for (const name of ["page.html", "page.htm", "page.xhtml"]) {
+      expect(previewTargetForPath(name)).toEqual({ kind: "html" });
+    }
+    // SVG stays an editable text document with its standalone preview.
+    expect(previewTargetForPath("diagram.SVG")).toEqual({ kind: "svg" });
     expect(previewTargetForPath("data.json")).toBeNull();
     expect(previewTargetForPath("data.yml")).toBeNull();
     expect(previewTargetForPath("sheet.csv")).toEqual({ kind: "table", delimiter: "," });

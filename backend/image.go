@@ -17,7 +17,21 @@ var imageExtMIME = map[string]string{
 	".gif":  "image/gif",
 	".webp": "image/webp",
 	".bmp":  "image/bmp",
+	".ico":  "image/x-icon",
 	".svg":  "image/svg+xml",
+}
+
+// bitmapExtMIME lists binary image formats that are opened as image documents.
+// SVG is intentionally excluded: it stays an editable text document with its
+// own standalone preview pipeline.
+var bitmapExtMIME = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+	".bmp":  "image/bmp",
+	".ico":  "image/x-icon",
 }
 
 // ImageFile carries an image payload for inline display in the renderer.
@@ -30,6 +44,18 @@ type ImageFile struct {
 func isImagePath(path string) bool {
 	_, ok := imageExtMIME[strings.ToLower(filepath.Ext(path))]
 	return ok
+}
+
+// isBitmapPath reports whether the path is a binary image opened as a document.
+func isBitmapPath(path string) bool {
+	_, ok := bitmapExtMIME[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
+// isOpenablePath reports whether a path can be opened as a document: an
+// editable text file, a binary image, or an HTML file (also editable text).
+func isOpenablePath(path string) bool {
+	return isShikiPath(path) || isBitmapPath(path)
 }
 
 // ReadImageFile reads an image as base64 for inline <img src="data:..."> use.
