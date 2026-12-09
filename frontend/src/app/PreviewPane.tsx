@@ -5,8 +5,10 @@ import { renderStandalonePreview } from "../render/standalone-preview";
 import { extractOutline, type OutlineItem } from "../services/outline";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import type { PreviewTarget } from "../shared/preview-kind";
+import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
+import type { StandaloneZoomController } from "./useStandaloneZoom";
 
 interface PreviewPaneProps {
   documents: Array<{ path: string; name: string }>;
@@ -22,6 +24,8 @@ interface PreviewPaneProps {
   onFindDismiss(): void;
   onOpenLocalFile(href: string, fromPath: string): void;
   onOutlineChange(items: OutlineItem[]): void;
+  /** Supplied by App for non-Markdown standalone previews. */
+  zoom?: StandaloneZoomController;
 }
 
 /** Rendered Markdown pane with a Ctrl+F find toolbar. */
@@ -37,6 +41,7 @@ export function PreviewPane({
   onFindDismiss,
   onOpenLocalFile,
   onOutlineChange,
+  zoom,
 }: PreviewPaneProps) {
   const [html, setHtml] = useState("");
   const [rendering, setRendering] = useState(false);
@@ -44,6 +49,9 @@ export function PreviewPane({
   const [renderError, setRenderError] = useState("");
   const [findOpen, setFindOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
+  const zoomContentRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const handledFindRef = useRef(0);
   const scrollPositionsRef = useRef(new Map<string, number>());
   const lastPathRef = useRef(activePath);
@@ -54,6 +62,8 @@ export function PreviewPane({
   // Markdown enhances diagrams in-place on theme change; standalone diagrams
   // are rendered here, so only they need to rebuild when the theme changes.
   const renderTheme = previewTarget && previewTarget.kind !== "markdown" ? theme : "light";
+  const isStandalone = Boolean(previewTarget && previewTarget.kind !== "markdown");
+  const zoomActive = Boolean(isStandalone && zoom?.enabled);
 
   useEffect(() => {
     if (!content) {
@@ -105,6 +115,51 @@ export function PreviewPane({
     handledFindRef.current = findToken;
     setFindOpen(true);
   }, [findToken]);
+
+  // Measure the usable pane width; fit-width follows split drags and resizes.
+  useLayoutEffect(() => {
+    if (!zoomActive || !zoom) return;
+    const scroller = previewRef.current;
+    if (!scroller) return;
+    const measure = (): void => {
+      const style = getComputedStyle(scroller);
+      const inset =
+        Number.parseFloat(style.paddingLeft || "0") + Number.parseFloat(style.paddingRight || "0");
+      zoom.reportViewportWidth(Math.max(0, scroller.clientWidth - inset));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(scroller);
+    return () => observer?.disconnect();
+  }, [zoomActive, zoom?.reportViewportWidth]);
+
+  // The inner node keeps its natural layout size; transform scales it visually.
+  useLayoutEffect(() => {
+    if (!zoomActive || !zoom || rendering || renderError) return;
+    const content = zoomContentRef.current;
+    if (!content) return;
+    const measure = (): void => zoom.reportContentSize(content.offsetWidth, content.offsetHeight);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(content);
+    return () => observer?.disconnect();
+  }, [zoomActive, zoom?.reportContentSize, html, rendering, renderError]);
+
+  // Ctrl+wheel zoom is scoped to the standalone preview scroller.
+  useEffect(() => {
+    if (!zoomActive) return;
+    const scroller = previewRef.current;
+    if (!scroller) return;
+    const onWheel = (event: WheelEvent): void => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const controller = zoomRef.current;
+      if (!controller) return;
+      controller.changeZoom(controller.zoom + (event.deltaY < 0 ? VIEWER_ZOOM_STEP : -VIEWER_ZOOM_STEP));
+    };
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    return () => scroller.removeEventListener("wheel", onWheel);
+  }, [zoomActive]);
 
   // Preview panes share one scroller. Remember each tab's offset so switching
   // back restores it; a file with no stored offset (first open) starts at 0.
@@ -173,7 +228,7 @@ export function PreviewPane({
         />
       )}
       <div
-        className="preview-scroll"
+        className={activePath ? "preview-scroll" : "preview-scroll empty"}
         ref={previewRef}
         onScroll={(event) => {
           if (activePath) scrollPositionsRef.current.set(activePath, event.currentTarget.scrollTop);
@@ -185,11 +240,27 @@ export function PreviewPane({
               {previewTarget?.kind === "diagram" ? t("正在渲染图表…") : `${t("加载中")}…`}
             </div>
           ) : previewTarget && previewTarget.kind !== "markdown" ? (
-            <article
-              className="standalone-preview markdown-body"
-              data-kind={previewTarget.kind}
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
+            zoomActive && zoom ? (
+              <div className="standalone-zoom-frame" style={zoom.frameStyle}>
+                <div
+                  ref={zoomContentRef}
+                  className="standalone-zoom-content"
+                  style={{ transform: `scale(${zoom.scale})` }}
+                >
+                  <article
+                    className="standalone-preview markdown-body"
+                    data-kind={previewTarget.kind}
+                    dangerouslySetInnerHTML={{ __html: html }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <article
+                className="standalone-preview markdown-body"
+                data-kind={previewTarget.kind}
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            )
           ) : (
             <RenderedMarkdown
               html={html}
@@ -200,7 +271,6 @@ export function PreviewPane({
         ) : (
           <div className="app-empty">
             <h2>{t("欢迎使用 Panda Live Lite")}</h2>
-            <p>{t("打开受支持的文本文件或添加文件夹开始阅读与编辑。")}</p>
           </div>
         )}
       </div>

@@ -22,6 +22,8 @@ describe("standalone preview classification", () => {
     expect(previewTargetForPath("flow.mmd")).toEqual({ kind: "diagram", diagram: "mermaid" });
     expect(previewTargetForPath("flow.puml")).toEqual({ kind: "diagram", diagram: "plantuml" });
     expect(previewTargetForPath("formula.tex")).toEqual({ kind: "tex" });
+    expect(previewTargetForPath("formula.mathml")).toEqual({ kind: "mathml" });
+    expect(previewTargetForPath("formula.mml")).toEqual({ kind: "mathml" });
     expect(previewTargetForPath("data.json")).toBeNull();
     expect(previewTargetForPath("data.yml")).toBeNull();
     expect(previewTargetForPath("sheet.csv")).toEqual({ kind: "table", delimiter: "," });
@@ -74,6 +76,24 @@ describe("standalone preview renderers", () => {
     const html = await renderStandalonePreview("x^2 + y^2 = z^2", { kind: "tex" }, options);
     expect(html).toContain("standalone-tex");
     expect(html).toContain("katex");
+  });
+
+  it("renders and sanitizes a native MathML file", async () => {
+    const html = await renderStandalonePreview(
+      '<math><mi>x</mi><script>alert(1)</script><mo>+</mo><mn>1</mn></math>',
+      { kind: "mathml" },
+      options,
+    );
+    expect(html).toContain("standalone-mathml");
+    expect(html).toContain("<math");
+    expect(html).toContain("<mi>x</mi>");
+    expect(html).not.toContain("<script");
+  });
+
+  it("reports invalid MathML instead of showing raw text", async () => {
+    const html = await renderStandalonePreview("not a formula", { kind: "mathml" }, options);
+    expect(html).toContain("standalone-error");
+    expect(html).toContain("MathML 内容无效");
   });
 
   it("reports TeX errors instead of throwing", async () => {

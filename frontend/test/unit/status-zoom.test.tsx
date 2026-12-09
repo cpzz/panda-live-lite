@@ -1,0 +1,126 @@
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StatusBar, type StatusZoomControls } from "../../src/app/StatusBar";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+let container: HTMLDivElement | null = null;
+let root: Root | null = null;
+
+function props(zoomControls: StatusZoomControls | null = null) {
+  return {
+    document: undefined,
+    fileStat: null,
+    dirty: false,
+    savedOnce: false,
+    lineCount: 0,
+    zoomControls,
+  };
+}
+
+function mount(node: ReactNode): void {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root!.render(node));
+}
+
+function button(label: string): HTMLButtonElement {
+  const found = [...(container?.querySelectorAll("button") ?? [])].find(
+    (item) => item.getAttribute("aria-label") === label,
+  );
+  if (!found) throw new Error(`button ${label} not found`);
+  return found;
+}
+
+afterEach(() => {
+  act(() => root?.unmount());
+  container?.remove();
+  container = null;
+  root = null;
+});
+
+describe("status bar zoom controls", () => {
+  it("is absent for plain text files", () => {
+    mount(<StatusBar {...props()} />);
+    expect(container?.querySelector(".status-zoom")).toBeNull();
+  });
+
+  it("exposes zoom steps and default/fit-width actions", () => {
+    const controls: StatusZoomControls = {
+      zoom: 140,
+      mode: "manual",
+      changeZoom: vi.fn(),
+      zoomIn: vi.fn(),
+      zoomOut: vi.fn(),
+      applyDefault: vi.fn(),
+      applyFitWidth: vi.fn(),
+    };
+    mount(
+      <StatusBar
+        {...props(controls)}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        lineCount={12}
+      />,
+    );
+
+    const group = container?.querySelector(".status-zoom");
+    expect(group).not.toBeNull();
+    expect(group?.parentElement?.classList.contains("status-right")).toBe(true);
+    const right = container?.querySelector(".status-right");
+    const nodes = [...(right?.children ?? [])];
+    expect(nodes.indexOf(group as Element)).toBeLessThan(
+      nodes.findIndex((node) => node.classList.contains("status-lines")),
+    );
+    expect((container?.querySelector(".status-zoom-input") as HTMLInputElement).value).toBe("140");
+    expect(container?.querySelector(".status-zoom-divider")).toBeNull();
+    expect(container?.querySelector(".status-zoom-spacer")).not.toBeNull();
+    expect(button("默认显示").disabled).toBe(false);
+    expect(button("页宽显示").disabled).toBe(false);
+
+    act(() => button("缩小").click());
+    act(() => button("放大").click());
+    act(() => button("默认显示").click());
+    act(() => button("页宽显示").click());
+    expect(controls.zoomOut).toHaveBeenCalledOnce();
+    expect(controls.zoomIn).toHaveBeenCalledOnce();
+    expect(controls.applyDefault).toHaveBeenCalledOnce();
+    expect(controls.applyFitWidth).toHaveBeenCalledOnce();
+  });
+
+  it("disables the active mode button and commits typed percentages", () => {
+    const controls: StatusZoomControls = {
+      zoom: 100,
+      mode: "default",
+      changeZoom: vi.fn(),
+      zoomIn: vi.fn(),
+      zoomOut: vi.fn(),
+      applyDefault: vi.fn(),
+      applyFitWidth: vi.fn(),
+    };
+    mount(<StatusBar {...props(controls)} />);
+    expect(button("默认显示").disabled).toBe(true);
+
+    const input = container?.querySelector(".status-zoom-input") as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    act(() => {
+      setValue?.call(input, "175");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(controls.changeZoom).toHaveBeenCalledWith(175);
+  });
+
+  it("hides line information when the line count is null", () => {
+    mount(
+      <StatusBar
+        {...props()}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        lineCount={null}
+      />,
+    );
+    expect(container?.querySelector(".status-lines")).toBeNull();
+  });
+});

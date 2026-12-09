@@ -10,7 +10,9 @@
 
 - 仅 Markdown 文件；非 Markdown 文件拒绝打开。初始档位为只读预览，后续迭代已扩展为阅读与编辑（预览/编辑/分栏三模式与显式保存）。
 - 后续迭代（2026-12-08）按 Shiki 内置语言映射放开所有文本格式编辑：扩展名映射快照由 `frontend/src/shared/shiki-languages.json` 与 `backend/shiki_languages.go` 共享。
-- 后续迭代（2026-12-09）新增非 Markdown 独立预览：`.svg` 内联图形、`.mmd`/`.mermaid`/`.puml`/`.uml`/`.plantuml` 沙箱图表、`.tex`/`.latex` 整篇 KaTeX 公式、CSV/TSV 表格；JSON/YAML 树形预览因与原文档差异有限而撤销，回归纯编辑；`puml`/`uml`/`plantuml` 作为纯文本补入映射。Windows 文件关联仍只覆盖 `.md` / `.markdown`。
+- 后续迭代（2026-12-09）新增非 Markdown 独立预览：`.svg` 内联图形、`.mmd`/`.mermaid`/`.puml`/`.uml`/`.plantuml` 沙箱图表、`.tex`/`.latex` 整篇 KaTeX 公式、CSV/TSV 表格；JSON/YAML 树形预览因与原文档差异有限而撤销，回归纯编辑；`puml`/`uml`/`plantuml` 作为纯文本补入映射。
+- 后续迭代（2026-12-09）独立预览交互：不支持渲染的文件与未打开文件时隐藏模式按钮组；独立预览默认取自然尺寸与页宽较小者，状态栏在「行」信息前提供缩放与默认/页宽控件（以 `|` 分隔），支持 Ctrl+滚轮缩放，超出页宽时显示水平滚动条；预览模式不显示行信息，空状态仅保留居中的欢迎标题。
+- 后续迭代（2026-12-09）新增 `.mathml` / `.mml` 独立预览：消毒后原生渲染 MathML，支持预览/分栏/编辑与统一缩放。Windows 文件关联仍只覆盖 `.md` / `.markdown`。
 - 保留：KaTeX 数学（含宏定义、单美元内联公式）、MathML、代码高亮（Shiki 白名单按需加载）、标题 slug 锚点与页内跳转、GFM 表格/任务列表。
 - 不识别 shebang：Markdown 仍按 `.md` / `.markdown` 扩展名判定，其他文本格式按 Shiki 扩展名映射判定。
 - 设置窗口保留：外观、编辑器、数学、隐私、关于（编辑器分区为后续迭代新增）。

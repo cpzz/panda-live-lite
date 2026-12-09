@@ -21,6 +21,7 @@ import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
 import { StatusBar } from "./app/StatusBar";
+import { useStandaloneZoom } from "./app/useStandaloneZoom";
 import {
   orderDocuments,
   reorderDocuments,
@@ -157,6 +158,18 @@ function Main() {
   const activeLanguage = useMemo(() => shikiLanguageForPath(activePath), [activePath]);
   const storedMode = viewModeForPath(modeByPath, activePath);
   const mode = previewAvailable ? storedMode : "source";
+  const standaloneZoomKey = activePath
+    ? `${documentPathKey(activePath)}:${activePreviewTarget?.kind ?? "none"}:${
+        activePreviewTarget?.kind === "diagram" ? activePreviewTarget.diagram : ""
+      }`
+    : "none";
+  const standalonePreviewActive = Boolean(
+    activePreviewTarget && activePreviewTarget.kind !== "markdown",
+  );
+  const standaloneZoom = useStandaloneZoom(
+    standaloneZoomKey,
+    standalonePreviewActive && mode !== "source",
+  );
   const changeMode = useCallback(
     (next: ViewMode): void => {
       if (!activePath || (!previewAvailable && next !== "source")) return;
@@ -1117,14 +1130,16 @@ function Main() {
               onToggleLock={toggleLock}
               onReorder={reorderTabs}
               trailing={
-                <>
-                  <span className="tabstrip-divider" aria-hidden="true" />
-                  <ModeBar
-                    mode={mode}
-                    onModeChange={changeMode}
-                    previewAvailable={previewAvailable}
-                  />
-                </>
+                activePath && previewAvailable ? (
+                  <>
+                    <span className="tabstrip-divider" aria-hidden="true" />
+                    <ModeBar
+                      mode={mode}
+                      onModeChange={changeMode}
+                      previewAvailable={previewAvailable}
+                    />
+                  </>
+                ) : null
               }
             />
           </div>
@@ -1167,6 +1182,7 @@ function Main() {
               onFindDismiss={() => {}}
               onOpenLocalFile={onOpenLocalFile}
               onOutlineChange={setOutline}
+              zoom={standaloneZoom}
             />
           </div>
         </main>
@@ -1178,8 +1194,9 @@ function Main() {
         fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
         dirty={isDirty(activeState)}
         savedOnce={Boolean(activeState?.savedOnce)}
-        lineCount={countLines(activeContent)}
+        lineCount={mode === "preview" ? null : countLines(activeContent)}
         cursor={mode === "preview" ? null : selection}
+        zoomControls={standaloneZoom.enabled ? standaloneZoom : null}
       />
 
       {settingsOpen && (

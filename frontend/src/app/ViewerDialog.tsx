@@ -6,21 +6,19 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { svgNaturalWidth } from "../render/diagram/sanitize";
 import { t } from "../i18n";
+import { svgNaturalWidth } from "../render/diagram/sanitize";
+import {
+  VIEWER_ZOOM_DEFAULT as ZOOM_DEFAULT,
+  VIEWER_ZOOM_MAX as ZOOM_MAX,
+  VIEWER_ZOOM_MIN as ZOOM_MIN,
+  VIEWER_ZOOM_STEP as ZOOM_STEP,
+  clampViewerZoom,
+  type ViewerZoomMode as ZoomMode,
+} from "../shared/viewer-zoom";
 import { Icon } from "./icons";
 
-/** Zoom range in percent; 100 = natural size. */
-const ZOOM_MIN = 30;
-const ZOOM_MAX = 1000;
-const ZOOM_DEFAULT = 100;
-const ZOOM_STEP = 10;
-
-type ZoomMode = "default" | "fit-width" | "manual";
-
-export function clampViewerZoom(value: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value)));
-}
+export { clampViewerZoom };
 
 /** Fit content width into viewport (minus padding), clamped to the zoom range. */
 function zoomToFitWidth(viewport: HTMLElement | null, baseWidth: number): number | null {

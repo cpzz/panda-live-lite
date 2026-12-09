@@ -1,6 +1,20 @@
+import { useEffect, useState } from "react";
 import { localeTag, t } from "../i18n";
 import type { FileStat } from "../shared/bridge";
+import { VIEWER_ZOOM_MAX, VIEWER_ZOOM_MIN, type ViewerZoomMode } from "../shared/viewer-zoom";
+import { Icon } from "./icons";
 import type { OpenDocument } from "./TabBar";
+
+/** Status-bar zoom controls; only supplied for standalone rendered files. */
+export interface StatusZoomControls {
+  zoom: number;
+  mode: ViewerZoomMode;
+  changeZoom(value: number): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  applyDefault(): void;
+  applyFitWidth(): void;
+}
 
 interface StatusBarProps {
   document: OpenDocument | undefined;
@@ -9,7 +23,9 @@ interface StatusBarProps {
   dirty: boolean;
   savedOnce: boolean;
   cursor?: { line: number; column: number } | null;
-  lineCount: number;
+  /** Null hides the line count (preview mode). */
+  lineCount: number | null;
+  zoomControls?: StatusZoomControls | null;
 }
 
 /** Compact byte count for the status bar. */
@@ -33,7 +49,7 @@ export function formatModifiedAt(millis: number): string {
   });
 }
 
-/** Bottom status bar: settings and path on the left, document state on the right. */
+/** Bottom status bar: path on the left, optional zoom in the center, state on the right. */
 export function StatusBar({
   document,
   fileStat,
@@ -42,13 +58,83 @@ export function StatusBar({
   savedOnce,
   cursor = null,
   lineCount,
+  zoomControls = null,
 }: StatusBarProps) {
   const showSaveState = dirty || savedOnce;
+  const [zoomInput, setZoomInput] = useState(String(zoomControls?.zoom ?? 100));
+  useEffect(() => setZoomInput(String(zoomControls?.zoom ?? 100)), [zoomControls?.zoom]);
+  const commitZoomInput = (): void => {
+    if (!zoomControls) return;
+    const parsed = Number(zoomInput);
+    if (zoomInput.trim() !== "" && Number.isFinite(parsed)) zoomControls.changeZoom(parsed);
+    else setZoomInput(String(zoomControls.zoom));
+  };
   const meta = fileUnavailable
     ? t("文件不可用")
     : fileStat
       ? `${t("大小")} ${formatFileSize(fileStat.size)}`
       : "";
+
+  const zoomGroup = zoomControls ? (
+    <div className="status-zoom" role="group" aria-label={t("缩放")}>
+      <button
+        type="button"
+        className="status-zoom-button"
+        aria-label={t("缩小")}
+        title={t("缩小")}
+        onClick={zoomControls.zoomOut}
+      >
+        <Icon name="zoom-out" size={12} />
+      </button>
+      <input
+        type="number"
+        className="status-zoom-input"
+        min={VIEWER_ZOOM_MIN}
+        max={VIEWER_ZOOM_MAX}
+        value={zoomInput}
+        aria-label={t("缩放")}
+        onChange={(event) => setZoomInput(event.target.value)}
+        onBlur={commitZoomInput}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitZoomInput();
+          }
+        }}
+      />
+      <span aria-hidden="true">%</span>
+      <button
+        type="button"
+        className="status-zoom-button"
+        aria-label={t("放大")}
+        title={t("放大")}
+        onClick={zoomControls.zoomIn}
+      >
+        <Icon name="zoom-in" size={12} />
+      </button>
+      <span className="status-zoom-spacer" aria-hidden="true" />
+      <button
+        type="button"
+        className="status-zoom-button"
+        aria-label={t("默认显示")}
+        title={t("默认显示")}
+        disabled={zoomControls.mode === "default"}
+        onClick={zoomControls.applyDefault}
+      >
+        <Icon name="default-view" size={12} />
+      </button>
+      <button
+        type="button"
+        className="status-zoom-button"
+        aria-label={t("页宽显示")}
+        title={t("页宽显示")}
+        disabled={zoomControls.mode === "fit-width"}
+        onClick={zoomControls.applyFitWidth}
+      >
+        <Icon name="fit-width" size={12} />
+      </button>
+    </div>
+  ) : null;
 
   return (
     <footer className="statusbar">
@@ -66,7 +152,24 @@ export function StatusBar({
         {cursor && (
           <span className="status-cursor">{t("行 {0}，列 {1}", cursor.line, cursor.column)}</span>
         )}
-        {document && <span className="status-lines">{lineCount} {t("行")}</span>}
+        {zoomGroup && (
+          <>
+            <span className="status-pipe" aria-hidden="true">
+              |
+            </span>
+            {zoomGroup}
+          </>
+        )}
+        {document && lineCount !== null && (
+          <>
+            {zoomGroup && (
+              <span className="status-pipe" aria-hidden="true">
+                |
+              </span>
+            )}
+            <span className="status-lines">{lineCount} {t("行")}</span>
+          </>
+        )}
         {meta && <span className="status-meta">{meta}</span>}
       </div>
     </footer>

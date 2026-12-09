@@ -92,4 +92,19 @@ describe("PreviewPane render intermediate state", () => {
     expect(container?.querySelector(".preview-loading")).toBeNull();
     expect(container?.querySelector(".rendered")?.innerHTML).toContain("second rendered");
   });
+
+  it("shows only the centered welcome title when no file is open", () => {
+    mount(
+      <PreviewPane
+        {...props("", "")}
+        activePath=""
+        documents={[]}
+        previewTarget={null}
+      />,
+    );
+    const empty = container?.querySelector(".app-empty");
+    expect(empty?.querySelector("h2")?.textContent).toBe("欢迎使用 Panda Live Lite");
+    expect(empty?.querySelector("p")).toBeNull();
+    expect(container?.querySelector(".preview-scroll")?.classList.contains("empty")).toBe(true);
+  });
 });

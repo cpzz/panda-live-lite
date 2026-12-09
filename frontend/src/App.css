@@ -946,9 +946,25 @@ button {
   padding: 24px 32px 64px;
 }
 
-/* Standalone previews: SVG/diagram, TeX and CSV/TSV tables. */
+/* Standalone previews: SVG/diagram, TeX, MathML and CSV/TSV tables. */
 .standalone-preview {
   max-width: 100%;
+}
+
+/* Zoomed standalone content keeps its natural layout size inside a sized frame. */
+.standalone-zoom-frame {
+  position: relative;
+  max-width: none;
+}
+
+.standalone-zoom-content {
+  width: max-content;
+  transform-origin: top left;
+}
+
+.standalone-zoom-content .standalone-preview,
+.standalone-zoom-content .standalone-diagram svg {
+  max-width: none;
 }
 
 .standalone-diagram {
@@ -965,13 +981,18 @@ button {
   height: auto;
 }
 
-.standalone-tex {
+.standalone-tex,
+.standalone-mathml {
   margin: 0.9em 0;
   padding: 12px 16px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--surface-muted);
   overflow-x: auto;
+}
+
+.standalone-mathml {
+  text-align: center;
 }
 
 .preview-loading {
@@ -1006,15 +1027,19 @@ button {
   font-size: var(--fs-sm);
 }
 
+.preview-scroll.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .app-empty {
-  max-width: 520px;
-  margin: 15% auto;
   color: var(--muted);
   text-align: center;
 }
 
 .app-empty h2 {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--fg);
   font-size: var(--fs-2xl);
 }
@@ -1328,6 +1353,67 @@ button {
 .status-lines {
   color: var(--statusbar-muted);
   white-space: nowrap;
+}
+
+.status-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--statusbar-fg);
+}
+
+.status-zoom-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.status-zoom-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.status-zoom-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.status-zoom-input {
+  width: 38px;
+  height: 18px;
+  padding: 0 1px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+
+.status-zoom-input::-webkit-inner-spin-button,
+.status-zoom-input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.status-zoom-input:hover,
+.status-zoom-input:focus {
+  border-color: var(--border);
+  outline: none;
+}
+
+/* Keeps the gap previously occupied by the divider between zoom-in and default. */
+.status-zoom-spacer {
+  width: 7px;
+  height: 1px;
 }
 
 /* Settings dialog: fixed outer size, independent of the selected tab. */

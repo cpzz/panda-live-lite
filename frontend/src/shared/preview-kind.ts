@@ -7,6 +7,7 @@ export type PreviewTarget =
   | { kind: "svg" }
   | { kind: "diagram"; diagram: DiagramKind }
   | { kind: "tex" }
+  | { kind: "mathml" }
   | { kind: "table"; delimiter: "\t" | "," };
 
 /** Kinds that use the specialized preview pipeline instead of Markdown. */
@@ -41,6 +42,7 @@ export function previewTargetForPath(path: string): PreviewTarget | null {
   const diagram = diagramKindForPath(path);
   if (diagram) return { kind: "diagram", diagram };
   if (extension === "tex" || extension === "latex") return { kind: "tex" };
+  if (extension === "mathml" || extension === "mml") return { kind: "mathml" };
   if (extension === "csv") return { kind: "table", delimiter: "," };
   if (extension === "tsv") return { kind: "table", delimiter: "\t" };
   return null;

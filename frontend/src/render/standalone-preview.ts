@@ -67,6 +67,14 @@ function renderTex(source: string): string {
   return `<div class="standalone-tex">${html}</div>`;
 }
 
+/** MathML source is rendered natively after the same profile-based sanitizing. */
+function renderMathml(source: string): string {
+  if (!source.trim()) return errorCard(t("MathML 文件为空"));
+  const html = DOMPurify.sanitize(source, { ...PURIFY_OPTIONS, RETURN_TRUSTED_TYPE: false });
+  if (!/<math[\s>]/i.test(html)) return errorCard(t("MathML 内容无效"));
+  return `<div class="standalone-mathml">${html}</div>`;
+}
+
 /**
  * Minimal RFC 4180-style parser: quoted fields with doubled quotes, embedded
  * newlines and CRLF are supported. Delimiter comes from the file extension.
@@ -157,6 +165,10 @@ export async function renderStandalonePreview(
     case "tex":
       // renderTex sanitizes KaTeX output with PURIFY_OPTIONS.
       html = renderTex(source);
+      break;
+    case "mathml":
+      // renderMathml sanitizes the source with the MathML profile.
+      html = renderMathml(source);
       break;
     case "table":
       // Cells are HTML-escaped; sanitize defensively as the last line of defense.
