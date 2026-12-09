@@ -8,6 +8,9 @@ build/windows/installer/tmp/
 frontend/package.json.md5
 frontend/wailsjs/
 
+# Local build verification output
+.tmp-build-verify/
+
 # Local OS and editor files
 Thumbs.db
 Desktop.ini

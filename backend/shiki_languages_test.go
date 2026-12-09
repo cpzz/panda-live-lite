@@ -12,6 +12,9 @@ func TestShikiLanguageForPath(t *testing.T) {
 		"style.css":      "css",
 		"config.yml":     "yaml",
 		"shape.svg":      "xml",
+		"flow.puml":      "text",
+		"flow.uml":       "text",
+		"flow.plantuml":  "text",
 		"notes.txt":      "text",
 	}
 	for path, want := range cases {

@@ -16,7 +16,7 @@ export function viewModeForPath(modes: Map<string, ViewMode>, path: string): Vie
 interface ModeBarProps {
   mode: ViewMode;
   onModeChange(mode: ViewMode): void;
-  /** Non-Markdown files are text-only: preview and split are unavailable. */
+  /** Text-only files have no preview or split view. */
   previewAvailable?: boolean;
 }
 
@@ -41,7 +41,7 @@ export function ModeBar({ mode, onModeChange, previewAvailable = true }: ModeBar
             disabled={!previewAvailable && item.id !== "source"}
             title={
               !previewAvailable && item.id !== "source"
-                ? t("仅 Markdown 文件支持预览")
+                ? t("此文件类型不支持预览")
                 : t(item.label)
             }
             onClick={() => onModeChange(item.id)}

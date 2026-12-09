@@ -74,7 +74,9 @@ export function shikiHighlight(language: string): Extension {
 
       constructor(private readonly view: EditorView) {
         this.stopThemeWatch = onThemeChange(() => this.schedule(view));
-        this.schedule(view);
+        // Highlight immediately on open; only typing is debounced so a freshly
+        // opened document never shows uncolored text for the delay window.
+        void this.apply(view, this.generation);
       }
 
       update(update: ViewUpdate): void {

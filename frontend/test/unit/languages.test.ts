@@ -14,6 +14,9 @@ describe("Shiki language mapping", () => {
     expect(shikiLanguageForPath("C:\\docs\\Main.TSX")).toBe("tsx");
     expect(shikiLanguageForPath("/tmp/config.yml")).toBe("yaml");
     expect(shikiLanguageForPath("shape.svg")).toBe("xml");
+    expect(shikiLanguageForPath("flow.puml")).toBe("text");
+    expect(shikiLanguageForPath("flow.uml")).toBe("text");
+    expect(shikiLanguageForPath("flow.plantuml")).toBe("text");
     expect(shikiLanguageForPath("no-extension")).toBeNull();
   });
 

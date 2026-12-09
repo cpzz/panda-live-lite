@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderMarkdownToHtml } from "../formats/markdown/preview";
 import { t } from "../i18n";
+import { renderStandalonePreview } from "../render/standalone-preview";
 import { extractOutline, type OutlineItem } from "../services/outline";
+import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
+import type { PreviewTarget } from "../shared/preview-kind";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
 
@@ -9,6 +12,8 @@ interface PreviewPaneProps {
   documents: Array<{ path: string; name: string }>;
   activePath: string;
   content: string;
+  /** Rendered file kind; markdown keeps the full enhancement pipeline. */
+  previewTarget?: PreviewTarget | null;
   mathSignature: string;
   findToken: number;
   /** Annotate block elements with source lines for split-view scrolling. */
@@ -24,6 +29,7 @@ export function PreviewPane({
   documents,
   activePath,
   content,
+  previewTarget,
   mathSignature,
   findToken,
   annotateSource,
@@ -33,6 +39,8 @@ export function PreviewPane({
   onOutlineChange,
 }: PreviewPaneProps) {
   const [html, setHtml] = useState("");
+  const [rendering, setRendering] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>(resolveTheme);
   const [renderError, setRenderError] = useState("");
   const [findOpen, setFindOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -42,30 +50,55 @@ export function PreviewPane({
   const lastHtmlRef = useRef(html);
   const htmlPathRef = useRef("");
 
+  useEffect(() => onThemeChange(setTheme), []);
+  // Markdown enhances diagrams in-place on theme change; standalone diagrams
+  // are rendered here, so only they need to rebuild when the theme changes.
+  const renderTheme = previewTarget && previewTarget.kind !== "markdown" ? theme : "light";
+
   useEffect(() => {
     if (!content) {
       htmlPathRef.current = activePath;
       setHtml("");
+      setRendering(false);
       setRenderError("");
       onOutlineChange([]);
       return;
     }
+    // Clear the previous document's output immediately so a new file never
+    // flashes stale content while its render is in flight.
+    setHtml("");
+    setRendering(true);
+    setRenderError("");
     let cancelled = false;
-    void renderMarkdownToHtml(content, { annotateSource })
+    const render = async (): Promise<string> => {
+      if (previewTarget && previewTarget.kind !== "markdown") {
+        return renderStandalonePreview(content, previewTarget, {
+          id: `standalone:${activePath}`,
+          isCancelled: () => cancelled,
+        });
+      }
+      return renderMarkdownToHtml(content, { annotateSource });
+    };
+    void render()
       .then((output) => {
         if (cancelled) return;
         htmlPathRef.current = activePath;
         setHtml(output);
+        setRendering(false);
         setRenderError("");
-        onOutlineChange(extractOutline(output));
+        onOutlineChange(
+          previewTarget?.kind === "markdown" || !previewTarget ? extractOutline(output) : [],
+        );
       })
       .catch((err: unknown) => {
-        if (!cancelled) setRenderError(err instanceof Error ? err.message : String(err));
+        if (cancelled) return;
+        setRendering(false);
+        setRenderError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
     };
-  }, [activePath, content, mathSignature, annotateSource, onOutlineChange]);
+  }, [activePath, content, previewTarget, mathSignature, annotateSource, renderTheme, onOutlineChange]);
 
   useEffect(() => {
     if (findToken === 0 || findToken === handledFindRef.current) return;
@@ -147,11 +180,23 @@ export function PreviewPane({
         }}
       >
         {activePath ? (
-          <RenderedMarkdown
-            html={html}
-            filePath={activePath}
-            onOpenLocalFile={(href) => onOpenLocalFile(href, activePath)}
-          />
+          rendering && !html && !renderError ? (
+            <div className="preview-loading" role="status">
+              {previewTarget?.kind === "diagram" ? t("正在渲染图表…") : `${t("加载中")}…`}
+            </div>
+          ) : previewTarget && previewTarget.kind !== "markdown" ? (
+            <article
+              className="standalone-preview markdown-body"
+              data-kind={previewTarget.kind}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          ) : (
+            <RenderedMarkdown
+              html={html}
+              filePath={activePath}
+              onOpenLocalFile={(href) => onOpenLocalFile(href, activePath)}
+            />
+          )
         ) : (
           <div className="app-empty">
             <h2>{t("欢迎使用 Panda Live Lite")}</h2>

@@ -61,7 +61,7 @@ describe("ModeBar", () => {
     );
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
     expect(buttons.map((button) => button.disabled)).toEqual([true, false, true]);
-    expect(buttons[0]?.getAttribute("title")).toBe("仅 Markdown 文件支持预览");
+    expect(buttons[0]?.getAttribute("title")).toBe("此文件类型不支持预览");
     act(() => buttons[0]!.click());
     expect(onModeChange).not.toHaveBeenCalled();
   });

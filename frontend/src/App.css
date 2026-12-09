@@ -946,6 +946,66 @@ button {
   padding: 24px 32px 64px;
 }
 
+/* Standalone previews: SVG/diagram, TeX and CSV/TSV tables. */
+.standalone-preview {
+  max-width: 100%;
+}
+
+.standalone-diagram {
+  margin: 0.9em 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-muted);
+  text-align: center;
+}
+
+.standalone-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.standalone-tex {
+  margin: 0.9em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-muted);
+  overflow-x: auto;
+}
+
+.preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.standalone-table th,
+.standalone-table td {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.standalone-table th {
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+
+.standalone-error {
+  margin: 0.9em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--error-border);
+  border-radius: 4px;
+  background: var(--error-bg);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
 .app-empty {
   max-width: 520px;
   margin: 15% auto;

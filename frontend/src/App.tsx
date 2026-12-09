@@ -36,7 +36,8 @@ import { loadSession, restoreSession, saveSession } from "./services/session-sto
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
-import { isMarkdownPath, shikiLanguageForPath } from "./shared/languages";
+import { shikiLanguageForPath } from "./shared/languages";
+import { previewTargetForPath } from "./shared/preview-kind";
 import {
   elementScrollRatio,
   LineAnchorGeometry,
@@ -148,13 +149,17 @@ function Main() {
   const activeState = activePath ? docStates.get(activePath) : undefined;
   const activeContent = activeState?.content ?? "";
   // With no document open the empty state still uses the Markdown preview pane.
-  const activeIsMarkdown = !activePath || isMarkdownPath(activePath);
+  const activePreviewTarget = useMemo(
+    () => (activePath ? previewTargetForPath(activePath) : null),
+    [activePath],
+  );
+  const previewAvailable = !activePath || activePreviewTarget !== null;
   const activeLanguage = useMemo(() => shikiLanguageForPath(activePath), [activePath]);
   const storedMode = viewModeForPath(modeByPath, activePath);
-  const mode = activeIsMarkdown ? storedMode : "source";
+  const mode = previewAvailable ? storedMode : "source";
   const changeMode = useCallback(
     (next: ViewMode): void => {
-      if (!activePath || (!activeIsMarkdown && next !== "source")) return;
+      if (!activePath || (!previewAvailable && next !== "source")) return;
       const key = documentPathKey(activePath);
       setModeByPath((previous) => {
         if ((previous.get(key) ?? DEFAULT_VIEW_MODE) === next) return previous;
@@ -163,11 +168,11 @@ function Main() {
         return updated;
       });
     },
-    [activeIsMarkdown, activePath],
+    [previewAvailable, activePath],
   );
   useEffect(() => {
-    if (!activeIsMarkdown) setOutline([]);
-  }, [activeIsMarkdown, activePath]);
+    if (!previewAvailable || activePreviewTarget?.kind !== "markdown") setOutline([]);
+  }, [previewAvailable, activePreviewTarget, activePath]);
 
   const displayDocuments = useMemo(
     () => documents.map((document) => ({ ...document, dirty: isDirty(docStates.get(document.path)) })),
@@ -1117,7 +1122,7 @@ function Main() {
                   <ModeBar
                     mode={mode}
                     onModeChange={changeMode}
-                    previewAvailable={activeIsMarkdown}
+                    previewAvailable={previewAvailable}
                   />
                 </>
               }
@@ -1154,6 +1159,7 @@ function Main() {
               documents={displayDocuments}
               activePath={activePath}
               content={activeContent}
+              previewTarget={activePreviewTarget}
               mathSignature={mathSignature}
               findToken={findToken}
               annotateSource={mode === "split"}
