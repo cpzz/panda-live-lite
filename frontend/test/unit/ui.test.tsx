@@ -345,6 +345,10 @@ describe("Lite viewer UI", () => {
     ]);
     const slots = [...element.querySelectorAll(".tab-pin-slot")];
     expect(slots[0]?.querySelector(".tab-file-icon")).not.toBeNull();
+    expect(slots[0]?.querySelector(".file-type-icon text")?.textContent).toBe("MD");
+    expect(slots[1]?.querySelector(".file-type-icon text")?.textContent).toBe("MD");
+    expect(slots[0]?.querySelector(".file-type-icon text")?.getAttribute("x")).toBe("11.5");
+    expect(slots[1]?.querySelector(".file-type-icon text")?.getAttribute("x")).toBe("10.5");
     expect(slots[0]?.querySelector(".tab-pin-badge")).toBeNull();
     expect(slots[1]?.querySelector(".tab-pin-badge")).not.toBeNull();
     expect(slots[1]?.querySelector(".tab-unlock-icon")).not.toBeNull();

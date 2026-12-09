@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import type { DirectoryEntry, PandaBridge } from "../shared/bridge";
-import { Icon } from "./icons";
+import { FileTypeIcon, Icon } from "./icons";
 
 interface FileTreeProps {
   bridge: PandaBridge;
@@ -208,7 +208,11 @@ export function FileTree({
             title={entry.path}
             onClick={() => (entry.isDir ? toggle(entry.path) : onOpenFile(entry.path))}
           >
-            <Icon name={entry.isDir ? (isOpen ? "folder-open" : "folder") : "file-text"} size={14} />
+            {entry.isDir ? (
+              <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
+            ) : (
+              <FileTypeIcon path={entry.path} size={14} />
+            )}
             <span className="tree-name">{entry.name}</span>
           </button>
         </div>

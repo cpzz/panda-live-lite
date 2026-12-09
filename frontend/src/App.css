@@ -358,6 +358,11 @@ button {
   white-space: nowrap;
 }
 
+/* Lucide document icon with a stacked extension label. */
+.file-type-icon {
+  flex: 0 0 auto;
+}
+
 .outline-item {
   display: flex;
   align-items: center;
@@ -690,8 +695,8 @@ button {
 
 .tab-menu-badge {
   position: absolute;
-  right: -4px;
-  bottom: -2px;
+  right: -5px;
+  bottom: -3px;
   color: var(--accent);
 }
 
@@ -854,8 +859,8 @@ button {
 
 .tab-pin-slot .tab-pin-badge {
   position: absolute;
-  right: -4px;
-  bottom: -2px;
+  right: -5px;
+  bottom: -3px;
   color: var(--accent);
 }
 

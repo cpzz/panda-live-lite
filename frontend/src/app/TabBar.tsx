@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { Icon } from "./icons";
+import { FileTypeIcon, Icon } from "./icons";
 
 const TAB_DRAG_MIME = "application/x-panda-tab";
 
@@ -237,8 +237,13 @@ export function TabBar({
                           }}
                         >
                           <span className="tab-menu-glyph">
-                            <Icon name="file-text" size={13} className="tab-menu-icon" />
-                            {document.locked && <Icon name="lock" size={9} className="tab-menu-badge" />}
+                            <FileTypeIcon
+                              path={document.path}
+                              size={13}
+                              className="tab-menu-icon"
+                              locked={document.locked}
+                            />
+                            {document.locked && <Icon name="lock" size={8} className="tab-menu-badge" />}
                           </span>
                           <span className="tab-menu-name">
                             {document.dirty && <span className="tab-dirty-dot" aria-hidden="true" />}
@@ -314,13 +319,18 @@ export function TabBar({
                   onToggleLock(document.path);
                 }}
               >
-                <Icon name="file-text" size={13} className="tab-icon tab-file-icon" />
+                <FileTypeIcon
+                  path={document.path}
+                  size={13}
+                  className="tab-icon tab-file-icon"
+                  locked={document.locked}
+                />
                 <Icon
                   name={document.locked ? "unlock" : "lock"}
                   size={12}
                   className={`tab-pin-hover ${document.locked ? "tab-unlock-icon" : "tab-lock-icon"}`}
                 />
-                {document.locked && <Icon name="lock" size={9} className="tab-pin-badge tab-lock-icon" />}
+                {document.locked && <Icon name="lock" size={8} className="tab-pin-badge tab-lock-icon" />}
               </button>
               <button
                 type="button"

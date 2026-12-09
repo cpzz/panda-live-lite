@@ -2,8 +2,9 @@ import type { ReactNode, SVGProps } from "react";
 import { FIND_ICON_MARKUP } from "../shared/find-icons";
 
 /*
- * Lucide-style inline icons shared with panda-live (24x24 viewBox, 1.8 stroke).
- * Kept local so Lite has no icon dependency and no Electron coupling.
+ * Official Lucide outlines (lucide.dev) kept as local SVG children so Lite has
+ * no icon dependency and no Electron coupling. Every entry uses the Lucide
+ * 24x24 viewBox and 2px stroke convention.
  */
 const ICONS = {
   "sidebar-close": (
@@ -20,48 +21,53 @@ const ICONS = {
       <path d="m14 9 3 3-3 3" />
     </>
   ),
+  file: (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+    </>
+  ),
   "file-text": (
     <>
       <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
       <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-      <path d="M9 13h6" />
-      <path d="M9 17h6" />
+      <path d="M10 9H8" />
+      <path d="M16 13H8" />
+      <path d="M16 17H8" />
     </>
   ),
-  folder: (
-    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-  ),
+  folder: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />,
   "folder-open": (
     <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
   ),
   search: (
     <>
+      <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
-      <path d="m21 21-4.3-4.3" />
     </>
   ),
   close: (
     <>
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
     </>
   ),
   plus: (
     <>
-      <path d="M12 5v14" />
       <path d="M5 12h14" />
+      <path d="M12 5v14" />
     </>
   ),
   lock: (
     <>
-      <rect x="4" y="10" width="16" height="11" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </>
   ),
   unlock: (
     <>
-      <rect x="4" y="10" width="16" height="11" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 7.5-2" />
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
     </>
   ),
   split: (
@@ -84,27 +90,27 @@ const ICONS = {
   ),
   eye: (
     <>
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
       <circle cx="12" cy="12" r="3" />
     </>
   ),
   list: (
     <>
-      <path d="M8 6h13" />
-      <path d="M8 12h13" />
-      <path d="M8 18h13" />
-      <path d="M3 6h.01" />
+      <path d="M3 5h.01" />
       <path d="M3 12h.01" />
-      <path d="M3 18h.01" />
+      <path d="M3 19h.01" />
+      <path d="M8 5h13" />
+      <path d="M8 12h13" />
+      <path d="M8 19h13" />
     </>
   ),
   "list-tree": (
     <>
-      <path d="M3 6h18" />
-      <path d="M7 12h14" />
-      <path d="M7 18h14" />
-      <circle cx="4" cy="12" r="0.9" fill="currentColor" stroke="none" />
-      <circle cx="4" cy="18" r="0.9" fill="currentColor" stroke="none" />
+      <path d="M8 5h13" />
+      <path d="M13 12h8" />
+      <path d="M13 19h8" />
+      <path d="M3 10a2 2 0 0 0 2 2h3" />
+      <path d="M3 5v12a2 2 0 0 0 2 2h3" />
     </>
   ),
   "arrow-up": <path d="m18 15-6-6-6 6" />,
@@ -117,76 +123,81 @@ const ICONS = {
   "chevron-right": <path d="m9 18 6-6-6-6" />,
   "rotate-ccw": (
     <>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
       <path d="M3 3v5h5" />
     </>
   ),
   minimize: <path d="M5 12h14" />,
-  maximize: <rect x="5" y="5" width="14" height="14" rx="1" />,
+  maximize: <rect width="18" height="18" x="3" y="3" rx="2" />,
   restore: (
     <>
-      <path d="M8 3h11a2 2 0 0 1 2 2v11" />
-      <path d="M3 8h11a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V8Z" />
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </>
   ),
   palette: (
     <>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="8" cy="9" r="1" fill="currentColor" stroke="none" />
-      <circle cx="15" cy="8" r="1" fill="currentColor" stroke="none" />
-      <circle cx="17" cy="13" r="1" fill="currentColor" stroke="none" />
-      <path d="M12 21a3 3 0 0 1-3-3c0-1.7 1.3-3 3-3h1a2 2 0 0 1 0 4h-1" />
+      <path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
+      <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+      <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+      <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+      <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
     </>
   ),
-  sigma: <path d="M18 4H6l8 8-8 8h12" />,
+  sigma: <path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2" />,
   link: (
     <>
-      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-      <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+      <path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" />
+      <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" />
+      <path d="m9 15 6-6" />
     </>
   ),
-  shield: <path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10Z" />,
+  shield: (
+    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  ),
   info: (
     <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v6" />
-      <circle cx="12" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
     </>
   ),
   "zoom-in": (
     <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-      <path d="M11 8v6M8 11h6" />
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" x2="16.65" y1="21" y2="16.65" />
+      <line x1="11" x2="11" y1="8" y2="14" />
+      <line x1="8" x2="14" y1="11" y2="11" />
     </>
   ),
   "zoom-out": (
     <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-      <path d="M8 11h6" />
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" x2="16.65" y1="21" y2="16.65" />
+      <line x1="8" x2="14" y1="11" y2="11" />
     </>
   ),
   "default-view": (
     <>
-      <path d="M4 9V5a1 1 0 0 1 1-1h4" />
-      <path d="M20 9V5a1 1 0 0 0-1-1h-4" />
-      <path d="M4 15v4a1 1 0 0 0 1 1h4" />
-      <path d="M20 15v4a1 1 0 0 1-1 1h-4" />
+      <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+      <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+      <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+      <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
     </>
   ),
   "fit-width": (
     <>
-      <path d="M3 8V5h3M21 8V5h-3M3 16v3h3M21 16v3h-3" />
-      <path d="M8 12h8m-8-3-3 3 3 3m8-6 3 3-3 3" />
+      <path d="m18 8 4 4-4 4" />
+      <path d="M2 12h20" />
+      <path d="m6 8-4 4 4 4" />
     </>
   ),
   refresh: (
     <>
-      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5" />
-      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-      <path d="M21 21v-5h-5" />
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M8 16H3v5" />
     </>
   ),
 } satisfies Record<string, ReactNode>;
@@ -205,7 +216,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -213,6 +224,68 @@ export function Icon({
       {...props}
     >
       {ICONS[name]}
+    </svg>
+  );
+}
+
+/** First three letters of the extension, uppercased, for the type label. */
+export function fileTypeLabel(path: string | null | undefined): string {
+  if (!path) return "";
+  const name = path.split(/[\\/]/).pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  if (dot < 1) return "";
+  return name.slice(dot + 1, dot + 4).toUpperCase();
+}
+
+/**
+ * Lucide document icon with the three-letter extension label inside the page,
+ * inset from the outline. Locked tabs keep their separate small lock badge.
+ */
+export function FileTypeIcon({
+  path,
+  size = 14,
+  className,
+  locked = false,
+}: {
+  path: string | null | undefined;
+  size?: number;
+  className?: string;
+  /** Shifts the label clear of the corner lock badge on locked tabs. */
+  locked?: boolean;
+}) {
+  const label = fileTypeLabel(path);
+  const classes = ["file-type-icon"];
+  if (className) classes.push(className);
+  return (
+    <svg
+      className={classes.join(" ")}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      {label && (
+        <text
+          x={locked ? 10.5 : 11.5}
+          y={16.5}
+          textAnchor="middle"
+          fontFamily="system-ui, sans-serif"
+          fontSize={6}
+          fontWeight={700}
+          stroke="none"
+          fill="currentColor"
+        >
+          {label}
+        </text>
+      )}
     </svg>
   );
 }
