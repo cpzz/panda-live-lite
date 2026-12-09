@@ -275,7 +275,13 @@ export function PreviewPane({
         />
       )}
       <div
-        className={activePath ? "preview-scroll" : "preview-scroll empty"}
+        className={
+          activePath
+            ? isHtml
+              ? "preview-scroll html-preview-scroll"
+              : "preview-scroll"
+            : "preview-scroll empty"
+        }
         ref={previewRef}
         onScroll={(event) => {
           if (activePath) scrollPositionsRef.current.set(activePath, event.currentTarget.scrollTop);

@@ -7,9 +7,11 @@ import {
   MSG_HTML_GESTURE,
   MSG_HTML_NAVIGATE,
   MSG_HTML_READY,
+  MSG_HTML_THEME,
   type HtmlZoomGesture,
 } from "../shared/html-preview-protocol";
 import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
+import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import { t } from "../i18n";
 import type { PageZoomController } from "./usePageZoom";
 
@@ -32,8 +34,13 @@ export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
   const syncedContentRef = useRef(content);
   const zoomRef = useRef(zoom);
   const revisionRef = useRef(revision);
+  const [theme, setTheme] = useState<AppTheme>(() => resolveTheme());
+  const themeRef = useRef(theme);
   zoomRef.current = zoom;
   revisionRef.current = revision;
+  themeRef.current = theme;
+
+  useEffect(() => onThemeChange(setTheme), []);
 
   // Open one loopback session per document; close it when the pane changes file
   // or unmounts so no listener ports leak.
@@ -110,6 +117,13 @@ export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
     else postToFrame({ type: MSG_HTML_APPLY, zoom: zoomValue });
   }, [session, revision, zoomValue, zoomMode, postToFrame]);
 
+  // Replay the current app theme on each load and on theme changes. Documents
+  // with data-theme styles follow; others ignore the attribute.
+  useEffect(() => {
+    if (!session) return;
+    postToFrame({ type: MSG_HTML_THEME, theme });
+  }, [session, revision, theme, postToFrame]);
+
   // The fit-width button delegates measurement to the injected iframe script.
   useEffect(() => {
     zoom.registerFitRequester(() => postToFrame({ type: MSG_HTML_FIT_REQUEST }));
@@ -127,6 +141,7 @@ export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
         const controller = zoomRef.current;
         if (controller.mode === "fit-width") postToFrame({ type: MSG_HTML_FIT_REQUEST });
         else applyZoom(controller);
+        postToFrame({ type: MSG_HTML_THEME, theme: themeRef.current });
       } else if (data.type === MSG_HTML_GESTURE) {
         const controller = zoomRef.current;
         if (data.action === "reset") controller.applyDefault();

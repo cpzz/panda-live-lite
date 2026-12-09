@@ -48,8 +48,24 @@ import {
   MSG_HTML_GESTURE,
   MSG_HTML_NAVIGATE,
   MSG_HTML_READY,
+  MSG_HTML_THEME,
 } from "../../src/shared/html-preview-protocol";
 import type { PageZoomController } from "../../src/app/usePageZoom";
+
+const themeMocks = vi.hoisted(() => ({
+  resolveTheme: vi.fn(() => "light" as "light" | "dark"),
+  listeners: [] as Array<(theme: "light" | "dark") => void>,
+}));
+vi.mock("../../src/services/theme", () => ({
+  resolveTheme: () => themeMocks.resolveTheme(),
+  onThemeChange: (listener: (theme: "light" | "dark") => void) => {
+    themeMocks.listeners.push(listener);
+    return () => {
+      const index = themeMocks.listeners.indexOf(listener);
+      if (index >= 0) themeMocks.listeners.splice(index, 1);
+    };
+  },
+}));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,6 +109,7 @@ beforeEach(() => {
   updateSession.mockClear();
   closeSession.mockClear();
   openExternal.mockClear();
+  themeMocks.listeners.length = 0;
   installBridge();
 });
 
@@ -126,6 +143,7 @@ describe("HtmlPreviewPane", () => {
       window.dispatchEvent(new MessageEvent("message", { data: { type: MSG_HTML_READY }, source: frame.contentWindow }));
     });
     expect(post).toHaveBeenCalledWith({ type: MSG_HTML_APPLY, zoom: 100 }, "*");
+    expect(post).toHaveBeenCalledWith({ type: MSG_HTML_THEME, theme: "light" }, "*");
     act(() => {
       window.dispatchEvent(new MessageEvent("message", { data: { type: MSG_HTML_FIT_RESULT, zoom: 80 }, source: frame.contentWindow }));
     });
@@ -151,6 +169,25 @@ describe("HtmlPreviewPane", () => {
     });
     expect(controller.changeZoom).toHaveBeenCalledWith(110);
     expect(openExternal).toHaveBeenCalledWith("https://example.com");
+  });
+
+  it("forwards theme changes to the iframe", async () => {
+    themeMocks.resolveTheme.mockReturnValue("dark");
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={zoom()} />);
+    await flush();
+    const frame = container!.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    // READY replays the theme so a document loading after the initial send
+    // still receives it.
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data: { type: MSG_HTML_READY }, source: frame.contentWindow }));
+    });
+    expect(post).toHaveBeenCalledWith({ type: MSG_HTML_THEME, theme: "dark" }, "*");
+
+    act(() => {
+      for (const listener of [...themeMocks.listeners]) listener("light");
+    });
+    expect(post).toHaveBeenCalledWith({ type: MSG_HTML_THEME, theme: "light" }, "*");
   });
 
   it("ignores messages from other sources", async () => {

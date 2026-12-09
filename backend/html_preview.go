@@ -20,7 +20,16 @@ const htmlPreviewInjectScript = `(function () {
   var P = "panda-lite:html-preview:";
   var READY = P + "ready", GESTURE = P + "gesture", APPLY = P + "apply";
   var FIT_REQ = P + "fit-width-request", FIT_RES = P + "fit-width-result";
-  var NAV = P + "navigate", MIN = 30, MAX = 1000;
+  var NAV = P + "navigate", THEME = P + "theme", MIN = 30, MAX = 1000;
+  // Apply only the data-theme attribute; documents without matching styles are
+  // unaffected, while self-contained dark-theme pages can follow the app theme.
+  function applyTheme(value) {
+    var theme = value === "dark" ? "dark" : "light";
+    try {
+      document.documentElement.setAttribute("data-theme", theme);
+      if (document.body) document.body.setAttribute("data-theme", theme);
+    } catch (e) {}
+  }
   function send(type, extra) {
     try {
       var msg = { type: type };
@@ -85,6 +94,7 @@ const htmlPreviewInjectScript = `(function () {
     if (!data || typeof data !== "object") return;
     if (data.type === APPLY) apply(data.zoom);
     else if (data.type === FIT_REQ) doFitWidth();
+    else if (data.type === THEME) applyTheme(data.theme);
   });
   window.addEventListener("resize", function () { scheduleFitWidth(false); });
   window.addEventListener("load", function () { scheduleFitWidth(true); });

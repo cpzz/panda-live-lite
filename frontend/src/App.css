@@ -946,6 +946,13 @@ button {
   padding: 24px 32px 64px;
 }
 
+/* HTML pages own their layout: let the iframe fill the pane edge to edge. */
+.preview-scroll.html-preview-scroll {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Standalone previews: SVG/diagram, TeX, MathML and CSV/TSV tables. */
 .standalone-preview {
   max-width: 100%;
@@ -962,10 +969,18 @@ button {
   min-height: 100%;
 }
 
+.html-preview-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .html-preview-frame {
   display: block;
+  flex: 1;
   width: 100%;
-  min-height: 60vh;
+  min-height: 0;
   border: 0;
   background: #fff;
 }
@@ -1031,6 +1046,14 @@ button {
   min-height: 180px;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+/* HTML iframe fills its host, so its loading hint overlays instead of stacking. */
+.html-preview-host > .preview-loading {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  background: var(--surface);
 }
 
 .standalone-table th,

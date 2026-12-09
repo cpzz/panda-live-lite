@@ -54,6 +54,9 @@ func TestBuildHtmlPreviewDocInjectsBeforeBodyEnd(t *testing.T) {
 	if !strings.Contains(html, "fit-width-request") {
 		t.Error("injected script missing fit-width protocol")
 	}
+	if !strings.Contains(html, "theme") || !strings.Contains(html, "data-theme") {
+		t.Error("injected script missing theme bridge")
+	}
 }
 
 func TestBuildXhtmlPreviewDocWrapsScriptInCData(t *testing.T) {
