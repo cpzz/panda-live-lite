@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   codeLanguage,
   highlightCodeToHtml,
+  tokenizeCode,
 } from "../../src/render/code-highlight";
 
 describe("Shiki highlighter", () => {
@@ -26,6 +27,18 @@ describe("Shiki highlighter", () => {
 
     expect(html).not.toBeNull();
     expect(html).toContain("shiki");
+  }, 20_000);
+
+  it("tokenizes source files with both theme variants", async () => {
+    const tokens = await tokenizeCode("const value = 1;\n", "ts");
+    expect(tokens).not.toBeNull();
+    expect(tokens![0].length).toBeGreaterThan(0);
+    expect(tokens![0][0].variants.light).toBeDefined();
+    expect(tokens![0][0].variants.dark).toBeDefined();
+  }, 20_000);
+
+  it("keeps plaintext without a grammar module", async () => {
+    expect(await tokenizeCode("hello\n", "text")).not.toBeNull();
   }, 20_000);
 
   it("degrades unknown languages to plain text", async () => {

@@ -54,6 +54,18 @@ describe("ModeBar", () => {
     expect(onModeChange).toHaveBeenCalledWith("split");
   });
 
+  it("disables preview and split for text-only documents", () => {
+    const onModeChange = vi.fn();
+    const element = mount(
+      <ModeBar mode="source" onModeChange={onModeChange} previewAvailable={false} />,
+    );
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
+    expect(buttons.map((button) => button.disabled)).toEqual([true, false, true]);
+    expect(buttons[0]?.getAttribute("title")).toBe("仅 Markdown 文件支持预览");
+    act(() => buttons[0]!.click());
+    expect(onModeChange).not.toHaveBeenCalled();
+  });
+
   it("contains only the view mode group", () => {
     const element = mount(<ModeBar mode="source" onModeChange={() => {}} />);
     expect(element.querySelectorAll("button")).toHaveLength(3);

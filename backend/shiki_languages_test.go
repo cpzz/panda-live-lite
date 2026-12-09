@@ -1,0 +1,27 @@
+package backend
+
+import "testing"
+
+func TestShikiLanguageForPath(t *testing.T) {
+	cases := map[string]string{
+		"readme.MD":      "markdown",
+		"notes.markdown": "markdown",
+		"main.ts":        "typescript",
+		"script.py":      "python",
+		"data.json":      "json",
+		"style.css":      "css",
+		"config.yml":     "yaml",
+		"shape.svg":      "xml",
+		"notes.txt":      "text",
+	}
+	for path, want := range cases {
+		if got := shikiLanguageForPath(path); got != want {
+			t.Errorf("shikiLanguageForPath(%q) = %q, want %q", path, got, want)
+		}
+	}
+	for _, path := range []string{"payload.exe", "report.pdf", "photo.png", "no-extension"} {
+		if shikiLanguageForPath(path) != "" {
+			t.Errorf("shikiLanguageForPath(%q) unexpectedly resolved", path)
+		}
+	}
+}

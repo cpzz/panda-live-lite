@@ -16,6 +16,8 @@ export function viewModeForPath(modes: Map<string, ViewMode>, path: string): Vie
 interface ModeBarProps {
   mode: ViewMode;
   onModeChange(mode: ViewMode): void;
+  /** Non-Markdown files are text-only: preview and split are unavailable. */
+  previewAvailable?: boolean;
 }
 
 const MODES: Array<{ id: ViewMode; icon: IconName; label: string }> = [
@@ -25,7 +27,7 @@ const MODES: Array<{ id: ViewMode; icon: IconName; label: string }> = [
 ];
 
 /** Right-aligned view mode switcher. Saving stays available through Ctrl+S. */
-export function ModeBar({ mode, onModeChange }: ModeBarProps) {
+export function ModeBar({ mode, onModeChange, previewAvailable = true }: ModeBarProps) {
   return (
     <div className="mode-bar" role="toolbar" aria-label={t("视图模式")}>
       <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
@@ -35,8 +37,13 @@ export function ModeBar({ mode, onModeChange }: ModeBarProps) {
             type="button"
             className={item.id === mode ? "mode-button active" : "mode-button"}
             aria-label={t(item.label)}
-            title={t(item.label)}
             aria-pressed={item.id === mode}
+            disabled={!previewAvailable && item.id !== "source"}
+            title={
+              !previewAvailable && item.id !== "source"
+                ? t("仅 Markdown 文件支持预览")
+                : t(item.label)
+            }
             onClick={() => onModeChange(item.id)}
           >
             <Icon name={item.icon} size={15} />

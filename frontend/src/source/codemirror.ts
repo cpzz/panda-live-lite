@@ -13,7 +13,6 @@ import {
 import {
   closeSearchPanel,
   highlightSelectionMatches,
-  openSearchPanel,
   search,
   searchKeymap,
 } from "@codemirror/search";
@@ -42,6 +41,15 @@ import { tags } from "@lezer/highlight";
 import type { SyntaxNode } from "@lezer/common";
 import { t } from "../i18n";
 import { ratioMargin } from "../shared/scroll";
+import {
+  createSearchPanel,
+  openRequestField,
+  openSearch,
+  replaceVisibleField,
+  setReplaceVisible,
+} from "./search-panel";
+import { codeFoldService, codeIndentOnInput, codeIndentService } from "./structure";
+import { shikiHighlight } from "./shiki-highlight";
 
 export interface SelectionInfo {
   line: number;
@@ -51,6 +59,8 @@ export interface SelectionInfo {
 export interface SourceEditorOptions {
   parent: HTMLElement;
   doc: string;
+  /** Shiki language id; Markdown keeps its CodeMirror parser and folding. */
+  language: string | null;
   readOnly: boolean;
   /** Tab width in spaces; defaults to 2. */
   tabSize?: number;
@@ -127,11 +137,6 @@ const pandaTheme = EditorView.theme({
     backgroundColor: "var(--editor-selection)",
   },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
-  ".cm-panels": {
-    backgroundColor: "var(--surface-muted)",
-    color: "var(--fg)",
-  },
-  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
   ".cm-searchMatch": { backgroundColor: "var(--search-match)" },
   ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--search-match-active)" },
   ".cm-foldPlaceholder": {
@@ -244,6 +249,8 @@ function buildIndentExtension(tabSize: number, insertSpaces: boolean): Extension
 
 const editorSetup: Extension[] = [
   insertSpacesField,
+  replaceVisibleField,
+  openRequestField,
   lineNumbers(),
   highlightActiveLineGutter(),
   highlightSpecialChars(),
@@ -260,11 +267,20 @@ const editorSetup: Extension[] = [
   highlightSelectionMatches(),
   // Ahead of defaultKeymap, whose Tab would otherwise always indent the block.
   keymap.of([{ key: "Tab", run: tabCommand }]),
-  keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
+  keymap.of([
+    { key: "Mod-f", run: (view) => { openSearch(view, false); return true; }, scope: "editor search-panel" },
+    { key: "Mod-h", run: (view) => { openSearch(view, true); return true; }, scope: "editor search-panel" },
+    ...defaultKeymap,
+    ...searchKeymap,
+    ...historyKeymap,
+    ...foldKeymap,
+  ]),
+  codeIndentOnInput,
 ];
 
 function createState(
   doc: string,
+  language: string | null,
   readOnly: boolean,
   updateListener: ReturnType<typeof EditorView.updateListener.of>,
   tabSizeCompartment: Compartment,
@@ -277,9 +293,10 @@ function createState(
     extensions: [
       editorSetup,
       EditorState.phrases.of(buildPhrases()),
-      markdown(),
-      markdownFolding,
-      search({ top: true }),
+      ...(language === "markdown"
+        ? [markdown(), markdownFolding]
+        : [codeIndentService, codeFoldService, ...(language ? [shikiHighlight(language)] : [])]),
+      search({ top: true, createPanel: createSearchPanel }),
       ...(lineWrapping ? [EditorView.lineWrapping] : []),
       tabSizeCompartment.of(buildIndentExtension(tabSize, insertSpaces)),
       syntaxHighlighting(pandaHighlight),
@@ -322,6 +339,7 @@ export class SourceEditor {
     this.view = new EditorView({
       state: createState(
         options.doc,
+        options.language,
         options.readOnly,
         this.updateListener,
         this.tabSizeCompartment,
@@ -404,10 +422,11 @@ export class SourceEditor {
   }
 
   /** Rebuild from new content; used for external reloads that invalidate history. */
-  reset(content: string, readOnly: boolean): void {
+  reset(content: string, readOnly: boolean, language: string | null): void {
     this.setState(
       createState(
         content,
+        language,
         readOnly,
         this.updateListener,
         this.tabSizeCompartment,
@@ -422,12 +441,13 @@ export class SourceEditor {
     this.view.focus();
   }
 
-  openSearch(): void {
-    openSearchPanel(this.view);
+  openSearch(replace = false): void {
+    openSearch(this.view, replace);
   }
 
   closeSearch(): void {
     closeSearchPanel(this.view);
+    this.view.dispatch({ effects: setReplaceVisible.of(false) });
   }
 
   /**

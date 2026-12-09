@@ -263,7 +263,7 @@ export function SettingsDialog({
                   <PandaMark size={56} className="about-mark" />
                   <span>Panda Live Lite</span>
                 </h3>
-                <p className="settings-note">{t("Panda Live Lite 是一款本地 Markdown 阅读与编辑工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。")}</p>
+                <p className="settings-note">{t("Panda Live Lite 是一款本地文本阅读与编辑工具，支持 Markdown 完整排版与 Shiki 支持的语言高亮，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。")}</p>
                 <dl className="about-list">
                   <dt>{t("版本")}</dt>
                   <dd>0.1.0</dd>

@@ -8,9 +8,10 @@
 
 ### 功能范围（沿用 Lite 档位决策）
 
-- 仅 Markdown 文件；非 Markdown 文件拒绝打开。初始档位为只读预览，后续迭代已扩展为阅读与编辑（预览/代码/分栏三模式与显式保存）。
+- 仅 Markdown 文件；非 Markdown 文件拒绝打开。初始档位为只读预览，后续迭代已扩展为阅读与编辑（预览/编辑/分栏三模式与显式保存）。
+- 后续迭代（2026-12-08）按 Shiki 内置语言映射放开所有文本格式编辑：扩展名映射快照由 `frontend/src/shared/shiki-languages.json` 与 `backend/shiki_languages.go` 共享；非 Markdown 文件仅编辑模式，预览/分栏仍限 Markdown；Windows 文件关联仍只覆盖 `.md` / `.markdown`。
 - 保留：KaTeX 数学（含宏定义、单美元内联公式）、MathML、代码高亮（Shiki 白名单按需加载）、标题 slug 锚点与页内跳转、GFM 表格/任务列表。
-- 不识别 shebang：仅按 `.md` / `.markdown` 扩展名判定 Markdown（沿用 panda-live Lite 档位已确认的范围）。
+- 不识别 shebang：Markdown 仍按 `.md` / `.markdown` 扩展名判定，其他文本格式按 Shiki 扩展名映射判定。
 - 设置窗口保留：外观、编辑器、数学、隐私、关于（编辑器分区为后续迭代新增）。
 - 不提供：所见即所得、HTML/PDF 导出、Git、扩展系统、PDF/Office 预览。图表渲染与源码/分栏视图为后续迭代新增。
 

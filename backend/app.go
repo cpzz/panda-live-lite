@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -41,11 +42,11 @@ func (a *App) startup(ctx context.Context) {
 	a.queueOpenPaths(os.Args[1:])
 }
 
-// extractMarkdownArgs filters command line arguments down to Markdown files.
-func extractMarkdownArgs(args []string) []string {
+// extractEditableArgs filters command line arguments down to Shiki-supported text files.
+func extractEditableArgs(args []string) []string {
 	paths := make([]string, 0, len(args))
 	for _, arg := range args {
-		if strings.HasPrefix(arg, "-") || !isMarkdownPath(arg) {
+		if strings.HasPrefix(arg, "-") || !isShikiPath(arg) {
 			continue
 		}
 		absolute, err := filepath.Abs(arg)
@@ -59,13 +60,13 @@ func extractMarkdownArgs(args []string) []string {
 
 // queueOpenPaths stores launch arguments until the renderer asks for them.
 func (a *App) queueOpenPaths(args []string) {
-	paths := extractMarkdownArgs(args)
+	paths := extractEditableArgs(args)
 	a.mu.Lock()
 	a.pendingPaths = append(a.pendingPaths, paths...)
 	a.mu.Unlock()
 }
 
-// GetPendingOpenPaths returns Markdown paths from the initial launch and clears them.
+// GetPendingOpenPaths returns editable paths from the initial launch and clears them.
 func (a *App) GetPendingOpenPaths() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -77,7 +78,7 @@ func (a *App) GetPendingOpenPaths() []string {
 // onSecondInstanceLaunch forwards file arguments from a second launch to the
 // running instance, which owns the only visible window.
 func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
-	paths := extractMarkdownArgs(data.Args)
+	paths := extractEditableArgs(data.Args)
 	if a.ctx == nil || len(paths) == 0 {
 		return
 	}
@@ -327,7 +328,7 @@ func (a *App) ConfirmChoice(title, message string, buttons []string, defaultButt
 type DroppedPath struct {
 	Path       string `json:"path"`
 	IsDir      bool   `json:"isDir"`
-	IsMarkdown bool   `json:"isMarkdown"`
+	IsEditable bool   `json:"isEditable"`
 }
 
 // ClassifyDroppedPaths stats each dropped path so the renderer can decide
@@ -351,24 +352,10 @@ func classifyDroppedPaths(paths []string) []DroppedPath {
 		result = append(result, DroppedPath{
 			Path:       path,
 			IsDir:      info.IsDir(),
-			IsMarkdown: !info.IsDir() && isMarkdownPath(path),
+			IsEditable: !info.IsDir() && isShikiPath(path),
 		})
 	}
 	return result
-}
-
-// markdownExts lists the file extensions accepted by the viewer.
-var markdownExts = []string{".md", ".markdown"}
-
-// isMarkdownPath reports whether path carries a Markdown extension.
-func isMarkdownPath(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	for _, candidate := range markdownExts {
-		if ext == candidate {
-			return true
-		}
-	}
-	return false
 }
 
 // configDir returns the application data directory, creating it on demand.
@@ -458,15 +445,25 @@ func (a *App) SaveSession(payload json.RawMessage) error {
 	return os.WriteFile(path, payload, 0o644)
 }
 
-// OpenFileDialog shows a native dialog filtered to Markdown files.
+// shikiFilePattern builds one native dialog pattern for every supported extension.
+func shikiFilePattern() string {
+	patterns := make([]string, 0, len(shikiExtensionLanguages))
+	for extension := range shikiExtensionLanguages {
+		patterns = append(patterns, "*."+extension)
+	}
+	sort.Strings(patterns)
+	return strings.Join(patterns, ";")
+}
+
+// OpenFileDialog shows a native dialog filtered to Shiki-supported text files.
 // Returns an empty string when the user cancels.
 func (a *App) OpenFileDialog() (string, error) {
 	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Open Markdown File",
+		Title: "Open Text File",
 		Filters: []wailsruntime.FileFilter{
 			{
-				DisplayName: "Markdown (*.md; *.markdown)",
-				Pattern:     "*.md;*.markdown",
+				DisplayName: "Supported text files",
+				Pattern:     shikiFilePattern(),
 			},
 		},
 	})
@@ -480,11 +477,11 @@ func (a *App) OpenDirectoryDialog() (string, error) {
 	})
 }
 
-// ReadTextFile reads a Markdown file as UTF-8 text. No size ceiling is
+// ReadTextFile reads a Shiki-supported text file as UTF-8. No size ceiling is
 // imposed; very large files simply take longer to read and render.
 func (a *App) ReadTextFile(path string) (string, error) {
-	if !isMarkdownPath(path) {
-		return "", errors.New("only Markdown files are supported")
+	if !isShikiPath(path) {
+		return "", errors.New("only Shiki-supported text files are supported")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -499,12 +496,12 @@ type FileStat struct {
 	ModifiedAt int64 `json:"modifiedAt"`
 }
 
-// StatFile returns the size and modification time of a Markdown file or an
-// inline image. Timestamps are Unix milliseconds so the renderer can format
+// StatFile returns the size and modification time of an editable text file or
+// an inline image. Timestamps are Unix milliseconds so the renderer can format
 // them locally.
 func (a *App) StatFile(path string) (FileStat, error) {
-	if !isMarkdownPath(path) && !isImagePath(path) {
-		return FileStat{}, errors.New("only Markdown and image files are supported")
+	if !isShikiPath(path) && !isImagePath(path) {
+		return FileStat{}, errors.New("only supported text and image files are supported")
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -521,12 +518,12 @@ type DirectoryEntry struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
 	IsDir      bool   `json:"isDir"`
-	IsMarkdown bool   `json:"isMarkdown"`
+	IsEditable bool   `json:"isEditable"`
 }
 
-// ListMarkdownDirectory lists Markdown files (and subdirectories) under dir.
+// ListMarkdownDirectory lists editable files (and subdirectories) under dir.
 // Directories are always included so the file tree can navigate; files are
-// filtered to Markdown extensions. Hidden entries are skipped.
+// filtered to Shiki-supported extensions. Hidden entries are skipped.
 func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -539,14 +536,14 @@ func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 			continue
 		}
 		isDir := entry.IsDir()
-		if !isDir && !isMarkdownPath(name) {
+		if !isDir && !isShikiPath(name) {
 			continue
 		}
 		result = append(result, DirectoryEntry{
 			Name:       name,
 			Path:       filepath.Join(dir, name),
 			IsDir:      isDir,
-			IsMarkdown: !isDir && isMarkdownPath(name),
+			IsEditable: !isDir && isShikiPath(name),
 		})
 	}
 	return result, nil

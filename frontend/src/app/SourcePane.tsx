@@ -9,7 +9,7 @@ import {
 /** Imperative source-editor access for split scrolling, find and focus. */
 export interface SourcePaneHandle {
   focus(): void;
-  openSearch(): void;
+  openSearch(replace?: boolean): void;
   closeSearch(): void;
   scroller(): HTMLElement | null;
   getViewportLineAtRatio(ratio?: number): number;
@@ -21,6 +21,8 @@ export interface SourcePaneHandle {
 interface SourcePaneProps {
   activePath: string;
   content: string;
+  /** Shiki language id for the active document, or null for plain text. */
+  language: string | null;
   readOnly: boolean;
   settings: Settings;
   /** Bumped when the file is reloaded from disk; resets history and state. */
@@ -40,6 +42,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
   {
     activePath,
     content,
+    language,
     readOnly,
     settings,
     reloadToken,
@@ -57,11 +60,11 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
   const reloadRef = useRef(reloadToken);
   const onChangeRef = useRef(onChange);
   const onSelectionRef = useRef(onSelection);
-  const currentRef = useRef({ content, readOnly, settings });
+  const currentRef = useRef({ content, language, readOnly, settings });
 
   onChangeRef.current = onChange;
   onSelectionRef.current = onSelection;
-  currentRef.current = { content, readOnly, settings };
+  currentRef.current = { content, language, readOnly, settings };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -70,6 +73,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     const editor = new SourceEditor({
       parent: host,
       doc: initial.content,
+      language: initial.language,
       readOnly: initial.readOnly,
       tabSize: initial.settings.editor.tabSize,
       insertSpaces: initial.settings.editor.insertSpaces,
@@ -97,7 +101,13 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     }
     const stored = statesRef.current.get(activePath);
     if (stored) editor.setState(stored);
-    else editor.reset(currentRef.current.content, currentRef.current.readOnly);
+    else {
+      editor.reset(
+        currentRef.current.content,
+        currentRef.current.readOnly,
+        currentRef.current.language,
+      );
+    }
     const { tabSize, insertSpaces, showLineNumbers } = currentRef.current.settings.editor;
     editor.applySettings(tabSize, insertSpaces, showLineNumbers);
     statesRef.current.set(activePath, editor.state);
@@ -109,7 +119,11 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     reloadRef.current = reloadToken;
     const editor = editorRef.current;
     if (!editor) return;
-    editor.reset(currentRef.current.content, currentRef.current.readOnly);
+    editor.reset(
+      currentRef.current.content,
+      currentRef.current.readOnly,
+      currentRef.current.language,
+    );
     statesRef.current.set(activePath, editor.state);
   }, [reloadToken, activePath]);
 
@@ -125,7 +139,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     ref,
     () => ({
       focus: () => editorRef.current?.focus(),
-      openSearch: () => editorRef.current?.openSearch(),
+      openSearch: (replace) => editorRef.current?.openSearch(replace),
       closeSearch: () => editorRef.current?.closeSearch(),
       scroller: () => editorRef.current?.scroller ?? null,
       getViewportLineAtRatio: (ratio) => editorRef.current?.getViewportLineAtRatio(ratio) ?? 1,

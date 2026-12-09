@@ -78,11 +78,11 @@ func TestStatFileAcceptsImages(t *testing.T) {
 
 func TestStatFileRejectsUnsupportedFiles(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "data.json")
-	writeTestFile(t, path, "{}")
+	path := filepath.Join(dir, "payload.exe")
+	writeTestFile(t, path, "MZ")
 	if _, err := NewApp().StatFile(path); err == nil {
 		t.Error("StatFile expected error for unsupported file type")
-	} else if !strings.Contains(err.Error(), "Markdown and image") {
-		t.Errorf("StatFile error = %q, want Markdown-and-image message", err.Error())
+	} else if !strings.Contains(err.Error(), "supported text and image") {
+		t.Errorf("StatFile error = %q, want supported-text-and-image message", err.Error())
 	}
 }

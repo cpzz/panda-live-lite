@@ -151,7 +151,7 @@ describe("Lite viewer UI", () => {
     expect(element.querySelector(".about-title svg")).not.toBeNull();
     expect(element.querySelector(".about-mark")?.getAttribute("width")).toBe("56");
     expect(element.textContent).toContain(
-      "Panda Live Lite 是一款本地 Markdown 阅读与编辑工具，支持 GFM、数学公式、代码高亮与 MyST 扩展，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。",
+      "Panda Live Lite 是一款本地文本阅读与编辑工具，支持 Markdown 完整排版与 Shiki 支持的语言高亮，提供多文件夹工作区、多文档标签、大纲导航、查找替换和会话恢复。",
     );
     expect(element.textContent).not.toContain("只读");
 
@@ -611,7 +611,7 @@ describe("Lite viewer UI", () => {
       fs: {
         listDirectory: vi.fn(async (path: string) =>
           path === "C:\\docs"
-            ? [{ name: "a.md", path: "C:\\docs\\a.md", isDir: false, isMarkdown: true }]
+            ? [{ name: "a.md", path: "C:\\docs\\a.md", isDir: false, isEditable: true }]
             : [],
         ),
       },

@@ -135,11 +135,11 @@ func atomicWrite(path string, data []byte) error {
 	return os.Rename(tempName, path)
 }
 
-// ReadMarkdownDocument reads a Markdown file for editing and reports how to
-// write it back unchanged.
+// ReadMarkdownDocument reads a supported text file for editing and reports how
+// to write it back unchanged.
 func (a *App) ReadMarkdownDocument(path string) (MarkdownDocument, error) {
-	if !isMarkdownPath(path) {
-		return MarkdownDocument{}, errors.New("only Markdown files are supported")
+	if !isShikiPath(path) {
+		return MarkdownDocument{}, errors.New("only Shiki-supported text files are supported")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -162,13 +162,13 @@ func (a *App) ReadMarkdownDocument(path string) (MarkdownDocument, error) {
 	}, nil
 }
 
-// WriteMarkdownDocument replaces path with content. baseHash is the hash of the
+// WriteMarkdownDocument replaces a supported text file with content. baseHash is the hash of the
 // bytes the editor loaded; when it no longer matches the file on disk another
 // program wrote in the meantime, so the write is refused and the renderer asks
 // the user whether to overwrite. An empty eol keeps the detected line ending.
 func (a *App) WriteMarkdownDocument(path, content, baseHash, eol string) (WriteResult, error) {
-	if !isMarkdownPath(path) {
-		return WriteResult{}, errors.New("only Markdown files are supported")
+	if !isShikiPath(path) {
+		return WriteResult{}, errors.New("only Shiki-supported text files are supported")
 	}
 	existing, readErr := os.ReadFile(path)
 	hasExisting := readErr == nil

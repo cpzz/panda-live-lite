@@ -36,6 +36,7 @@ import { loadSession, restoreSession, saveSession } from "./services/session-sto
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
+import { isMarkdownPath, shikiLanguageForPath } from "./shared/languages";
 import {
   elementScrollRatio,
   LineAnchorGeometry,
@@ -146,10 +147,14 @@ function Main() {
 
   const activeState = activePath ? docStates.get(activePath) : undefined;
   const activeContent = activeState?.content ?? "";
-  const mode = viewModeForPath(modeByPath, activePath);
+  // With no document open the empty state still uses the Markdown preview pane.
+  const activeIsMarkdown = !activePath || isMarkdownPath(activePath);
+  const activeLanguage = useMemo(() => shikiLanguageForPath(activePath), [activePath]);
+  const storedMode = viewModeForPath(modeByPath, activePath);
+  const mode = activeIsMarkdown ? storedMode : "source";
   const changeMode = useCallback(
     (next: ViewMode): void => {
-      if (!activePath) return;
+      if (!activePath || (!activeIsMarkdown && next !== "source")) return;
       const key = documentPathKey(activePath);
       setModeByPath((previous) => {
         if ((previous.get(key) ?? DEFAULT_VIEW_MODE) === next) return previous;
@@ -158,8 +163,12 @@ function Main() {
         return updated;
       });
     },
-    [activePath],
+    [activeIsMarkdown, activePath],
   );
+  useEffect(() => {
+    if (!activeIsMarkdown) setOutline([]);
+  }, [activeIsMarkdown, activePath]);
+
   const displayDocuments = useMemo(
     () => documents.map((document) => ({ ...document, dirty: isDirty(docStates.get(document.path)) })),
     [documents, docStates],
@@ -469,11 +478,11 @@ function Main() {
       void bridge.fs
         .classifyDroppedPaths(paths)
         .then((items) => {
-          if (items.length === 0) setError(t("仅支持 Markdown 文件与文件夹。"));
+          if (items.length === 0) setError(t("仅支持受支持的文本文件与文件夹。"));
           for (const item of items) {
             if (item.isDir) addRoot(item.path);
-            else if (item.isMarkdown) void openPath(item.path);
-            else setError(t("仅支持 Markdown 文件与文件夹。"));
+            else if (item.isEditable) void openPath(item.path);
+            else setError(t("仅支持受支持的文本文件与文件夹。"));
           }
         })
         .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
@@ -617,6 +626,11 @@ function Main() {
         event.preventDefault();
         if (mode === "preview") setFindToken((previous) => previous + 1);
         else sourcePaneRef.current?.openSearch();
+      }
+      if (key === "h" && !event.defaultPrevented) {
+        event.preventDefault();
+        if (mode === "preview") setFindToken((previous) => previous + 1);
+        else sourcePaneRef.current?.openSearch(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1100,7 +1114,11 @@ function Main() {
               trailing={
                 <>
                   <span className="tabstrip-divider" aria-hidden="true" />
-                  <ModeBar mode={mode} onModeChange={changeMode} />
+                  <ModeBar
+                    mode={mode}
+                    onModeChange={changeMode}
+                    previewAvailable={activeIsMarkdown}
+                  />
                 </>
               }
             />
@@ -1110,6 +1128,7 @@ function Main() {
               ref={sourcePaneRef}
               activePath={activePath}
               content={activeContent}
+              language={activeLanguage}
               readOnly={activeState?.readOnly ?? true}
               settings={settings}
               reloadToken={reloadTokens.get(activePath) ?? 0}

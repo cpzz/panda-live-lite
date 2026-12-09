@@ -2,29 +2,29 @@
 
 [简体中文](README.md) | English
 
-Panda Live Lite is a local Markdown reader and editor with GFM, math, syntax highlighting, PlantUML/Mermaid diagrams and MyST support, plus multi-folder workspaces, tabbed documents, outline navigation, find and replace, and session restore.
+Panda Live Lite is a local text reader and editor with full Markdown rendering (GFM, math, syntax highlighting, PlantUML/Mermaid diagrams, MyST) and editing for every text format mapped by Shiki, plus multi-folder workspaces, tabbed documents, outline navigation, find and replace, and session restore.
 
 ## Highlights
 
 - **Complete rendering** — GFM tables and task lists, math and MathML, heading anchors and in-page navigation, MyST tab sets.
-- **Syntax highlighting** — all Shiki languages loaded on demand; unknown languages fall back to plain text.
+- **Syntax highlighting** — all Shiki languages loaded on demand for preview and source editing; files over 200k characters skip decorations to stay responsive, and unmapped extensions are edited as plain text.
 - **Diagram rendering** — `plantuml` / `puml` / `uml` and `mermaid` / `mmd` fences render as SVG in an isolated sandbox; `svg` fences are sanitized and rendered inline. Sources are validated and output is sanitized.
 - **Inline images** — local images by document-relative path and remote images are displayed; images and diagrams open in an enlarge viewer with zoom, drag panning and fit-to-width.
-- **Workspace** — multiple folder roots with per-root refresh and remove actions, file tree filtered to Markdown, drag and drop of files and folders onto the window.
+- **Workspace** — multiple folder roots with per-root refresh and remove actions, file tree filtered to editable text files, drag and drop of files and folders onto the window.
 - **Session restore** — remembers workspace folders, open document tabs (including lock state and order) and the active file; restores them on launch and skips paths that no longer exist.
 - **Document tabs** — multiple open documents with lock/unlock; a locked tab cannot be closed or replaced. Tabs can be dragged to reorder; locked tabs stay pinned on the left and can be reordered within their group, with the order saved in the session. Opening the same file from the workspace or a document link reuses one tab instead of duplicating it. The file icon precedes the name; grouped left/right buttons scroll the tab strip when it overflows. The All tabs icon button sits at the far left of the strip and opens a scrollable document list with a fixed Close all footer; closing asks for confirmation and keeps locked tabs.
-- **View modes** — preview, edit and split; the switcher sits at the far right of the tab strip, separated from the tab buttons by a `|` divider. Each open tab remembers its own mode and restores it when switched back; a newly opened or reopened file starts in preview. The edit pane uses CodeMirror 6 with line numbers, syntax highlighting, folding, find/replace and Tab settings. Split view keeps both panes aligned at a 1/3 viewport marker, and the divider can be dragged to change the ratio.
+- **View modes** — preview, edit and split; the switcher sits at the far right of the tab strip, separated from the tab buttons by a `|` divider. Markdown tabs remember their own mode, and a newly opened or reopened file starts in preview. Non-Markdown text files are edit-only with preview and split disabled. The edit pane uses CodeMirror 6: Markdown folds headings and fenced blocks, other text files fold delimiters and indentation, typing indents from the preceding structure, and closing delimiters reindent automatically. It also has line numbers, syntax highlighting, find/replace and Tab settings. Markdown split view keeps both panes aligned at a 1/3 viewport marker, and the divider can be dragged to change the ratio.
 - **Explicit save** — `Ctrl+S` writes directly to disk while preserving EOL, BOM and file permissions. A saved document keeps showing "Saved" until it is edited again, and unsaved tabs show a dot. Closing or quitting offers save, discard or cancel. When another program changes the same file while local edits exist, a dialog offers overwrite or reload.
 - **External change reload** — clean open documents refresh automatically when another program changes them on disk, keeping the current scroll position. Deleted or renamed files keep their tab and last rendered content, with the status bar marking the file unavailable.
 - **Window and title bar** — frameless title bar: drag to move the window, with minimize / maximize (restore) / close controls on the right; closing asks for confirmation.
 - **Navigation** — sidebar with Workspace and Outline tabs, collapsible sidebar; the All tabs button sits at the far left of the tab strip with a small gap before the first tab; the settings button sits in the title bar before the minimize button, sized to match the window controls. The status bar keeps the full document path on the left, with save state, cursor line/column, total lines and file size right-aligned on the right.
-- **Find** — `Ctrl+F` opens the preview find toolbar with case-sensitive, whole-word and regex options; source and split modes use the editor's built-in find/replace.
+- **Find** — the find/replace widget floats at the top-right of the pane as a rounded card and never steals a document row. `Ctrl+F` opens the read-only preview find bar; in edit and split modes the widget uses Lucide icon buttons, with `Ctrl+F` showing the find row and `Ctrl+H` showing both find and replace rows. It supports case-sensitive, whole-word and regex matching, previous/next match, replace and replace all; read-only files hide the replace row.
 - **Settings** — appearance, editor, math, privacy and about; changes apply immediately.
 - **Bilingual UI** — Simplified Chinese and English.
 
 ## Scope
 
-Supported: `.md` and `.markdown` files only (case-insensitive).
+Supported: every text format mapped by Shiki's bundled languages (including `.md` / `.markdown`, source code, JSON/YAML/CSS/XML/TOML and other configuration or markup files, `.svg` and `.txt`; extension matching is case-insensitive). The snapshot lives in `frontend/src/shared/shiki-languages.json` and the Go backend validates against the same data. Preview and split are Markdown-only; Windows file association still covers `.md` / `.markdown` only.
 
 Not included: Git, HTML/PDF export, PDF/Office preview, extensions.
 

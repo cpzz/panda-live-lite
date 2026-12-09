@@ -7,18 +7,21 @@ export function resolveTheme(): AppTheme {
   const explicit = document.documentElement.dataset["theme"];
   if (explicit === "light" || explicit === "dark") return explicit;
   if (explicit && isGlassTheme(explicit)) return themeUsesDarkColors(explicit) ? "dark" : "light";
+  if (typeof window.matchMedia !== "function") return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 /** 监听主题变化：系统主题切换或用户显式切换都会触发。 */
 export function onThemeChange(listener: (theme: AppTheme) => void): () => void {
-  const query = window.matchMedia("(prefers-color-scheme: dark)");
   const handler = (): void => listener(resolveTheme());
-  query.addEventListener("change", handler);
+  const query = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+  query?.addEventListener("change", handler);
   const observer = new MutationObserver(handler);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   return () => {
-    query.removeEventListener("change", handler);
+    query?.removeEventListener("change", handler);
     observer.disconnect();
   };
 }

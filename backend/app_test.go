@@ -17,10 +17,10 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-func TestReadTextFileAcceptsMarkdown(t *testing.T) {
+func TestReadTextFileAcceptsShikiSupportedFiles(t *testing.T) {
 	dir := t.TempDir()
-	content := "# Lite Title\n\n$$x^2 + y^2 = z^2$$\n"
-	for _, name := range []string{"readme.md", "guide.markdown", "NOTES.MD"} {
+	content := "sample text\n"
+	for _, name := range []string{"readme.md", "guide.markdown", "NOTES.MD", "main.ts", "data.json", "style.css", "notes.txt"} {
 		path := filepath.Join(dir, name)
 		writeTestFile(t, path, content)
 		got, err := NewApp().ReadTextFile(path)
@@ -34,13 +34,14 @@ func TestReadTextFileAcceptsMarkdown(t *testing.T) {
 	}
 }
 
-func TestReadTextFileRejectsNonMarkdown(t *testing.T) {
+func TestReadTextFileRejectsUnsupportedFiles(t *testing.T) {
 	dir := t.TempDir()
 	cases := []struct {
 		name    string
 		content string
 	}{
-		{name: "notes.txt", content: "plain text\n"},
+		{name: "payload.exe", content: "MZ"},
+		{name: "report.pdf", content: "%PDF-1.7"},
 		{name: "script", content: "#!/usr/bin/env node\n"},
 		{name: "no-extension", content: "plain text\n"},
 	}
@@ -48,9 +49,9 @@ func TestReadTextFileRejectsNonMarkdown(t *testing.T) {
 		path := filepath.Join(dir, tc.name)
 		writeTestFile(t, path, tc.content)
 		if _, err := NewApp().ReadTextFile(path); err == nil {
-			t.Errorf("ReadTextFile(%q) expected error for non-Markdown file", tc.name)
-		} else if !strings.Contains(err.Error(), "only Markdown files are supported") {
-			t.Errorf("ReadTextFile(%q) error = %q, want Markdown-only message", tc.name, err.Error())
+			t.Errorf("ReadTextFile(%q) expected error for unsupported file", tc.name)
+		} else if !strings.Contains(err.Error(), "only Shiki-supported text files are supported") {
+			t.Errorf("ReadTextFile(%q) error = %q, want Shiki-only message", tc.name, err.Error())
 		}
 	}
 }
@@ -124,24 +125,24 @@ func TestListMarkdownDirectoryFiltersFiles(t *testing.T) {
 	for _, entry := range entries {
 		byName[entry.Name] = entry
 	}
-	if len(entries) != 3 {
-		t.Fatalf("ListMarkdownDirectory() returned %d entries, want 3: %+v", len(entries), entries)
+	if len(entries) != 4 {
+		t.Fatalf("ListMarkdownDirectory() returned %d entries, want 4: %+v", len(entries), entries)
 	}
-	for _, name := range []string{"readme.md", "guide.markdown"} {
+	for _, name := range []string{"readme.md", "guide.markdown", "notes.txt"} {
 		entry, ok := byName[name]
 		if !ok {
-			t.Errorf("missing Markdown file %q", name)
+			t.Errorf("missing editable file %q", name)
 			continue
 		}
-		if entry.IsDir || !entry.IsMarkdown {
-			t.Errorf("entry %q = dir:%v markdown:%v, want file with markdown:true", name, entry.IsDir, entry.IsMarkdown)
+		if entry.IsDir || !entry.IsEditable {
+			t.Errorf("entry %q = dir:%v editable:%v, want file with editable:true", name, entry.IsDir, entry.IsEditable)
 		}
 	}
 	docs, ok := byName["docs"]
-	if !ok || !docs.IsDir || docs.IsMarkdown {
-		t.Errorf("docs entry = %+v, want directory with markdown:false", docs)
+	if !ok || !docs.IsDir || docs.IsEditable {
+		t.Errorf("docs entry = %+v, want directory with editable:false", docs)
 	}
-	for _, name := range []string{"notes.txt", ".hidden.md", ".git"} {
+	for _, name := range []string{".hidden.md", ".git"} {
 		if _, ok := byName[name]; ok {
 			t.Errorf("unexpected entry %q in listing", name)
 		}
@@ -165,8 +166,8 @@ func TestStatFile(t *testing.T) {
 		t.Errorf("StatFile() modifiedAt = %d, want positive Unix milliseconds", stat.ModifiedAt)
 	}
 
-	if _, err := NewApp().StatFile(filepath.Join(dir, "notes.txt")); err == nil {
-		t.Error("StatFile() expected error for a non-Markdown file")
+	if _, err := NewApp().StatFile(filepath.Join(dir, "payload.exe")); err == nil {
+		t.Error("StatFile() expected error for an unsupported file")
 	}
 	if _, err := NewApp().StatFile(dir); err == nil {
 		t.Error("StatFile() expected error for a directory")
@@ -257,13 +258,13 @@ func TestClassifyDroppedPaths(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("classifyDroppedPaths() returned %d items, want 3: %+v", len(got), got)
 	}
-	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsMarkdown {
-		t.Errorf("markdown item = %+v, want file with isMarkdown:true", got[0])
+	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsEditable {
+		t.Errorf("markdown item = %+v, want file with isEditable:true", got[0])
 	}
-	if got[1].Path != txtPath || got[1].IsDir || got[1].IsMarkdown {
-		t.Errorf("text item = %+v, want file with isMarkdown:false", got[1])
+	if got[1].Path != txtPath || got[1].IsDir || !got[1].IsEditable {
+		t.Errorf("text item = %+v, want file with isEditable:true", got[1])
 	}
-	if got[2].Path != dir || !got[2].IsDir || got[2].IsMarkdown {
+	if got[2].Path != dir || !got[2].IsDir || got[2].IsEditable {
 		t.Errorf("directory item = %+v, want directory with isDir:true", got[2])
 	}
 }
@@ -277,8 +278,8 @@ func TestClassifyDroppedPathsBinding(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("ClassifyDroppedPaths() returned %d items, want 1", len(got))
 	}
-	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsMarkdown {
-		t.Errorf("binding item = %+v, want markdown file", got[0])
+	if got[0].Path != mdPath || got[0].IsDir || !got[0].IsEditable {
+		t.Errorf("binding item = %+v, want editable file", got[0])
 	}
 }
 
@@ -372,12 +373,12 @@ func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
 	}
 }
 
-func TestExtractMarkdownArgsFiltersNonMarkdown(t *testing.T) {
-	paths := extractMarkdownArgs([]string{"--flag", "notes.txt", "readme.md", "notes.MARKDOWN"})
-	if len(paths) != 2 {
-		t.Fatalf("expected 2 Markdown paths, got %d: %v", len(paths), paths)
+func TestExtractEditableArgsFiltersUnsupportedFiles(t *testing.T) {
+	paths := extractEditableArgs([]string{"--flag", "payload.exe", "notes.txt", "readme.md", "notes.MARKDOWN"})
+	if len(paths) != 3 {
+		t.Fatalf("expected 3 editable paths, got %d: %v", len(paths), paths)
 	}
-	for i, want := range []string{"readme.md", "notes.MARKDOWN"} {
+	for i, want := range []string{"notes.txt", "readme.md", "notes.MARKDOWN"} {
 		if !filepath.IsAbs(paths[i]) || filepath.Base(paths[i]) != want {
 			t.Errorf("path %d = %q, want absolute path ending in %q", i, paths[i], want)
 		}
@@ -386,10 +387,10 @@ func TestExtractMarkdownArgsFiltersNonMarkdown(t *testing.T) {
 
 func TestGetPendingOpenPathsDrainsQueue(t *testing.T) {
 	app := NewApp()
-	app.queueOpenPaths([]string{"first.md", "ignored.txt"})
+	app.queueOpenPaths([]string{"first.md", "notes.txt", "ignored.exe"})
 
 	first := app.GetPendingOpenPaths()
-	if len(first) != 1 || filepath.Base(first[0]) != "first.md" {
+	if len(first) != 2 || filepath.Base(first[0]) != "first.md" || filepath.Base(first[1]) != "notes.txt" {
 		t.Fatalf("unexpected pending paths: %v", first)
 	}
 	if second := app.GetPendingOpenPaths(); len(second) != 0 {

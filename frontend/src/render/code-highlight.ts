@@ -1,23 +1,11 @@
+import type { ThemedTokenWithVariants } from "@shikijs/types";
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import githubLight from "shiki/themes/github-light.mjs";
 import githubDark from "shiki/themes/github-dark.mjs";
+import { resolveShikiLanguage } from "../shared/languages";
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
-
-/** Common fence aliases → Shiki language id. */
-const LANGUAGE_ALIASES: Record<string, string> = {
-  js: "javascript",
-  jsx: "javascript",
-  ts: "typescript",
-  tsx: "typescript",
-  py: "python",
-  sh: "bash",
-  shell: "bash",
-  zsh: "bash",
-  yml: "yaml",
-  md: "markdown",
-};
 
 /** All bundled Shiki languages, loaded on demand (JS regex engine, no WASM). */
 const languageLoaders = import.meta.glob("/node_modules/shiki/dist/langs/*.mjs");
@@ -43,6 +31,8 @@ async function ensureHighlighter(): Promise<HighlighterCore> {
 }
 
 async function loadLanguage(highlighter: HighlighterCore, language: string): Promise<boolean> {
+  // Shiki handles plaintext as a special language without a grammar module.
+  if (language === "text") return true;
   const loader =
     languageLoaders[`/node_modules/shiki/dist/langs/${language}.mjs`] ??
     languageLoaders[`/node_modules/shiki/langs/${language}.mjs`];
@@ -56,6 +46,17 @@ async function loadLanguage(highlighter: HighlighterCore, language: string): Pro
   }
 }
 
+async function prepareLanguage(language: string): Promise<string | null> {
+  const resolved = resolveShikiLanguage(language);
+  if (!resolved) return null;
+  const highlighter = await ensureHighlighter();
+  if (!loadedLanguages.has(resolved)) {
+    if (!(await loadLanguage(highlighter, resolved))) return null;
+    loadedLanguages.add(resolved);
+  }
+  return resolved;
+}
+
 /**
  * Single-block source highlight: returns Shiki-generated `<pre>` HTML; returns
  * null when the language is unavailable or highlighting fails (keeps plain
@@ -67,14 +68,25 @@ export async function highlightCodeToHtml(
   theme: "light" | "dark",
 ): Promise<string | null> {
   try {
-    const resolved = LANGUAGE_ALIASES[language.toLowerCase()] ?? language.toLowerCase();
+    const resolved = await prepareLanguage(language);
+    if (!resolved) return null;
     const highlighter = await ensureHighlighter();
-    if (!loadedLanguages.has(resolved)) {
-      const ok = await loadLanguage(highlighter, resolved);
-      if (!ok) return null;
-      loadedLanguages.add(resolved);
-    }
     return highlighter.codeToHtml(code, { lang: resolved, theme: THEMES[theme] });
+  } catch {
+    return null;
+  }
+}
+
+/** Tokenize a whole document for CodeMirror decorations with both themes. */
+export async function tokenizeCode(
+  code: string,
+  language: string,
+): Promise<ThemedTokenWithVariants[][] | null> {
+  try {
+    const resolved = await prepareLanguage(language);
+    if (!resolved) return null;
+    const highlighter = await ensureHighlighter();
+    return highlighter.codeToTokensWithThemes(code, { lang: resolved, themes: THEMES });
   } catch {
     return null;
   }

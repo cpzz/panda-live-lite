@@ -70,13 +70,27 @@ func TestReadMarkdownDocumentMarksUnsupportedEncodingReadOnly(t *testing.T) {
 	}
 }
 
-func TestReadMarkdownDocumentRejectsNonMarkdown(t *testing.T) {
+func TestReadMarkdownDocumentRejectsUnsupportedFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "notes.txt")
-	writeTestFile(t, path, "plain text\n")
+	path := filepath.Join(dir, "payload.exe")
+	writeTestFile(t, path, "MZ")
 
 	if _, err := NewApp().ReadMarkdownDocument(path); err == nil {
-		t.Fatal("ReadMarkdownDocument() expected error for non-Markdown file")
+		t.Fatal("ReadMarkdownDocument() expected error for unsupported file")
+	}
+}
+
+func TestReadMarkdownDocumentAcceptsShikiLanguage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.ts")
+	writeTestFile(t, path, "const value: number = 1;\n")
+
+	doc, err := NewApp().ReadMarkdownDocument(path)
+	if err != nil {
+		t.Fatalf("ReadMarkdownDocument() error = %v", err)
+	}
+	if doc.Content != "const value: number = 1;\n" {
+		t.Errorf("content = %q, want TypeScript source", doc.Content)
 	}
 }
 
@@ -226,16 +240,16 @@ func TestWriteMarkdownDocumentRefusesUnsupportedEncoding(t *testing.T) {
 	}
 }
 
-func TestWriteMarkdownDocumentRejectsNonMarkdown(t *testing.T) {
+func TestWriteMarkdownDocumentRejectsUnsupportedFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "notes.txt")
-	writeTestFile(t, path, "plain text\n")
+	path := filepath.Join(dir, "payload.exe")
+	writeTestFile(t, path, "MZ")
 
 	if _, err := NewApp().WriteMarkdownDocument(path, "edit\n", "", ""); err == nil {
-		t.Fatal("WriteMarkdownDocument() expected error for non-Markdown file")
+		t.Fatal("WriteMarkdownDocument() expected error for unsupported file")
 	}
 	data, _ := os.ReadFile(path)
-	if string(data) != "plain text\n" {
+	if string(data) != "MZ" {
 		t.Errorf("file = %q, want it untouched", string(data))
 	}
 }

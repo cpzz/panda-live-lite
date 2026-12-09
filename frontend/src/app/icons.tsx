@@ -1,4 +1,5 @@
 import type { ReactNode, SVGProps } from "react";
+import { FIND_ICON_MARKUP } from "../shared/find-icons";
 
 /*
  * Lucide-style inline icons shared with panda-live (24x24 viewBox, 1.8 stroke).
@@ -106,18 +107,11 @@ const ICONS = {
       <circle cx="4" cy="18" r="0.9" fill="currentColor" stroke="none" />
     </>
   ),
-  "arrow-up": (
-    <>
-      <path d="m5 12 7-7 7 7" />
-      <path d="M12 19V5" />
-    </>
-  ),
-  "arrow-down": (
-    <>
-      <path d="M12 5v14" />
-      <path d="m19 12-7 7-7-7" />
-    </>
-  ),
+  "arrow-up": <path d="m18 15-6-6-6 6" />,
+  "arrow-down": <path d="m6 9 6 6 6-6" />,
+  "case-sensitive": <g dangerouslySetInnerHTML={{ __html: FIND_ICON_MARKUP.caseSensitive }} />,
+  "whole-word": <g dangerouslySetInnerHTML={{ __html: FIND_ICON_MARKUP.wholeWord }} />,
+  regex: <g dangerouslySetInnerHTML={{ __html: FIND_ICON_MARKUP.regex }} />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "chevron-left": <path d="m15 18-6-6 6-6" />,
   "chevron-right": <path d="m9 18 6-6-6-6" />,

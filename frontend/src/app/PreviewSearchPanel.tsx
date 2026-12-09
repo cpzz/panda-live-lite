@@ -193,7 +193,7 @@ export function PreviewSearchPanel({
           title={t("区分大小写")}
           onClick={() => setOptions({ ...options, caseSensitive: !options.caseSensitive })}
         >
-          Aa
+          <Icon name="case-sensitive" size={14} />
         </button>
         <button
           type="button"
@@ -203,7 +203,7 @@ export function PreviewSearchPanel({
           title={t("使用正则表达式")}
           onClick={() => setOptions({ ...options, regex: !options.regex })}
         >
-          .*
+          <Icon name="regex" size={14} />
         </button>
         <button
           type="button"
@@ -213,7 +213,7 @@ export function PreviewSearchPanel({
           title={t("全词匹配")}
           onClick={() => setOptions({ ...options, wholeWord: !options.wholeWord })}
         >
-          ab
+          <Icon name="whole-word" size={14} />
         </button>
         <span className="search-count" aria-live="polite">
           {invalid ? t("正则无效") : `${ranges.length === 0 ? 0 : active + 1} / ${ranges.length}`}

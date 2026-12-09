@@ -509,6 +509,7 @@ button {
 }
 
 .preview-pane {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -966,25 +967,31 @@ button {
   }
 }
 
-/* Preview find toolbar. */
+/* Floating find widget: shared card look for both preview and source panes. */
 .search-panel {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 30;
   display: flex;
   align-items: center;
-  padding: 6px 10px;
-  background: var(--chrome-bg);
-  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--modal-shadow);
 }
 
 .search-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
 }
 
 .search-field {
   position: relative;
-  flex: 0 1 260px;
+  flex: 1 1 240px;
   min-width: 120px;
 }
 
@@ -1039,6 +1046,157 @@ button {
 
 .search-count {
   min-width: 52px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Source editor find widget floats above the code instead of taking a row. */
+.cm-editor .cm-panels.cm-panels-top {
+  position: static;
+  left: auto;
+  right: auto;
+  z-index: auto;
+  background: transparent;
+}
+
+.cm-editor .cm-panel.cm-panda-search {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--modal-shadow);
+  color: var(--fg);
+  font-family: var(--font-ui);
+}
+
+/* Shared grid keeps both rows aligned and gives the fields the same width. */
+.cm-search-row {
+  display: grid;
+  grid-template-columns: 24px minmax(120px, 380px) 36px repeat(6, 24px);
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+}
+
+.cm-find-row > .cm-search-field {
+  grid-column: 2;
+}
+
+.cm-find-row > .cm-search-count {
+  grid-column: 3;
+}
+
+.cm-find-row > .cm-search-case {
+  grid-column: 4;
+}
+
+.cm-find-row > .cm-search-word {
+  grid-column: 5;
+}
+
+.cm-find-row > .cm-search-regex {
+  grid-column: 6;
+}
+
+.cm-find-row > .cm-search-previous {
+  grid-column: 7;
+}
+
+.cm-find-row > .cm-search-next {
+  grid-column: 8;
+}
+
+.cm-find-row > .cm-search-close {
+  grid-column: 9;
+}
+
+.cm-replace-row > .cm-search-field {
+  grid-column: 2;
+}
+
+.cm-replace-row > .cm-search-replace {
+  grid-column: 4;
+}
+
+.cm-replace-row > .cm-search-replace-all {
+  grid-column: 5;
+}
+
+.cm-search-row[hidden] {
+  display: none;
+}
+
+.cm-search-field {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.cm-search-input {
+  width: 100%;
+  height: 24px;
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+
+.cm-search-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.cm-search-button {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+}
+
+.cm-search-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.cm-search-button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.cm-search-button.active {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.cm-search-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.cm-search-count {
+  min-width: 36px;
   color: var(--muted);
   font-size: var(--fs-xs);
   text-align: center;

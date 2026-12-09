@@ -59,7 +59,7 @@ export function parentDirectories(root: string, filePath: string): string[] {
   return dirs;
 }
 
-/** Markdown-only multi-root file tree with active-file highlight and reveal. */
+/** Multi-root file tree for editable text files with active-file highlight and reveal. */
 export function FileTree({
   bridge,
   rootPaths,
@@ -244,7 +244,7 @@ export function FileTree({
             type="button"
             className="icon-button toolbar-icon"
             aria-label={t("打开文件")}
-            title={t("打开 Markdown 文件")}
+            title={t("打开文件")}
             onClick={onOpenFileDialog}
           >
             <Icon name="file-text" size={16} />

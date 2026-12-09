@@ -155,7 +155,7 @@ export function PreviewPane({
         ) : (
           <div className="app-empty">
             <h2>{t("欢迎使用 Panda Live Lite")}</h2>
-            <p>{t("打开 Markdown 文件或添加文件夹开始阅读与编辑。")}</p>
+            <p>{t("打开受支持的文本文件或添加文件夹开始阅读与编辑。")}</p>
           </div>
         )}
       </div>

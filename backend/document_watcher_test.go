@@ -89,9 +89,18 @@ func TestWatchDocumentReusesWatcherForEquivalentPaths(t *testing.T) {
 	}
 }
 
-func TestWatchDocumentRejectsNonMarkdown(t *testing.T) {
+func TestWatchDocumentRejectsUnsupportedFile(t *testing.T) {
 	app := NewApp()
-	if _, err := app.WatchDocument(filepath.Join(t.TempDir(), "note.txt")); err == nil {
-		t.Fatal("WatchDocument() expected an error for a non-Markdown file")
+	if _, err := app.WatchDocument(filepath.Join(t.TempDir(), "payload.exe")); err == nil {
+		t.Fatal("WatchDocument() expected an error for an unsupported file")
 	}
+}
+
+func TestWatchDocumentAcceptsShikiLanguage(t *testing.T) {
+	app := NewApp()
+	id, err := app.WatchDocument(filepath.Join(t.TempDir(), "main.ts"))
+	if err != nil {
+		t.Fatalf("WatchDocument() error = %v", err)
+	}
+	app.UnwatchDocument(id)
 }

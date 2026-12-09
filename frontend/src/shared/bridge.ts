@@ -13,16 +13,16 @@ export interface PandaBridge {
     update(settings: unknown): Promise<unknown>;
   };
   fs: {
-    /** Native open dialog filtered to Markdown; empty string when cancelled. */
+    /** Native open dialog filtered to Shiki-supported text files; empty when cancelled. */
     openFile(): Promise<string>;
     /** Native folder picker for the file-tree root; empty string when cancelled. */
     openDirectory(): Promise<string>;
     readText(path: string): Promise<string>;
     /** Read an image as base64 for inline display; rejects non-image paths. */
     readImage(path: string): Promise<ImageFile>;
-    /** Read a Markdown file with the metadata needed to write it back unchanged. */
+    /** Read a supported text file with the metadata needed to write it back unchanged. */
     readDocument(path: string): Promise<MarkdownDocument>;
-    /** Write Markdown back to disk; rejects with an E_FILE_CHANGED error on conflict. */
+    /** Write text back to disk; rejects with an E_FILE_CHANGED error on conflict. */
     writeText(request: WriteTextRequest): Promise<WriteResult>;
     /** File size and modification time; null when the path is unavailable. */
     stat(path: string): Promise<FileStat | null>;
@@ -47,7 +47,7 @@ export interface PandaBridge {
     getFileAssociation(): Promise<boolean>;
     /** Associate or disassociate Markdown files for the current user. */
     setFileAssociation(enabled: boolean): Promise<void>;
-    /** Markdown paths supplied when the app was launched, consumed once. */
+    /** Editable paths supplied when the app was launched, consumed once. */
     getPendingOpenPaths(): Promise<string[]>;
   };
   ui: {
@@ -116,13 +116,13 @@ export interface DirectoryEntry {
   name: string;
   path: string;
   isDir: boolean;
-  isMarkdown: boolean;
+  isEditable: boolean;
 }
 
 export interface DroppedPath {
   path: string;
   isDir: boolean;
-  isMarkdown: boolean;
+  isEditable: boolean;
 }
 
 /**

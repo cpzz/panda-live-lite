@@ -11,7 +11,7 @@ afterEach(() => {
   host = null;
 });
 
-function createEditor(doc: string, readOnly = false) {
+function createEditor(doc: string, readOnly = false, language: string | null = "markdown") {
   host = document.createElement("div");
   document.body.appendChild(host);
   const onChange = vi.fn();
@@ -19,6 +19,7 @@ function createEditor(doc: string, readOnly = false) {
   editor = new SourceEditor({
     parent: host,
     doc,
+    language,
     readOnly,
     tabSize: 4,
     insertSpaces: true,
@@ -41,10 +42,17 @@ describe("SourceEditor", () => {
   it("restores a saved state and replaces content on reset", () => {
     const { editor } = createEditor("# first\n");
     const saved = editor.state;
-    editor.reset("# second\n", true);
+    editor.reset("# second\n", true, "markdown");
     expect(editor.content).toBe("# second\n");
     editor.setState(saved);
     expect(editor.content).toBe("# first\n");
+  });
+
+  it("edits non-Markdown languages with Shiki highlighting", () => {
+    const { editor } = createEditor("const value = 1;\n", false, "typescript");
+    expect(editor.content).toBe("const value = 1;\n");
+    editor.applySettings(4, true, true);
+    expect(editor.state.tabSize).toBe(4);
   });
 
   it("reports cursor position on selection changes", () => {

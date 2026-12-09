@@ -33,7 +33,7 @@ type documentWatcher struct {
 	signature string
 }
 
-// WatchDocument starts polling a Markdown file and returns a stable watcher id.
+// WatchDocument starts polling an editable text file and returns a stable watcher id.
 // Calling it twice for the same file returns the existing watcher, so the
 // renderer never needs to deduplicate backend watchers itself.
 func (a *App) WatchDocument(path string) (string, error) {
@@ -41,8 +41,8 @@ func (a *App) WatchDocument(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !isMarkdownPath(absolute) {
-		return "", fmt.Errorf("only Markdown files can be watched")
+	if !isShikiPath(absolute) {
+		return "", fmt.Errorf("only supported text files can be watched")
 	}
 
 	a.mu.Lock()
