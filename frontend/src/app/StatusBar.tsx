@@ -74,6 +74,8 @@ export function StatusBar({
     : fileStat
       ? `${t("大小")} ${formatFileSize(fileStat.size)}`
       : "";
+  const hasStats = Boolean(document && lineCount !== null) || Boolean(meta);
+  const hasInfoAfterZoom = Boolean(cursor) || hasStats;
 
   const zoomGroup = zoomControls ? (
     <div className="status-zoom" role="group" aria-label={t("缩放")}>
@@ -149,27 +151,21 @@ export function StatusBar({
             |
           </span>
         )}
+        {zoomGroup}
+        {zoomControls && hasInfoAfterZoom && (
+          <span className="status-pipe" aria-hidden="true">
+            |
+          </span>
+        )}
         {cursor && (
           <span className="status-cursor">{t("行 {0}，列 {1}", cursor.line, cursor.column)}</span>
         )}
-        {zoomGroup && (
-          <>
-            <span className="status-pipe" aria-hidden="true">
-              |
-            </span>
-            {zoomGroup}
-          </>
+        {zoomControls && cursor && hasStats && (
+          <span className="status-pipe" aria-hidden="true">
+            |
+          </span>
         )}
-        {document && lineCount !== null && (
-          <>
-            {zoomGroup && (
-              <span className="status-pipe" aria-hidden="true">
-                |
-              </span>
-            )}
-            <span className="status-lines">{lineCount} {t("行")}</span>
-          </>
-        )}
+        {document && lineCount !== null && <span className="status-lines">{lineCount} {t("行")}</span>}
         {meta && <span className="status-meta">{meta}</span>}
       </div>
     </footer>

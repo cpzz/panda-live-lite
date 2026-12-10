@@ -1364,7 +1364,7 @@ button {
   background: var(--statusbar-bg);
   color: var(--statusbar-fg);
   border-top: 1px solid var(--border);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-2xs);
 }
 
 .status-path {

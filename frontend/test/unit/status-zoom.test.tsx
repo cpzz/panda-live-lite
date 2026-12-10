@@ -123,4 +123,135 @@ describe("status bar zoom controls", () => {
     );
     expect(container?.querySelector(".status-lines")).toBeNull();
   });
+
+  it("omits dividers when zoom controls are the only status item", () => {
+    mount(
+      <StatusBar
+        {...props({
+          zoom: 100,
+          mode: "default",
+          changeZoom: vi.fn(),
+          zoomIn: vi.fn(),
+          zoomOut: vi.fn(),
+          applyDefault: vi.fn(),
+          applyFitWidth: vi.fn(),
+        })}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        lineCount={null}
+      />,
+    );
+    expect([...(container?.querySelector(".status-right")?.children ?? [])].map((node) => node.className)).toEqual([
+      "status-zoom",
+    ]);
+  });
+
+  it("separates zoom controls from file size when line information is hidden", () => {
+    mount(
+      <StatusBar
+        {...props({
+          zoom: 100,
+          mode: "default",
+          changeZoom: vi.fn(),
+          zoomIn: vi.fn(),
+          zoomOut: vi.fn(),
+          applyDefault: vi.fn(),
+          applyFitWidth: vi.fn(),
+        })}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        lineCount={null}
+      />,
+    );
+    expect([...(container?.querySelector(".status-right")?.children ?? [])].map((node) => node.className)).toEqual([
+      "status-zoom",
+      "status-pipe",
+      "status-meta",
+    ]);
+  });
+
+  it("does not duplicate the divider when only the save state precedes zoom controls", () => {
+    mount(
+      <StatusBar
+        {...props({
+          zoom: 100,
+          mode: "default",
+          changeZoom: vi.fn(),
+          zoomIn: vi.fn(),
+          zoomOut: vi.fn(),
+          applyDefault: vi.fn(),
+          applyFitWidth: vi.fn(),
+        })}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty
+        lineCount={null}
+      />,
+    );
+    expect([...(container?.querySelector(".status-right")?.children ?? [])].map((node) => node.className)).toEqual([
+      "status-state unsaved",
+      "status-pipe",
+      "status-zoom",
+      "status-pipe",
+      "status-meta",
+    ]);
+  });
+
+  it("places zoom controls before cursor and document stats", () => {
+    mount(
+      <StatusBar
+        {...props({
+          zoom: 100,
+          mode: "default",
+          changeZoom: vi.fn(),
+          zoomIn: vi.fn(),
+          zoomOut: vi.fn(),
+          applyDefault: vi.fn(),
+          applyFitWidth: vi.fn(),
+        })}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        cursor={{ line: 3, column: 7 }}
+        lineCount={12}
+      />,
+    );
+    expect([...(container?.querySelector(".status-right")?.children ?? [])].map((node) => node.className)).toEqual([
+      "status-zoom",
+      "status-pipe",
+      "status-cursor",
+      "status-pipe",
+      "status-lines",
+      "status-meta",
+    ]);
+  });
+
+  it("keeps dividers around zoom controls when other status items are present", () => {
+    mount(
+      <StatusBar
+        {...props({
+          zoom: 100,
+          mode: "default",
+          changeZoom: vi.fn(),
+          zoomIn: vi.fn(),
+          zoomOut: vi.fn(),
+          applyDefault: vi.fn(),
+          applyFitWidth: vi.fn(),
+        })}
+        document={{ path: "a.svg", name: "a.svg", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty
+        cursor={{ line: 3, column: 7 }}
+        lineCount={12}
+      />,
+    );
+    expect([...(container?.querySelector(".status-right")?.children ?? [])].map((node) => node.className)).toEqual([
+      "status-state unsaved",
+      "status-pipe",
+      "status-zoom",
+      "status-pipe",
+      "status-cursor",
+      "status-pipe",
+      "status-lines",
+      "status-meta",
+    ]);
+  });
 });
