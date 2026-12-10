@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderMarkdownToHtml } from "../formats/markdown/preview";
 import { t } from "../i18n";
 import { renderStandalonePreview } from "../render/standalone-preview";
+import { createTexRenderOptions } from "../render/tex/resources";
 import { extractOutline, type OutlineItem } from "../services/outline";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import type { PreviewTarget } from "../shared/preview-kind";
@@ -107,6 +108,7 @@ export function PreviewPane({
         return renderStandalonePreview(content, previewTarget, {
           id: `standalone:${activePath}`,
           isCancelled: () => cancelled,
+          tex: createTexRenderOptions(activePath),
         });
       }
       return renderMarkdownToHtml(content, { annotateSource });

@@ -1,0 +1,203 @@
+\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath}
+\usepackage{listings}
+
+% 本文件用于 Panda Live Lite 的 TeX 轻量预览验收。
+% 注释只在编辑器中可见，预览中会被移除。
+\title{LaTeX 语法验收文档}
+\author{Panda Live Lite}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{测试目录}
+\begin{table}
+\centering
+\begin{tabular}{l c c c}
+\hline
+编号 & 测试内容 & 期望结果（摘要） & 实际结果 \\
+\hline
+T1.1 & 导言与标题层级 & 标题、作者、日期居中；各级标题可用，导言命令不泄漏 & 待填 \\
+\hline
+T2.1 & 正文与文本命令 & 默认两端对齐；换行、空格、分组、转义、文本样式正常 & 待填 \\
+\hline
+T3.1 & 数学公式 & 行内、显示、多行公式与公式引用均由 KaTeX 渲染 & 待填 \\
+\hline
+T4.1 & 列表与代码 & 三种列表可用，Shiki 高亮与 verbatim 原样保留 & 待填 \\
+\hline
+T5.1 & 表格与图片 & 对齐、合并单元格文本、标题、本地图片与宽度限制可用 & 待填 \\
+\hline
+T6.1 & 链接、脚注与引用 & 安全链接、脚注、章节/公式/图表/列表项引用可跳转 & 待填 \\
+\hline
+T7.1 & 宏与文件包含 & 简单宏展开成功，input/include 读取相对文件成功 & 待填 \\
+\hline
+T8.1 & 安全与降级 & HTML 转义、未知命令、错误公式与不安全链接安全降级 & 待填 \\
+\hline
+T9.1 & 对齐方式 & 默认两端对齐，居中/左/右声明与环境生效 & 待填 \\
+\hline
+\end{tabular}
+\caption{测试目录（实际结果列请手工填写）}
+\label{tab:directory}
+\end{table}
+
+\section{1. 导言与标题结构}\label{sec:intro}
+\subsection{1.1 普通标题}
+\subsubsection{三级标题}
+\paragraph{段落标题}
+\subparagraph{子段落标题}
+\subsection*{1.2 星号小节}
+\subsubsection*{星号子小节}
+\paragraph*{星号段落}
+\subparagraph*{星号子段落}
+\section*{星号一级标题}
+\emph{期望（T1.1）：标题、作者与日期显示在顶部并居中；普通与星号标题均按层级显示；没有出现 documentclass、usepackage 等导言命令。}
+
+\section{2. 正文段落与文本命令}
+默认段落使用两端对齐。本段故意写得稍长一些，用于观察两端对齐后的行末效果；同时验证中文与西文混排、标点压缩以及普通段落间距。
+这一行在反斜杠处换行：\\
+这是换行后的第二行。Panda~Live 使用不换行空格，LaTeX{} 使用空分组。
+\textbf{加粗}、\textit{斜体}、\emph{强调}、\texttt{等宽}、\textnormal{正常}、\mathrm{Roman}。
+转义字符：\% \$ \_ \# \& \{ \}。品牌名：\LaTeX 与 \TeX。
+目录见表 \ref{tab:directory}，链接验收见第 \ref{sec:links} 节。
+% 这一行是注释，预览中不应出现。
+\emph{期望（T2.1）：正文两端对齐；换行、不换行空格、空分组、文本样式和转义字符正确；注释不可见；交叉引用显示编号且可点击。}
+
+\section{3. 数学公式}
+行内公式 $E = mc^2$ 与 \(a^2 + b^2 = c^2\) 都应渲染。
+\[ \frac{1}{2} + \frac{1}{3} = \frac{5}{6} \]
+\begin{equation}
+E = mc^2 \label{eq:mass}
+\end{equation}
+\begin{align}
+a &= b + 1 \\
+c &= d + 2
+\end{align}
+\begin{gather}
+x^2 + y^2 = z^2
+\end{gather}
+\begin{displaymath}
+\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}
+\end{displaymath}
+\begin{eqnarray}
+u &=& x + y \\
+v &=& x - y
+\end{eqnarray}
+\emph{期望（T3.1）：所有行内与显示公式均渲染为 KaTeX；align、gather、displaymath、eqnarray 无环境名泄漏；公式标签可被 eqref 引用。}
+
+\section{4. 列表与代码}
+\begin{itemize}
+\item 无序项一
+\item 无序项二
+\end{itemize}
+\begin{enumerate}
+\item 有序项一 \label{item:first}
+\item 有序项二
+\end{enumerate}
+\begin{description}
+\item 术语一：说明文字
+\item 术语二：说明文字
+\end{description}
+\begin{lstlisting}[language=Python]
+def greet(name: str) -> str:
+    return f"Hello, {name}!"
+\end{lstlisting}
+\begin{verbatim}
+\newcommand{\foo}{SHOULD_NOT_EXPAND}
+\input{missing.tex}
+\end{verbatim}
+\emph{期望（T4.1）：三种列表均正常显示；lstlisting 按 Python 高亮；verbatim 中的命令保持原样，既不展开宏也不触发文件包含。}
+
+\section{5. 表格与图文资源}
+\begin{tabular}{l c r}
+\hline
+左对齐 & 居中 & 右对齐 \\
+\hline
+A & B & C \\
+\hline
+\end{tabular}
+
+\begin{tabularx}{0.9\textwidth}{l c r}
+\hline
+\multicolumn{2}{c}{合并标题} & 右列 \\
+\hline
+X & Y & Z \\
+\hline
+\end{tabularx}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.45\textwidth]{assets/local-image.png}
+\caption{本地位图示例}
+\label{fig:sample}
+\end{figure}
+
+\includegraphics[width=180px]{assets/local-diagram.svg}
+
+\begin{table}
+\centering
+\begin{tabular}{l c}
+\hline
+名称 & 数量 \\
+\hline
+Panda & 2 \\
+\hline
+\end{tabular}
+\caption{简单数据表}
+\label{tab:sample}
+\end{table}
+
+\emph{期望（T5.1）：tabular 列对齐与 hline 生效，multicolumn 内容按文本显示（不生成真实合并单元格）；tabularx 可识别；本地 PNG 与 SVG 图像显示，宽度限制按百分比/像素生效；caption 显示且图表编号可引用。}
+
+\section{6. 链接、脚注与交叉引用}\label{sec:links}
+\href{https://example.com}{外部链接}、\href{mailto:test@example.com}{邮件链接}、\href{assets/local-diagram.svg}{相对链接}、\url{https://example.org/path}。
+带脚注的文本\footnote{这是\textbf{脚注}内容。}。
+交叉引用：第 \ref{sec:intro} 节、表 \ref{tab:directory}、公式 \eqref{eq:mass}、图 \ref{fig:sample}、表 \ref{tab:sample}、列表项 \ref{item:first}。
+\emph{期望（T6.1）：安全协议与相对地址生成链接；脚注编号与文末列表可用；章节、公式、图表、列表项引用显示正确编号并跳转到锚点。}
+
+\section{7. 宏与文件包含}
+\newcommand{\site}{Panda Live}
+\newcommand{\greet}[1]{Hello, #1!}
+\renewcommand{\greet}[1]{Hi, #1!}
+\providecommand{\fallback}{Fallback}
+\newcommand{\pair}[2]{#1 / #2}
+正文：\site、\greet{World}、\fallback、\pair{A}{B}。
+
+\input{assets/链接目标.md}
+
+\include{assets/子目录/本地目标.md}
+
+\emph{期望（T7.1）：newcommand、renewcommand、providecommand 与多参数宏展开正确；input/include 按相对路径读取文件并把内容显示为正文；循环、绝对路径与协议 URL 会被安全拒绝。}
+
+\section{8. 安全与降级}
+原始 HTML 应转义： <script>alert(1)</script>。
+未知命令应原样显示：\unknowncmd。
+缺失引用显示为 ??：\ref{missing}。
+错误公式局部降级：$\badcommand$。
+\href{javascript:alert(1)}{不安全链接} 不应生成可点击链接。
+\includegraphics[width=80px]{missing.png}
+纯公式文件（仅含公式且无文档结构）会整篇按 KaTeX 显示；本文件验证的是文档模式。
+\emph{期望（T8.1）：HTML 被转义为文本；未知命令原样显示；缺失引用显示双问号；错误公式只显示局部错误；不安全链接与缺失图片不会破坏其余内容。}
+
+\section{9. 对齐方式}
+\emph{期望（T9.1）：未声明时正文两端对齐；centering、raggedright、raggedleft 及 center、flushleft、flushright 环境分别居中、左对齐、右对齐；标题区居中。}
+默认段落两端对齐；本段用于观察行末拉伸效果。
+\centering 本行及随后段落居中。
+\raggedright 本行及随后段落左对齐。
+\raggedleft 本行及随后段落右对齐。
+\begin{center}
+居中环境第一行。
+
+居中环境第二段。
+\end{center}
+\begin{flushleft}
+左对齐环境。
+\end{flushleft}
+\begin{flushright}
+右对齐环境。
+\end{flushright}
+\begin{quote}
+引用环境使用默认两端对齐。
+\end{quote}
+
+\end{document}

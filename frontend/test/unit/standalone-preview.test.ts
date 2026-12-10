@@ -104,8 +104,20 @@ describe("standalone preview renderers", () => {
     expect(html).toContain("MathML 内容无效");
   });
 
-  it("reports TeX errors instead of throwing", async () => {
-    const html = await renderStandalonePreview("\\documentclass{article}", { kind: "tex" }, options);
+  it("renders a TeX document through the subset renderer", async () => {
+    const html = await renderStandalonePreview(
+      "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nText $x^2$.\n\\end{document}",
+      { kind: "tex" },
+      options,
+    );
+    expect(html).toContain("tex-document");
+    expect(html).toContain("Intro");
+    expect(html).toContain("katex");
+    expect(html).not.toContain("standalone-error");
+  });
+
+  it("reports bare-formula TeX errors instead of throwing", async () => {
+    const html = await renderStandalonePreview("\\unknowncommand", { kind: "tex" }, options);
     expect(html).toContain("standalone-error");
     expect(html).toContain("公式渲染失败");
   });
@@ -124,6 +136,21 @@ describe("standalone preview renderers", () => {
     const csv = await renderStandalonePreview('a,b\n"x,y","<b>"\n', { kind: "table", delimiter: "," }, options);
     expect(csv).toContain("<td>x,y</td>");
     expect(csv).toContain("&lt;b&gt;");
+  });
+
+  it("renders TeX images from resolved local resources", async () => {
+    const html = await renderStandalonePreview(
+      "\\documentclass{article}\n\\begin{document}\n\\includegraphics{fig.png}\n\\end{document}",
+      { kind: "tex" },
+      {
+        ...options,
+        tex: { resolveImage: async () => "data:image/png;base64,AAAA" },
+      },
+    );
+    expect(html).toContain("tex-document");
+    expect(html).toContain('<img class="tex-image"');
+    expect(html).toContain("data:image/png;base64,AAAA");
+    expect(html).not.toContain("tex-resource-error");
   });
 
   it("skips output when cancelled before a diagram finishes", async () => {

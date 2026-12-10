@@ -4,6 +4,7 @@ import type { PreviewTarget, StandalonePreviewKind } from "../shared/preview-kin
 import { currentDiagramTheme, getDiagramService } from "./diagram";
 import { sanitizeDiagramSvg } from "./diagram/sanitize";
 import { renderKatex } from "./math/katex";
+import { isTexDocument, renderTexDocument, type TexRenderOptions } from "./tex/tex-document";
 
 /** Options shared by all standalone renderers. */
 export interface StandaloneRenderOptions {
@@ -11,12 +12,16 @@ export interface StandaloneRenderOptions {
   id: string;
   /** Cancellation probe; checked before publishing output. */
   isCancelled?(): boolean;
+  /** Local resource access for TeX includes and images. */
+  tex?: TexRenderOptions;
 }
 
 const PURIFY_OPTIONS: Config = {
   USE_PROFILES: { html: true, mathMl: true, svg: true },
   FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "base"],
   FORBID_ATTR: ["srcdoc"],
+  // TeX includegraphics is resolved by the local bridge into image data URLs.
+  ADD_DATA_URI_TAGS: ["img"],
 };
 
 function escapeHtml(value: string): string {
@@ -59,8 +64,12 @@ async function renderDiagram(
   return diagramCard(result.svg, kind);
 }
 
-/** The whole .tex file is treated as one display formula. */
-function renderTex(source: string): string {
+/** A bare formula keeps the old display-math path; a document uses the subset renderer. */
+async function renderTex(source: string, options: StandaloneRenderOptions): Promise<string> {
+  if (isTexDocument(source)) {
+    const html = await renderTexDocument(source, options.tex);
+    return DOMPurify.sanitize(html, { ...PURIFY_OPTIONS, RETURN_TRUSTED_TYPE: false });
+  }
   const result = renderKatex(source.trim(), true);
   if (!result.ok) return errorCard(t("公式渲染失败：{0}", result.error));
   const html = DOMPurify.sanitize(result.html, { ...PURIFY_OPTIONS, RETURN_TRUSTED_TYPE: false });
@@ -163,8 +172,8 @@ export async function renderStandalonePreview(
       html = await renderDiagram(source, target.diagram, options);
       break;
     case "tex":
-      // renderTex sanitizes KaTeX output with PURIFY_OPTIONS.
-      html = renderTex(source);
+      // renderTex sanitizes KaTeX and local image output with PURIFY_OPTIONS.
+      html = await renderTex(source, options);
       break;
     case "mathml":
       // renderMathml sanitizes the source with the MathML profile.

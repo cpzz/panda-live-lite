@@ -207,6 +207,8 @@
   padding: 13px 16px;
   border: 1px solid var(--border);
   border-radius: 4px;
+  /* Shiki emits an inline background color; override it with the app theme. */
+  background: var(--code-bg) !important;
   overflow: auto;
   line-height: 1.6;
   /* 自然宽度：短代码块贴合内容；超宽时由 max-width 截断并内部滚动。 */
