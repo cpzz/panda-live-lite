@@ -189,6 +189,8 @@ export function TabBar({
     });
   };
 
+  if (documents.length === 0) return null;
+
   return (
     <div className="tabstrip">
       {documents.length > 0 && (

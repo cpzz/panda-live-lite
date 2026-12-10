@@ -63,6 +63,7 @@ import {
 } from "./shared/untitled";
 import type { SelectionInfo } from "./source/codemirror";
 import { documentPathKey, joinDocumentPath, normalizeDocumentPath } from "./utils/paths";
+import { activePathAfterClose } from "./utils/tabs";
 import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
 import "./App.css";
@@ -1076,8 +1077,9 @@ function Main() {
   );
 
   const closeTab = async (path: string): Promise<void> => {
-    const document = documents.find((item) => item.path === path);
-    if (document?.locked) return;
+    const closedIndex = documents.findIndex((item) => item.path === path);
+    const document = documents[closedIndex];
+    if (!document || document.locked) return;
     const state = docStates.get(path);
     let pathToClose = path;
     if (isDirty(state)) {
@@ -1101,7 +1103,9 @@ function Main() {
     const next = documents.filter((item) => !removedPaths.has(item.path));
     for (const removed of removedPaths) forgetDocumentRuntimeState(removed);
     setDocuments(next);
-    if (removedPaths.has(activePath)) setActivePath(next[0]?.path ?? "");
+    if (removedPaths.has(activePath)) {
+      setActivePath(closedIndex >= 0 ? activePathAfterClose(next, closedIndex) : next[0]?.path ?? "");
+    }
     setDocStates((previous) => {
       const updated = new Map(previous);
       removedPaths.forEach((removed) => updated.delete(removed));
@@ -1381,29 +1385,31 @@ function Main() {
           />
         )}
         <main ref={workspaceRef} className={`workspace mode-${mode}`} style={workspaceStyle}>
-          <div className="pane-tabstrip">
-            <TabBar
-              documents={displayDocuments}
-              activePath={activePath}
-              onSelect={setActivePath}
-              onClose={(path) => void closeTab(path)}
-              onCloseAll={() => void closeAllTabs()}
-              onToggleLock={toggleLock}
-              onReorder={reorderTabs}
-              trailing={
-                activePath && previewAvailable && activePreviewTarget?.kind !== "image" ? (
-                  <>
-                    <span className="tabstrip-divider" aria-hidden="true" />
-                    <ModeBar
-                      mode={mode}
-                      onModeChange={changeMode}
-                      previewAvailable={previewAvailable}
-                    />
-                  </>
-                ) : null
-              }
-            />
-          </div>
+          {displayDocuments.length > 0 && (
+            <div className="pane-tabstrip">
+              <TabBar
+                documents={displayDocuments}
+                activePath={activePath}
+                onSelect={setActivePath}
+                onClose={(path) => void closeTab(path)}
+                onCloseAll={() => void closeAllTabs()}
+                onToggleLock={toggleLock}
+                onReorder={reorderTabs}
+                trailing={
+                  activePath && previewAvailable && activePreviewTarget?.kind !== "image" ? (
+                    <>
+                      <span className="tabstrip-divider" aria-hidden="true" />
+                      <ModeBar
+                        mode={mode}
+                        onModeChange={changeMode}
+                        previewAvailable={previewAvailable}
+                      />
+                    </>
+                  ) : null
+                }
+              />
+            </div>
+          )}
           <div className="workspace-panes">
             <SourcePane
               ref={sourcePaneRef}

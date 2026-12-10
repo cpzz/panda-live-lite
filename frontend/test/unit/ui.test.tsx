@@ -542,7 +542,7 @@ describe("Lite viewer UI", () => {
     expect(tabs[1]?.classList.contains("drop-before")).toBe(false);
   });
 
-  it("hides tab actions entirely when no document is open", () => {
+  it("renders no tab strip when no document is open", () => {
     const element = mount(
       <TabBar
         documents={[]}
@@ -552,11 +552,15 @@ describe("Lite viewer UI", () => {
         onCloseAll={() => {}}
         onToggleLock={() => {}}
         onReorder={() => {}}
+        trailing={<span className="tab-test-trailing" />}
       />,
     );
 
+    expect(element.querySelector(".tabstrip")).toBeNull();
+    expect(element.querySelector(".tabstrip-tabs")).toBeNull();
     expect(element.querySelector(".tabstrip-actions")).toBeNull();
     expect(element.querySelector(".tab-all-button")).toBeNull();
+    expect(element.querySelector(".tab-test-trailing")).toBeNull();
     expect(document.querySelector(".tab-all-menu")).toBeNull();
   });
 
