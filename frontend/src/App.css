@@ -1666,3 +1666,68 @@ button {
   background: var(--accent);
   color: var(--surface);
 }
+
+/* Confirm dialog: compact, readable body copy with a semantic status icon. */
+.confirm-dialog.dialog,
+.confirm-dialog.modal {
+  width: min(420px, 92vw);
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 88vh;
+  resize: none;
+}
+
+.confirm-dialog-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 8px;
+}
+
+.confirm-dialog-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.confirm-dialog-icon.warning {
+  color: var(--warning-fg);
+}
+
+.confirm-dialog-icon.info {
+  color: var(--accent);
+}
+
+.confirm-dialog-copy {
+  min-width: 0;
+}
+
+.confirm-dialog-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.confirm-dialog-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 20px;
+}
+
+.confirm-dialog-actions .dialog-button {
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+}

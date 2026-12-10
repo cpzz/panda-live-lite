@@ -206,31 +206,20 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		a.closeAllHtmlPreviews()
 		return false
 	}
-	// Unsaved documents are handled by the renderer, which can still save them.
-	// Veto this first close and ask once; the renderer approves or cancels.
-	if unsaved > 0 {
-		if prompting {
-			return true // a prompt is already open; do not stack dialogs
-		}
-		a.mu.Lock()
-		a.quitPrompting = true
-		a.mu.Unlock()
-		if a.ctx != nil {
-			wailsruntime.EventsEmit(a.ctx, unsavedExitEvent, map[string]int{"count": unsaved})
-		}
-		return true
+	if prompting {
+		return true // a prompt is already open; do not stack dialogs
 	}
-	labels := closeDialogLabelsForLanguage(currentUILanguage())
-	confirmed, err := askQuestion(ctx, labels.Title, labels.Message)
-	if err != nil {
-		return false // a dialog failure must not trap the user in the app
+	// Every exit confirmation is drawn by the renderer so its typography and
+	// icon match the rest of the app. Veto this first close and ask once; the
+	// renderer saves/discards as needed, then approves or cancels the quit.
+	if a.ctx == nil {
+		return false // no way to reach the renderer: never trap the user in the app
 	}
-	if !confirmed {
-		return true
-	}
-	a.stopDocumentWatchers()
-	a.closeAllHtmlPreviews()
-	return false
+	a.mu.Lock()
+	a.quitPrompting = true
+	a.mu.Unlock()
+	wailsruntime.EventsEmit(a.ctx, unsavedExitEvent, map[string]int{"count": unsaved})
+	return true
 }
 
 // SetUnsavedCount tells the backend how many documents need a save decision

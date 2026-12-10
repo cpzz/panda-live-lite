@@ -429,6 +429,32 @@ func TestUnsavedExitState(t *testing.T) {
 	}
 }
 
+func TestBeforeCloseVetoesOnceAndNeverTrapsWithoutContext(t *testing.T) {
+	app := NewApp()
+	ctx := context.Background()
+
+	// No runtime context means the renderer cannot be asked: allow the close
+	// instead of trapping the user in the app.
+	if app.beforeClose(ctx) {
+		t.Fatal("beforeClose() should allow exit when the renderer is unreachable")
+	}
+
+	app.mu.Lock()
+	app.quitPrompting = true
+	app.mu.Unlock()
+	if !app.beforeClose(ctx) {
+		t.Fatal("beforeClose() should veto while a prompt is already open")
+	}
+
+	app.CancelQuit()
+	app.mu.Lock()
+	app.quitApproved = true
+	app.mu.Unlock()
+	if app.beforeClose(ctx) {
+		t.Fatal("beforeClose() should allow exit after approval")
+	}
+}
+
 func TestNormalizeChoiceButtons(t *testing.T) {
 	buttons, defaultButton, err := normalizeChoiceButtons(
 		[]string{" Overwrite ", "Reload", "Cancel"},

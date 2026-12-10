@@ -38,6 +38,7 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   CloseHtmlPreview: vi.fn(async () => undefined),
 }));
 
+import { confirmStore } from "../../src/services/confirm";
 import { SettingsStore } from "../../src/services/settings-store";
 import { installBridge } from "../../src/shared/bridge";
 
@@ -104,8 +105,7 @@ describe("window.panda bridge", () => {
     );
   });
 
-  it("delegates custom-button confirmations and fails safe", async () => {
-    const { ConfirmChoice } = await import("../../wailsjs/go/backend/App");
+  it("routes custom-button confirmations through the in-app dialog", async () => {
     const bridge = installBridge();
     expect(Object.keys(bridge.ui).sort()).toEqual([
       "approveQuit",
@@ -115,23 +115,21 @@ describe("window.panda bridge", () => {
       "setUnsavedCount",
     ]);
 
-    await expect(
-      bridge.ui.confirmChoice("Conflict", "Choose", {
-        buttons: ["Overwrite", "Reload"],
-        defaultButton: "Reload",
-      }),
-    ).resolves.toBe("Cancel");
-    expect(ConfirmChoice).toHaveBeenCalledWith(
-      "Conflict",
-      "Choose",
-      ["Overwrite", "Reload"],
-      "Reload",
-    );
-
-    vi.mocked(ConfirmChoice).mockRejectedValueOnce(new Error("dialog failed"));
-    await expect(
-      bridge.ui.confirmChoice("Conflict", "Choose", { buttons: ["Overwrite", "Reload"] }),
-    ).resolves.toBe("");
+    const pending = bridge.ui.confirmChoice("Conflict", "Choose", {
+      buttons: ["Overwrite", "Reload"],
+      defaultButton: "Reload",
+      tone: "warning",
+    });
+    expect(confirmStore.getState()).toMatchObject({
+      title: "Conflict",
+      message: "Choose",
+      buttons: ["Overwrite", "Reload"],
+      defaultButton: "Reload",
+      tone: "warning",
+    });
+    confirmStore.answer("Reload");
+    await expect(pending).resolves.toBe("Reload");
+    expect(confirmStore.getState()).toBeNull();
   });
 
   it("delegates document watch lifecycle", async () => {
@@ -185,22 +183,17 @@ describe("window.panda bridge", () => {
     expect(GetPendingOpenPaths).toHaveBeenCalled();
   });
 
-  it("routes confirmations to the native dialog and fails safe on error", async () => {
-    const { ConfirmAction } = await import("../../wailsjs/go/backend/App");
+  it("routes confirmations through the in-app dialog", async () => {
     const bridge = installBridge();
-    expect(Object.keys(bridge.ui).sort()).toEqual([
-      "approveQuit",
-      "cancelQuit",
-      "confirm",
-      "confirmChoice",
-      "setUnsavedCount",
-    ]);
+    const pending = bridge.ui.confirm("Title", "Message");
+    const request = confirmStore.getState();
+    expect(request).toMatchObject({ title: "Title", message: "Message", tone: "question" });
+    confirmStore.answer(request?.buttons[0] ?? "");
+    await expect(pending).resolves.toBe(true);
 
-    await expect(bridge.ui.confirm("Title", "Message")).resolves.toBe(true);
-    expect(ConfirmAction).toHaveBeenCalledWith("Title", "Message");
-
-    vi.mocked(ConfirmAction).mockRejectedValueOnce(new Error("dialog failed"));
-    await expect(bridge.ui.confirm("Title", "Message")).resolves.toBe(false);
+    const declined = bridge.ui.confirm("Title", "Message");
+    confirmStore.answer(confirmStore.getState()?.buttons[1] ?? "");
+    await expect(declined).resolves.toBe(false);
   });
 
   it("reads file metadata as a nullable value", async () => {

@@ -21,6 +21,7 @@ Panda Live Lite is a local text reader and editor with full Markdown rendering (
 - **Find** — the find/replace widget floats at the top-right of the pane as a rounded card and never steals a document row. `Ctrl+F` opens the read-only preview find bar; in edit and split modes the widget uses Lucide icon buttons, with `Ctrl+F` showing the find row and `Ctrl+H` showing both find and replace rows. It supports case-sensitive, whole-word and regex matching, previous/next match, replace and replace all; read-only files hide the replace row.
 - **Settings** — appearance, editor, math, privacy and about; changes apply immediately.
 - **Bilingual UI** — Simplified Chinese and English.
+- **Confirmation dialogs** — Save conflicts, unsaved changes, close and quit prompts are all drawn in-app instead of using native message boxes: 15px title, 13px body and 13px buttons, with a question icon for neutral choices and a triangle warning for potentially destructive ones. Enter confirms; Escape cancels.
 
 ## Scope
 

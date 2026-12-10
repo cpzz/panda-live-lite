@@ -6,6 +6,8 @@
  * that changed on disk since it was read.
  */
 import * as goMain from "../../wailsjs/go/backend/App";
+import { t } from "../i18n";
+import { confirmStore, type ConfirmTone } from "../services/confirm";
 
 export interface PandaBridge {
   settings: {
@@ -72,11 +74,13 @@ export interface PandaBridge {
   };
 }
 
-/** Options for a native dialog with custom button labels. */
+/** Options for an in-app dialog with custom button labels. */
 export interface ConfirmChoiceOptions {
   buttons: string[];
   /** Defaults to the last (cancel) button. */
   defaultButton?: string;
+  /** Semantic icon; defaults to question. */
+  tone?: ConfirmTone;
 }
 
 /** Metadata for an open Markdown document or image, supplied by the Go backend. */
@@ -247,24 +251,25 @@ function createBridge(): PandaBridge {
     },
     ui: {
       async confirm(title, message) {
-        try {
-          return await goMain.ConfirmAction(title, message);
-        } catch {
-          return false; // a dialog failure must never trigger a destructive action
-        }
+        const confirmLabel = t("确定");
+        const choice = await confirmStore.ask({
+          title,
+          message,
+          buttons: [confirmLabel, t("取消")],
+          defaultButton: t("取消"),
+          tone: "question",
+        });
+        return choice === confirmLabel;
       },
       async confirmChoice(title, message, options) {
         const fallback = options.buttons[options.buttons.length - 1] ?? "";
-        try {
-          return await goMain.ConfirmChoice(
-            title,
-            message,
-            options.buttons,
-            options.defaultButton ?? fallback,
-          );
-        } catch {
-          return ""; // an unavailable dialog is always treated as cancel
-        }
+        return confirmStore.ask({
+          title,
+          message,
+          buttons: options.buttons,
+          defaultButton: options.defaultButton ?? fallback,
+          tone: options.tone ?? "question",
+        });
       },
       async setUnsavedCount(count) {
         await goMain.SetUnsavedCount(count);

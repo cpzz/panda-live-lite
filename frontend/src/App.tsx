@@ -9,6 +9,7 @@ import {
   WindowMinimise,
   WindowToggleMaximise,
 } from "../wailsjs/runtime/runtime";
+import { ConfirmDialog } from "./app/ConfirmDialog";
 import { Icon, PandaMark } from "./app/icons";
 import {
   DEFAULT_VIEW_MODE,
@@ -350,7 +351,7 @@ function Main() {
           const choice = await bridge.ui.confirmChoice(
             t("文件已被外部修改"),
             t("「{0}」要覆盖还是重新载入？", baseName(path)),
-            { buttons: [overwrite, reload], defaultButton: reload },
+            { buttons: [overwrite, reload], defaultButton: reload, tone: "warning" },
           );
           if (choice === overwrite) return saveDocument(path, { force: true });
           if (choice === reload) {
@@ -386,7 +387,7 @@ function Main() {
         .confirmChoice(
           t("文件已被外部修改"),
           t("「{0}」要覆盖还是重新载入？", baseName(path)),
-          { buttons: [overwrite, reload], defaultButton: reload },
+          { buttons: [overwrite, reload], defaultButton: reload, tone: "warning" },
         )
         .then((choice) => {
           conflictPromptRef.current.delete(key);
@@ -603,13 +604,29 @@ function Main() {
     if (typeof runtime === "undefined") return;
     const off = EventsOn(unsavedExitEvent, (payload: { count?: unknown }) => {
       const count = typeof payload?.count === "number" ? payload.count : dirtyCount;
+      const cancel = t("取消");
+      if (count <= 0) {
+        void bridge.ui
+          .confirmChoice(t("退出应用"), t("确定要退出 Panda Live Lite 吗？"), {
+            buttons: [t("确定"), cancel],
+            defaultButton: cancel,
+          })
+          .then((choice) => {
+            if (choice !== t("确定")) {
+              void bridge.ui.cancelQuit();
+              return;
+            }
+            void bridge.ui.approveQuit();
+          });
+        return;
+      }
       const save = t("保存并关闭");
       const discard = t("放弃修改");
-      const cancel = t("取消");
       void bridge.ui
         .confirmChoice(t("退出应用"), t("有 {0} 个文档未保存，是否保存？", count), {
           buttons: [save, discard, cancel],
           defaultButton: cancel,
+          tone: "warning",
         })
         .then(async (choice) => {
           if (choice === save) {
@@ -865,7 +882,7 @@ function Main() {
       const choice = await bridge.ui.confirmChoice(
         t("未保存的修改"),
         t("「{0}」有未保存的修改，是否保存？", document?.name ?? baseName(path)),
-        { buttons: [save, discard, cancel], defaultButton: cancel },
+        { buttons: [save, discard, cancel], defaultButton: cancel, tone: "warning" },
       );
       if (choice === save) {
         if (!(await saveDocument(path))) return;
@@ -901,7 +918,7 @@ function Main() {
       const choice = await bridge.ui.confirmChoice(
         t("未保存的修改"),
         t("有 {0} 个文档未保存，是否保存？", dirtyPaths.length),
-        { buttons: [save, discard, cancel], defaultButton: cancel },
+        { buttons: [save, discard, cancel], defaultButton: cancel, tone: "warning" },
       );
       if (choice === save) {
         for (const path of dirtyPaths) {
@@ -1228,6 +1245,8 @@ function Main() {
         cursor={mode === "preview" || activePreviewTarget?.kind === "image" ? null : selection}
         zoomControls={standaloneZoom.enabled ? standaloneZoom : pageZoom.enabled ? pageZoom : null}
       />
+
+      <ConfirmDialog />
 
       {settingsOpen && (
         <SettingsDialog
