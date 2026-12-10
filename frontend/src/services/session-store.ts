@@ -6,6 +6,8 @@
  */
 import type { PandaBridge } from "../shared/bridge";
 import { EMPTY_SESSION, parseSession, type SessionState } from "../shared/session";
+import { isUntitledPath } from "../shared/untitled";
+import { documentPathKey } from "../utils/paths";
 
 export interface RestoredSession {
   session: SessionState;
@@ -42,8 +44,20 @@ export async function restoreSession(
   );
   const rootPaths = rootChecks.filter((path) => path !== "");
 
+  const draftsByPath = new Map<string, (typeof session.drafts)[number]>(
+    session.drafts.map((draft) => [documentPathKey(draft.path), draft]),
+  );
   const documentChecks = await Promise.all(
     session.documents.map(async (document) => {
+      if (isUntitledPath(document.path)) {
+        const draft = draftsByPath.get(documentPathKey(document.path));
+        return {
+          document: draft
+            ? { ...document, name: draft.name, locked: draft.locked, lockOrder: draft.lockOrder }
+            : document,
+          text: draft?.content ?? "",
+        };
+      }
       try {
         const text = await bridge.fs.readText(document.path);
         return { document, text };

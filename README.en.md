@@ -22,6 +22,8 @@ Panda Live Lite is a local text reader and editor with full Markdown rendering (
 - **Settings** — appearance, editor, math, privacy and about; changes apply immediately.
 - **Bilingual UI** — Simplified Chinese and English.
 - **Confirmation dialogs** — Save conflicts, unsaved changes, close and quit prompts are all drawn in-app instead of using native message boxes: 15px title, 13px body and 13px buttons, with a question icon for neutral choices and a triangle warning for potentially destructive ones. Enter confirms; Escape cancels.
+- **New document** — the workspace toolbar New button opens a dialog to type a full file name (extension included). A fixed slot next to the name field shows a read-only type tag only when the extension is recognized by Shiki (e.g. JSON, Rust); a bare name gets `.md` appended, while an unrecognized extension is preserved and edited as plain text. Neither case shows a type tag. The save location is a dropdown listing workspace folders, with Browse available to add other folders. Files are created exclusively so existing documents are never overwritten. Escape closes the dialog.
+- **Untitled document** — `Ctrl+N` opens an in-memory untitled Markdown tab, matching panda-live. The first save asks for a directory and creates `untitled.md`, `untitled-2.md`, ... exclusively so existing files are never overwritten. Untitled content is stored in the session and restored on restart.
 
 ## Scope
 

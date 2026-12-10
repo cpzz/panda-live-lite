@@ -27,6 +27,18 @@ export function ConfirmDialog() {
     dialogRef.current?.focus();
   }, [request]);
 
+  useEffect(() => {
+    if (!request) return;
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      confirmStore.cancel();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [request]);
+
   if (!request) return null;
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {

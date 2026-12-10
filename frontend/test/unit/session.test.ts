@@ -57,6 +57,33 @@ describe("Lite session schema", () => {
     expect(parsed.activePath).toBe("C:\\docs\\a.md");
   });
 
+  it("sanitizes untitled drafts and drops those without a tab", () => {
+    const parsed = parseSession({
+      documents: [
+        { path: "untitled:/untitled.md", name: "untitled.md", locked: false },
+        { path: "C:\\docs\\a.md", name: "a.md", locked: false },
+      ],
+      drafts: [
+        { path: "untitled:/untitled.md", name: "untitled.md", content: "draft", locked: true, lockOrder: 2 },
+        { path: "untitled:/missing.md", name: "missing.md", content: "orphan", locked: false },
+        { path: "C:\\docs\\a.md", name: "a.md", content: "not a draft", locked: false },
+        null,
+      ],
+      activePath: "untitled:/untitled.md",
+    });
+
+    expect(parsed.drafts).toEqual([
+      {
+        path: "untitled:/untitled.md",
+        name: "untitled.md",
+        content: "draft",
+        locked: true,
+        lockOrder: 2,
+      },
+    ]);
+    expect(parsed.activePath).toBe("untitled:/untitled.md");
+  });
+
   it("collapses path variants of the same file into one tab", () => {
     const parsed = parseSession({
       documents: [
@@ -108,6 +135,18 @@ describe("Lite session schema", () => {
     expect(snapshot.activePath).toBe("b.md");
     expect(maxLockOrder(snapshot.documents)).toBe(2);
   });
+
+  it("keeps untitled content in a session snapshot", () => {
+    const snapshot = buildSession({
+      rootPaths: [],
+      documents: [{ path: "untitled:/untitled.md", name: "untitled.md", locked: false }],
+      activePath: "untitled:/untitled.md",
+      drafts: [
+        { path: "untitled:/untitled.md", name: "untitled.md", content: "# draft", locked: false },
+      ],
+    });
+    expect(snapshot.drafts.map((draft) => draft.content)).toEqual(["# draft"]);
+  });
 });
 
 describe("Lite session store", () => {
@@ -149,6 +188,7 @@ describe("Lite session store", () => {
           modifiedAt: 0,
         })),
         writeText: vi.fn(async () => ({ hash: "hash-2", size: 0, modifiedAt: 0 })),
+        createDocument: vi.fn(async () => ({ hash: "hash-2", size: 0, modifiedAt: 0 })),
         watchDocument: vi.fn(async () => "watch-1"),
         unwatchDocument: vi.fn(async () => undefined),
       },
@@ -168,6 +208,51 @@ describe("Lite session store", () => {
     expect(result.session.activePath).toBe("C:\\docs\\a.md");
     expect(result.contents.get("C:\\docs\\a.md")).toBe("# C:\\docs\\a.md");
     expect(result.contents.has("C:\\docs\\gone.md")).toBe(false);
+  });
+
+  it("restores untitled drafts without reading them from disk", async () => {
+    const readText = vi.fn(async (path: string) => `disk:${path}`);
+    const bridge = bridgeWith({
+      fs: {
+        openFile: vi.fn(async () => ""),
+        openDirectory: vi.fn(async () => ""),
+        readText,
+        readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
+        readDocument: vi.fn(async () => ({
+          content: "",
+          hash: "hash",
+          eol: "lf",
+          bom: false,
+          encoding: "utf-8",
+          readOnly: false,
+          size: 0,
+          modifiedAt: 0,
+        })),
+        writeText: vi.fn(async () => ({ hash: "hash", size: 0, modifiedAt: 0 })),
+        createDocument: vi.fn(async () => ({ hash: "hash", size: 0, modifiedAt: 0 })),
+        listDirectory: vi.fn(async () => []),
+        stat: vi.fn(async () => null),
+        classifyDroppedPaths: vi.fn(async () => []),
+        watchDocument: vi.fn(async () => "watch-1"),
+        unwatchDocument: vi.fn(async () => undefined),
+      },
+    });
+    const session = parseSession({
+      documents: [
+        { path: "untitled:/untitled.md", name: "untitled.md", locked: false },
+        { path: "C:\\docs\\a.md", name: "a.md", locked: false },
+      ],
+      drafts: [
+        { path: "untitled:/untitled.md", name: "untitled.md", content: "draft body", locked: false },
+      ],
+      activePath: "untitled:/untitled.md",
+    });
+
+    const result = await restoreSession(bridge, session);
+    expect(readText).not.toHaveBeenCalledWith("untitled:/untitled.md");
+    expect(result.contents.get("untitled:/untitled.md")).toBe("draft body");
+    expect(result.contents.get("C:\\docs\\a.md")).toBe("disk:C:\\docs\\a.md");
+    expect(result.session.activePath).toBe("untitled:/untitled.md");
   });
 
   it("saves through the bridge without propagating errors", async () => {

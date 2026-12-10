@@ -3,6 +3,7 @@
  * document. Persisted as JSON under the user config dir by the Go backend.
  * Untrusted payloads are sanitized so a damaged session.json cannot break startup.
  */
+import { isUntitledPath } from "./untitled";
 import { documentPathKey, normalizeDocumentPath } from "../utils/paths";
 
 export interface SessionDocument {
@@ -12,11 +13,21 @@ export interface SessionDocument {
   lockOrder?: number;
 }
 
+/** In-memory content of an untitled document, restored at startup like a draft. */
+export interface SessionDraft {
+  path: string;
+  name: string;
+  content: string;
+  locked: boolean;
+  lockOrder?: number;
+}
+
 export interface SessionState {
   schemaVersion: number;
   rootPaths: string[];
   documents: SessionDocument[];
   activePath: string;
+  drafts: SessionDraft[];
 }
 
 export const SESSION_SCHEMA_VERSION = 1;
@@ -26,6 +37,7 @@ export const EMPTY_SESSION: SessionState = {
   rootPaths: [],
   documents: [],
   activePath: "",
+  drafts: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +82,28 @@ export function parseSession(raw: unknown): SessionState {
       documents.push({ path, name, locked: item.locked === true, lockOrder });
     }
   }
+  const drafts: SessionDraft[] = [];
+  if (Array.isArray(raw.drafts)) {
+    for (const item of raw.drafts) {
+      if (!isRecord(item)) continue;
+      const path = normalizeDocumentPath(cleanPath(item.path));
+      const name = cleanPath(item.name);
+      if (!isUntitledPath(path) || !name) continue;
+      const lockOrder = typeof item.lockOrder === "number" && Number.isFinite(item.lockOrder)
+        ? Math.max(1, Math.floor(item.lockOrder))
+        : undefined;
+      if (drafts.some((draft) => documentPathKey(draft.path) === documentPathKey(path))) continue;
+      drafts.push({
+        path,
+        name,
+        content: typeof item.content === "string" ? item.content : "",
+        locked: item.locked === true,
+        lockOrder,
+      });
+    }
+  }
+  const documentKeys = new Set(documents.map((document) => documentPathKey(document.path)));
+  const validDrafts = drafts.filter((draft) => documentKeys.has(documentPathKey(draft.path)));
   const documentsByPath = new Map(
     documents.map((document) => [documentPathKey(document.path), document]),
   );
@@ -81,6 +115,7 @@ export function parseSession(raw: unknown): SessionState {
     rootPaths,
     documents,
     activePath,
+    drafts: validDrafts,
   };
 }
 
@@ -89,12 +124,14 @@ export function buildSession(args: {
   rootPaths: string[];
   documents: Array<{ path: string; name: string; locked: boolean; lockOrder?: number }>;
   activePath: string;
+  drafts?: SessionDraft[];
 }): SessionState {
   return parseSession({
     schemaVersion: SESSION_SCHEMA_VERSION,
     rootPaths: args.rootPaths,
     documents: args.documents,
     activePath: args.activePath,
+    drafts: args.drafts ?? [],
   });
 }
 

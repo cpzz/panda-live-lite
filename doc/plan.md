@@ -16,6 +16,8 @@
 - 后续迭代（2026-12-09）新增页面级预览：位图（PNG/JPG/JPEG/GIF/WEBP/BMP/ICO）只读显示且不显示模式按钮组；HTML（HTML/HTM/XHTML）通过后端回环 HTTP 服务在沙箱 iframe 中渲染完整页面并保留编辑/分栏，iframe 铺满预览区，自带 `data-theme` 样式的文档经 postMessage 跟随应用主题；Markdown、HTML 与位图采用页面整体 CSS 缩放（整页重排），沿用自然尺寸与页宽取较小者、默认/页宽与状态栏缩放控件。SVG 保持可编辑文本 + 独立预览。
 - 后续迭代（2026-12-10）状态栏信息分组：缩放组移到保存状态之后、光标行列之前，行数与文件大小成组且两者间无分隔符；状态栏字号由 12px 调为 11px。
 - 后续迭代（2026-12-10）确认对话框全部自绘：新增 `confirmStore` 与 `ConfirmDialog`，`bridge.ui.confirm` / `confirmChoice` 由原生消息框改为前端 Promise 驱动；标题 15px、正文/按钮 13px，按语义使用问号或三角警告图标；退出钩子（含无未保存文档场景）改为 emit 事件交给前端，原生对话框绑定保留兼容。
+- 后续迭代（2026-12-10）新建文档：工作区工具栏「新建」按钮打开自绘 `NewDocumentDialog`，直接填写完整名称（可含扩展名），名称栏后预留固定尺寸的类型标签槽以避免显示/隐藏时布局跳动；仅扩展名命中 Shiki 映射时显示具体识别语言（如 JSON、Rust），无扩展名自动补 `.md`、未识别扩展名原样保留并按纯文本编辑，两种情况都不显示类型标签。保存位置改为下拉栏，列出工作区目录并支持浏览添加其他目录；对话框支持 `Esc` 关闭，确认对话框在窗口级捕获 `Esc` 并取消；后端 `CreateDocument` 用 `O_CREATE|O_EXCL` 独占创建空文件并返回状态，已存在时返回 `E_FILE_EXISTS` 由前端提示改名；创建后刷新文件树、打开文档并切到编辑模式。后端 `isEditableTextPath` 将非图片路径（含无扩展名与未知扩展名）按纯文本读写，使未识别扩展名文件仍可编辑。语言显示名映射由 Shiki `bundledLanguagesInfo` 生成到 `frontend/src/shared/shiki-languages.json`。
+- 后续迭代（2026-12-10）未命名文档：`Ctrl+N` 改为按 panda-live 方式创建内存未命名 Markdown 标签（不写盘），工具栏按钮仍打开新建对话框。虚拟路径 `untitled:/<name>` 仅作渲染层标识，所有后端文件操作以 `isUntitledPath` 排除；首次保存选择目录后以 `CreateDocument` 独占创建 `untitled.md` / `untitled-2.md`，再写入内容并迁移标签、编辑器状态、模式与监视器。session 新增 `drafts` 保存未命名文档内容与标签状态，`restoreSession` 在启动时还原；未命名文档关闭或保存后草稿随文档列表移除。
 - 保留：KaTeX 数学（含宏定义、单美元内联公式）、MathML、代码高亮（Shiki 白名单按需加载）、标题 slug 锚点与页内跳转、GFM 表格/任务列表。
 - 不识别 shebang：Markdown 仍按 `.md` / `.markdown` 扩展名判定，其他文本格式按 Shiki 扩展名映射判定。
 - 设置窗口保留：外观、编辑器、数学、隐私、关于（编辑器分区为后续迭代新增）。

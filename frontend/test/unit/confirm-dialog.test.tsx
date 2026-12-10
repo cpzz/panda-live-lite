@@ -116,7 +116,7 @@ describe("ConfirmDialog", () => {
     expect(container?.querySelector(".confirm-dialog")).toBeNull();
   });
 
-  it("treats Escape as the cancel button", async () => {
+  it("treats Escape as the cancel button even when focus is outside the dialog", async () => {
     mount();
     let pending: Promise<string> = Promise.resolve("");
     act(() => {
@@ -128,12 +128,12 @@ describe("ConfirmDialog", () => {
         tone: "question",
       });
     });
-    const dialog = container?.querySelector(".confirm-dialog") as HTMLDivElement;
     act(() => {
-      dialog.dispatchEvent(
+      window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
     });
     await expect(pending).resolves.toBe("Cancel");
+    expect(container?.querySelector(".confirm-dialog")).toBeNull();
   });
 });

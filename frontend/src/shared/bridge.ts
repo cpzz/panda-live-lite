@@ -26,6 +26,8 @@ export interface PandaBridge {
     readDocument(path: string): Promise<MarkdownDocument>;
     /** Write text back to disk; rejects with an E_FILE_CHANGED error on conflict. */
     writeText(request: WriteTextRequest): Promise<WriteResult>;
+    /** Create a new empty document; rejects with E_FILE_EXISTS if the path is taken. */
+    createDocument(path: string): Promise<WriteResult>;
     /** File size and modification time; null when the path is unavailable. */
     stat(path: string): Promise<FileStat | null>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
@@ -190,6 +192,9 @@ function createBridge(): PandaBridge {
           request.baseHash,
           request.eol,
         );
+      },
+      createDocument(path) {
+        return goMain.CreateDocument(path);
       },
       readImage(path) {
         return goMain.ReadImageFile(path);

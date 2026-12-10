@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { localeTag, t } from "../i18n";
 import type { FileStat } from "../shared/bridge";
+import { isUntitledPath } from "../shared/untitled";
 import { VIEWER_ZOOM_MAX, VIEWER_ZOOM_MIN, type ViewerZoomMode } from "../shared/viewer-zoom";
 import { Icon } from "./icons";
 import type { OpenDocument } from "./TabBar";
@@ -141,7 +142,7 @@ export function StatusBar({
   return (
     <footer className="statusbar">
       <span className="status-path" title={document?.path ?? ""}>
-        {document?.path || t("未打开文件")}
+        {document ? (isUntitledPath(document.path) ? document.name : document.path) : t("未打开文件")}
       </span>
       <div className="status-right">
         {dirty && <span className="status-state unsaved">{t("未保存")}</span>}

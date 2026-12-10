@@ -399,3 +399,11 @@ func shikiLanguageForPath(path string) string {
 func isShikiPath(path string) bool {
 	return shikiLanguageForPath(path) != ""
 }
+
+// isEditableTextPath reports whether a path can be edited as a text document.
+// Shiki-supported extensions keep their syntax language; every other path
+// except a binary image is edited as plain text. This lets a new document keep
+// a name without an extension (or with a custom one) and still be reopened.
+func isEditableTextPath(path string) bool {
+	return isShikiPath(path) || !isImagePath(path)
+}

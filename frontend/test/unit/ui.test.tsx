@@ -627,8 +627,10 @@ describe("Lite viewer UI", () => {
         activePath=""
         onOpenFile={() => {}}
         onOpenFileDialog={() => {}}
+        onNewDocument={() => {}}
         onAddRoot={() => {}}
         onRemoveRoot={() => {}}
+        refreshToken={0}
       />,
     );
     await act(async () => {
@@ -638,7 +640,7 @@ describe("Lite viewer UI", () => {
     const toolbarLabels = [...element.querySelectorAll(".workspace-toolbar button")].map((button) =>
       button.getAttribute("aria-label"),
     );
-    expect(toolbarLabels).toEqual(["打开文件", "添加文件夹"]);
+    expect(toolbarLabels).toEqual(["新建文档", "打开文件", "添加文件夹"]);
     expect(element.querySelector(".folder-select")?.querySelectorAll("option")).toHaveLength(3);
     expect(
       [...element.querySelectorAll(".tree-row")].some(
@@ -660,8 +662,10 @@ describe("Lite viewer UI", () => {
         activePath=""
         onOpenFile={() => {}}
         onOpenFileDialog={() => {}}
+        onNewDocument={() => {}}
         onAddRoot={() => {}}
         onRemoveRoot={() => {}}
+        refreshToken={0}
       />,
     );
 
@@ -681,10 +685,12 @@ describe("Lite viewer UI", () => {
         activePath=""
         onOpenFile={() => {}}
         onOpenFileDialog={() => {}}
+        onNewDocument={() => {}}
         onAddRoot={() => {}}
         onRemoveRoot={(path) => {
           removed = path;
         }}
+        refreshToken={0}
       />,
     );
     await act(async () => {

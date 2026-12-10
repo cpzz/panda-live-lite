@@ -9,8 +9,11 @@ interface FileTreeProps {
   activePath: string;
   onOpenFile(path: string): void;
   onOpenFileDialog(): void;
+  onNewDocument(): void;
   onAddRoot(): void;
   onRemoveRoot(path: string): void;
+  /** Increment to reload all workspace directories after an external change. */
+  refreshToken: number;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -66,8 +69,10 @@ export function FileTree({
   activePath,
   onOpenFile,
   onOpenFileDialog,
+  onNewDocument,
   onAddRoot,
   onRemoveRoot,
+  refreshToken,
 }: FileTreeProps) {
   const [children, setChildren] = useState<Map<string, DirectoryEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -75,6 +80,7 @@ export function FileTree({
   const [error, setError] = useState("");
   const loadedRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastRefreshRef = useRef(refreshToken);
 
   const loadDirectory = useCallback(
     async (path: string, force = false): Promise<void> => {
@@ -169,6 +175,12 @@ export function FileTree({
     [loadDirectory],
   );
 
+  useEffect(() => {
+    if (lastRefreshRef.current === refreshToken) return;
+    lastRefreshRef.current = refreshToken;
+    for (const root of rootPaths) void refreshRoot(root);
+  }, [refreshToken, refreshRoot, rootPaths]);
+
   const toggle = (path: string): void => {
     const next = new Set(expanded);
     if (next.has(path)) next.delete(path);
@@ -244,6 +256,15 @@ export function FileTree({
           ))}
         </select>
         <div className="toolbar-actions">
+          <button
+            type="button"
+            className="icon-button toolbar-icon"
+            aria-label={t("新建文档")}
+            title={t("新建文档")}
+            onClick={onNewDocument}
+          >
+            <Icon name="file-plus" size={16} />
+          </button>
           <button
             type="button"
             className="icon-button toolbar-icon"

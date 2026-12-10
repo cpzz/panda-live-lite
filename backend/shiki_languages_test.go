@@ -30,3 +30,16 @@ func TestShikiLanguageForPath(t *testing.T) {
 		}
 	}
 }
+
+func TestIsEditableTextPath(t *testing.T) {
+	for _, path := range []string{"readme.md", "notes", "notes.custom", ".gitignore", "shape.svg", "photo.svg"} {
+		if !isEditableTextPath(path) {
+			t.Errorf("isEditableTextPath(%q) = false, want true", path)
+		}
+	}
+	for _, path := range []string{"photo.png", "icon.ico", "animation.gif"} {
+		if isEditableTextPath(path) {
+			t.Errorf("isEditableTextPath(%q) = true, want false", path)
+		}
+	}
+}

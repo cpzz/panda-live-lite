@@ -19,6 +19,7 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
     modifiedAt: 0,
   })),
   WriteMarkdownDocument: vi.fn(async () => ({ hash: "hash-2", size: 3, modifiedAt: 1 })),
+  CreateDocument: vi.fn(async () => ({ hash: "empty-hash", size: 0, modifiedAt: 2 })),
   StatFile: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
@@ -53,6 +54,7 @@ describe("window.panda bridge", () => {
     const bridge = installBridge();
     expect(Object.keys(bridge.fs).sort()).toEqual([
       "classifyDroppedPaths",
+      "createDocument",
       "listDirectory",
       "openDirectory",
       "openFile",
@@ -103,6 +105,17 @@ describe("window.panda bridge", () => {
       request.baseHash,
       request.eol,
     );
+  });
+
+  it("delegates exclusive document creation to the native binding", async () => {
+    const { CreateDocument } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+    await expect(bridge.fs.createDocument("D:\\notes\\new.md")).resolves.toEqual({
+      hash: "empty-hash",
+      size: 0,
+      modifiedAt: 2,
+    });
+    expect(CreateDocument).toHaveBeenCalledWith("D:\\notes\\new.md");
   });
 
   it("routes custom-button confirmations through the in-app dialog", async () => {

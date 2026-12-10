@@ -10,14 +10,12 @@ import (
 )
 
 func TestIsOpenablePathCoversImagesButNotSvgAsBitmap(t *testing.T) {
-	for _, name := range []string{"page.html", "page.htm", "page.xhtml", "main.ts", "photo.PNG", "icon.ICO"} {
+	for _, name := range []string{
+		"page.html", "page.htm", "page.xhtml", "main.ts", "photo.PNG", "icon.ICO",
+		"payload.exe", "report.pdf", "notes", "notes.custom",
+	} {
 		if !isOpenablePath(name) {
 			t.Errorf("isOpenablePath(%q) = false, want true", name)
-		}
-	}
-	for _, name := range []string{"payload.exe", "report.pdf"} {
-		if isOpenablePath(name) {
-			t.Errorf("isOpenablePath(%q) = true, want false", name)
 		}
 	}
 	if !isImagePath("diagram.svg") {

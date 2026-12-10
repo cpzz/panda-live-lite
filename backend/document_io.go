@@ -15,6 +15,7 @@ import (
 const (
 	errFileChanged         = "E_FILE_CHANGED: "
 	errEncodingUnsupported = "E_ENCODING_UNSUPPORTED: "
+	errFileExists          = "E_FILE_EXISTS: "
 )
 
 // MarkdownDocument is the editing view of a Markdown file: line-ending
@@ -138,8 +139,8 @@ func atomicWrite(path string, data []byte) error {
 // ReadMarkdownDocument reads a supported text file for editing and reports how
 // to write it back unchanged.
 func (a *App) ReadMarkdownDocument(path string) (MarkdownDocument, error) {
-	if !isShikiPath(path) {
-		return MarkdownDocument{}, errors.New("only Shiki-supported text files are supported")
+	if !isEditableTextPath(path) {
+		return MarkdownDocument{}, errors.New("only text files are supported")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -162,13 +163,41 @@ func (a *App) ReadMarkdownDocument(path string) (MarkdownDocument, error) {
 	}, nil
 }
 
+// CreateDocument creates a new empty editable text file at path. Creation is
+// exclusive so an existing document can never be clobbered by a new-document
+// action; the renderer reports E_FILE_EXISTS and lets the user pick another name.
+func (a *App) CreateDocument(path string) (WriteResult, error) {
+	if !isEditableTextPath(path) {
+		return WriteResult{}, errors.New("only text files are supported")
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return WriteResult{}, errors.New(errFileExists + "file already exists")
+		}
+		return WriteResult{}, err
+	}
+	if err := file.Close(); err != nil {
+		return WriteResult{}, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	return WriteResult{
+		Hash:       sha256Hex(nil),
+		Size:       0,
+		ModifiedAt: info.ModTime().UnixMilli(),
+	}, nil
+}
+
 // WriteMarkdownDocument replaces a supported text file with content. baseHash is the hash of the
 // bytes the editor loaded; when it no longer matches the file on disk another
 // program wrote in the meantime, so the write is refused and the renderer asks
 // the user whether to overwrite. An empty eol keeps the detected line ending.
 func (a *App) WriteMarkdownDocument(path, content, baseHash, eol string) (WriteResult, error) {
-	if !isShikiPath(path) {
-		return WriteResult{}, errors.New("only Shiki-supported text files are supported")
+	if !isEditableTextPath(path) {
+		return WriteResult{}, errors.New("only text files are supported")
 	}
 	existing, readErr := os.ReadFile(path)
 	hasExisting := readErr == nil

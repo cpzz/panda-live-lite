@@ -70,13 +70,28 @@ func TestReadMarkdownDocumentMarksUnsupportedEncodingReadOnly(t *testing.T) {
 	}
 }
 
-func TestReadMarkdownDocumentRejectsUnsupportedFile(t *testing.T) {
+func TestReadMarkdownDocumentRejectsBitmapFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "payload.exe")
-	writeTestFile(t, path, "MZ")
+	path := filepath.Join(dir, "photo.png")
+	writeTestFile(t, path, "not text")
 
 	if _, err := NewApp().ReadMarkdownDocument(path); err == nil {
-		t.Fatal("ReadMarkdownDocument() expected error for unsupported file")
+		t.Fatal("ReadMarkdownDocument() expected error for a bitmap file")
+	}
+}
+
+func TestReadMarkdownDocumentAcceptsPlainTextNames(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"notes", "notes.custom", ".gitignore"} {
+		path := filepath.Join(dir, name)
+		writeTestFile(t, path, "plain text\n")
+		doc, err := NewApp().ReadMarkdownDocument(path)
+		if err != nil {
+			t.Fatalf("ReadMarkdownDocument(%q) error = %v", name, err)
+		}
+		if doc.Content != "plain text\n" {
+			t.Errorf("ReadMarkdownDocument(%q) content = %q", name, doc.Content)
+		}
 	}
 }
 
@@ -240,17 +255,35 @@ func TestWriteMarkdownDocumentRefusesUnsupportedEncoding(t *testing.T) {
 	}
 }
 
-func TestWriteMarkdownDocumentRejectsUnsupportedFile(t *testing.T) {
+func TestWriteMarkdownDocumentRejectsBitmapFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "payload.exe")
-	writeTestFile(t, path, "MZ")
+	path := filepath.Join(dir, "photo.png")
+	writeTestFile(t, path, "not text")
 
 	if _, err := NewApp().WriteMarkdownDocument(path, "edit\n", "", ""); err == nil {
-		t.Fatal("WriteMarkdownDocument() expected error for unsupported file")
+		t.Fatal("WriteMarkdownDocument() expected error for a bitmap file")
 	}
 	data, _ := os.ReadFile(path)
-	if string(data) != "MZ" {
+	if string(data) != "not text" {
 		t.Errorf("file = %q, want it untouched", string(data))
+	}
+}
+
+func TestWriteMarkdownDocumentAcceptsPlainTextName(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes")
+	writeTestFile(t, path, "plain text\n")
+
+	doc, err := NewApp().ReadMarkdownDocument(path)
+	if err != nil {
+		t.Fatalf("ReadMarkdownDocument() error = %v", err)
+	}
+	if _, err := NewApp().WriteMarkdownDocument(path, "changed\n", doc.Hash, doc.Eol); err != nil {
+		t.Fatalf("WriteMarkdownDocument() error = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "changed\n" {
+		t.Errorf("file = %q, error = %v, want changed text", string(data), err)
 	}
 }
 
@@ -278,5 +311,80 @@ func TestWriteMarkdownDocumentLeavesNoTemporaryFiles(t *testing.T) {
 			names = append(names, entry.Name())
 		}
 		t.Errorf("dir entries = %v, want only readme.md", names)
+	}
+}
+
+func TestCreateDocumentWritesEmptyFileAndReportsState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.md")
+
+	result, err := NewApp().CreateDocument(path)
+	if err != nil {
+		t.Fatalf("CreateDocument() error = %v", err)
+	}
+	if result.Size != 0 {
+		t.Errorf("Size = %d, want 0", result.Size)
+	}
+	if result.Hash != sha256Hex(nil) {
+		t.Errorf("Hash = %s, want %s", result.Hash, sha256Hex(nil))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read created file: %v", err)
+	}
+	if len(data) != 0 {
+		t.Errorf("created file has %d bytes, want 0", len(data))
+	}
+	doc, err := NewApp().ReadMarkdownDocument(path)
+	if err != nil {
+		t.Fatalf("ReadMarkdownDocument() error = %v", err)
+	}
+	if doc.Hash != result.Hash || doc.Content != "" {
+		t.Errorf("read back hash=%s content=%q, want %s and empty", doc.Hash, doc.Content, result.Hash)
+	}
+}
+
+func TestCreateDocumentRefusesToOverwriteExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.md")
+	writeTestFile(t, path, "# Keep me\n")
+
+	if _, err := NewApp().CreateDocument(path); err == nil ||
+		!strings.HasPrefix(err.Error(), errFileExists) {
+		t.Fatalf("CreateDocument() error = %v, want %s prefix", err, errFileExists)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read preserved file: %v", err)
+	}
+	if string(data) != "# Keep me\n" {
+		t.Errorf("existing file changed to %q", string(data))
+	}
+}
+
+func TestCreateDocumentAcceptsPlainTextNames(t *testing.T) {
+	for _, name := range []string{"notes", "notes.unknownext", ".gitignore"} {
+		path := filepath.Join(t.TempDir(), name)
+		if _, err := NewApp().CreateDocument(path); err != nil {
+			t.Errorf("CreateDocument(%q) error = %v", name, err)
+			continue
+		}
+		doc, err := NewApp().ReadMarkdownDocument(path)
+		if err != nil {
+			t.Errorf("ReadMarkdownDocument(%q) error = %v", name, err)
+			continue
+		}
+		if doc.Content != "" || doc.Size != 0 {
+			t.Errorf("created %q is not empty: content=%q size=%d", name, doc.Content, doc.Size)
+		}
+	}
+}
+
+func TestCreateDocumentRejectsBitmapFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "photo.png")
+	if _, err := NewApp().CreateDocument(path); err == nil {
+		t.Fatal("CreateDocument() should reject a bitmap path")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("bitmap file should not be created, stat error = %v", err)
 	}
 }

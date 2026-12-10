@@ -48,6 +48,17 @@ describe("status bar zoom controls", () => {
     expect(container?.querySelector(".status-zoom")).toBeNull();
   });
 
+  it("shows the display name for an untitled document", () => {
+    mount(
+      <StatusBar
+        {...props()}
+        document={{ path: "untitled:/untitled.md", name: "untitled.md", locked: false }}
+        dirty
+      />,
+    );
+    expect(container?.querySelector(".status-path")?.textContent).toBe("untitled.md");
+  });
+
   it("exposes zoom steps and default/fit-width actions", () => {
     const controls: StatusZoomControls = {
       zoom: 140,

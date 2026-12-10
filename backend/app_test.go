@@ -373,8 +373,8 @@ func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
 	}
 }
 
-func TestExtractEditableArgsFiltersUnsupportedFiles(t *testing.T) {
-	paths := extractOpenableArgs([]string{"--flag", "payload.exe", "notes.txt", "readme.md", "notes.MARKDOWN"})
+func TestExtractEditableArgsFiltersFlags(t *testing.T) {
+	paths := extractOpenableArgs([]string{"--flag", "notes.txt", "readme.md", "notes.MARKDOWN"})
 	if len(paths) != 3 {
 		t.Fatalf("expected 3 editable paths, got %d: %v", len(paths), paths)
 	}
@@ -387,7 +387,7 @@ func TestExtractEditableArgsFiltersUnsupportedFiles(t *testing.T) {
 
 func TestGetPendingOpenPathsDrainsQueue(t *testing.T) {
 	app := NewApp()
-	app.queueOpenPaths([]string{"first.md", "notes.txt", "ignored.exe"})
+	app.queueOpenPaths([]string{"first.md", "notes.txt"})
 
 	first := app.GetPendingOpenPaths()
 	if len(first) != 2 || filepath.Base(first[0]) != "first.md" || filepath.Base(first[1]) != "notes.txt" {

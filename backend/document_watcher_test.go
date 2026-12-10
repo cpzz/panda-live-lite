@@ -91,7 +91,7 @@ func TestWatchDocumentReusesWatcherForEquivalentPaths(t *testing.T) {
 
 func TestWatchDocumentRejectsUnsupportedFile(t *testing.T) {
 	app := NewApp()
-	if _, err := app.WatchDocument(filepath.Join(t.TempDir(), "payload.exe")); err == nil {
+	if _, err := app.WatchDocument(filepath.Join(t.TempDir(), "payload.png")); err == nil {
 		t.Fatal("WatchDocument() expected an error for an unsupported file")
 	}
 }

@@ -11,6 +11,7 @@ import {
 } from "../wailsjs/runtime/runtime";
 import { ConfirmDialog } from "./app/ConfirmDialog";
 import { Icon, PandaMark } from "./app/icons";
+import { NewDocumentDialog, type NewDocumentRequest } from "./app/NewDocumentDialog";
 import {
   DEFAULT_VIEW_MODE,
   ModeBar,
@@ -39,7 +40,7 @@ import { loadSession, restoreSession, saveSession } from "./services/session-sto
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
-import { shikiLanguageForPath } from "./shared/languages";
+import { editorLanguageForPath } from "./shared/languages";
 import { previewTargetForPath } from "./shared/preview-kind";
 import {
   elementScrollRatio,
@@ -52,8 +53,16 @@ import {
 } from "./shared/scroll";
 import { buildSession, maxLockOrder } from "./shared/session";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
+import {
+  DEFAULT_UNTITLED_NAME,
+  isUntitledPath,
+  makeUntitledPath,
+  nextUntitledName,
+  untitledName,
+  withNameOrdinal,
+} from "./shared/untitled";
 import type { SelectionInfo } from "./source/codemirror";
-import { documentPathKey, normalizeDocumentPath } from "./utils/paths";
+import { documentPathKey, joinDocumentPath, normalizeDocumentPath } from "./utils/paths";
 import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
 import "./App.css";
@@ -61,6 +70,7 @@ import "./App.css";
 const bridge: PandaBridge = installBridge();
 
 const fileChangedPrefix = "E_FILE_CHANGED: ";
+const fileExistsPrefix = "E_FILE_EXISTS: ";
 const encodingUnsupportedPrefix = "E_ENCODING_UNSUPPORTED: ";
 const unsavedExitEvent = "app:unsaved-exit";
 
@@ -144,6 +154,8 @@ function Main() {
   const [reloadTokens, setReloadTokens] = useState<Map<string, number>>(new Map());
   const [findToken, setFindToken] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newDocRequest, setNewDocRequest] = useState<NewDocumentRequest | null>(null);
+  const [treeRefreshToken, setTreeRefreshToken] = useState(0);
   const [dropActive, setDropActive] = useState(false);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
 
@@ -173,7 +185,7 @@ function Main() {
     [activePath],
   );
   const previewAvailable = !activePath || activePreviewTarget !== null;
-  const activeLanguage = useMemo(() => shikiLanguageForPath(activePath), [activePath]);
+  const activeLanguage = useMemo(() => editorLanguageForPath(activePath), [activePath]);
   const storedMode = viewModeForPath(modeByPath, activePath);
   const mode = previewAvailable ? storedMode : "source";
   const standaloneZoomKey = activePath
@@ -302,8 +314,107 @@ function Main() {
     [activePath],
   );
 
+  /** First save of an untitled tab: pick a directory, create exclusively, then migrate the tab. */
+  const saveUntitledDocument = useCallback(
+    async (path: string): Promise<string | null> => {
+      const state = docStatesRef.current.get(path);
+      if (!state || state.readOnly) return null;
+      if (documents.find((document) => document.path === path)?.locked) return null;
+      let directory: string;
+      try {
+        directory = await bridge.fs.openDirectory();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return null;
+      }
+      if (!directory) return null;
+      const preferredName = untitledName(path) || DEFAULT_UNTITLED_NAME;
+      const eolSetting = settingsRef.current.editor.eol;
+      const eol = eolSetting === "preserve" ? state.eol : eolSetting;
+      const oldKey = documentPathKey(path);
+      const current = docStatesRef.current.get(path) ?? state;
+      for (let ordinal = 1; ordinal <= 10000; ordinal += 1) {
+        const name = withNameOrdinal(preferredName, ordinal);
+        const targetPath = joinDocumentPath(directory, name);
+        try {
+          const created = await bridge.fs.createDocument(targetPath);
+          const result = await bridge.fs.writeText({
+            path: targetPath,
+            content: current.content,
+            baseHash: created.hash,
+            eol,
+          });
+          const targetKey = documentPathKey(targetPath);
+          sourcePaneRef.current?.forget(path);
+          documentPathsRef.current.delete(oldKey);
+          documentPathsRef.current.set(targetKey, targetPath);
+          reloadSequenceRef.current.delete(oldKey);
+          conflictPromptRef.current.delete(oldKey);
+          setModeByPath((previous) => {
+            const next = new Map(previous);
+            const mode = next.get(oldKey);
+            next.delete(oldKey);
+            if (mode) next.set(targetKey, mode);
+            return next;
+          });
+          setReloadTokens((previous) => {
+            const next = new Map(previous);
+            next.delete(path);
+            return next;
+          });
+          setUnavailableKeys((previous) => {
+            if (!previous.has(oldKey)) return previous;
+            const next = new Set(previous);
+            next.delete(oldKey);
+            return next;
+          });
+          setDocuments((previous) =>
+            previous.map((document) =>
+              document.path === path ? { ...document, path: targetPath, name } : document,
+            ),
+          );
+          setDocStates((previous) => {
+            const next = new Map(previous);
+            const saved = next.get(path);
+            next.delete(path);
+            if (saved) {
+              next.set(targetPath, {
+                ...saved,
+                savedContent: saved.content,
+                savedOnce: true,
+                hash: result.hash,
+                eol,
+                conflict: false,
+                size: result.size,
+                modifiedAt: result.modifiedAt,
+              });
+            }
+            return next;
+          });
+          if (activePath === path) setActivePath(targetPath);
+          startWatchingDocument(targetPath);
+          setTreeRefreshToken((previous) => previous + 1);
+          setError("");
+          return targetPath;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (message.startsWith(fileExistsPrefix)) continue;
+          setError(message);
+          return null;
+        }
+      }
+      setError(t("未找到可用的文件名"));
+      return null;
+    },
+    [activePath, documents, startWatchingDocument],
+  );
+
   const saveDocument = useCallback(
     async (path: string, options: { force?: boolean } = {}): Promise<boolean> => {
+      if (isUntitledPath(path)) {
+        const saved = await saveUntitledDocument(path);
+        return saved !== null;
+      }
       const state = docStatesRef.current.get(path);
       if (!state || state.readOnly || state.content === state.savedContent) return true;
       const eolSetting = settingsRef.current.editor.eol;
@@ -373,7 +484,7 @@ function Main() {
         return false;
       }
     },
-    [activePath, reloadFromDisk],
+    [activePath, reloadFromDisk, saveUntitledDocument],
   );
 
   const handleExternalConflict = useCallback(
@@ -398,6 +509,40 @@ function Main() {
     [reloadFromDisk, saveDocument],
   );
 
+  const saveTab = useCallback(
+    async (path: string): Promise<string | null> => {
+      if (isUntitledPath(path)) return saveUntitledDocument(path);
+      return (await saveDocument(path)) ? path : null;
+    },
+    [saveDocument, saveUntitledDocument],
+  );
+
+  /** Ctrl+N creates an in-memory Markdown tab, matching panda-live's untitled documents. */
+  const createUntitledDocument = useCallback((): void => {
+    const name = nextUntitledName(
+      documents.map((document) => untitledName(document.path)).filter(Boolean),
+    );
+    const path = makeUntitledPath(name);
+    setError("");
+    setDocuments((previous) => [...previous, { path, name, locked: false }]);
+    setDocStates(
+      (previous) =>
+        new Map(previous).set(path, {
+          content: "",
+          savedContent: "",
+          savedOnce: false,
+          hash: "",
+          eol: "lf",
+          encoding: "utf-8",
+          readOnly: false,
+          conflict: false,
+          size: 0,
+          modifiedAt: 0,
+        }),
+    );
+    setActivePath(path);
+  }, [documents]);
+
   useEffect(() => {
     let disposed = false;
     const bootstrap = async (): Promise<void> => {
@@ -406,6 +551,23 @@ function Main() {
       const restoredSession = await restoreSession(bridge, saved);
       const states = await Promise.all(
         restoredSession.session.documents.map(async (document) => {
+          if (isUntitledPath(document.path)) {
+            return [
+              document.path,
+              {
+                content: restoredSession.contents.get(document.path) ?? "",
+                savedContent: "",
+                savedOnce: false,
+                hash: "",
+                eol: "lf",
+                encoding: "utf-8",
+                readOnly: false,
+                conflict: false,
+                size: 0,
+                modifiedAt: 0,
+              },
+            ] as const;
+          }
           if (previewTargetForPath(document.path)?.kind === "image") {
             return [document.path, imageDocumentState()] as const;
           }
@@ -444,7 +606,9 @@ function Main() {
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
       for (const document of restoredSession.session.documents) {
-        if (previewTargetForPath(document.path)?.kind !== "image") startWatchingDocument(document.path);
+        if (!isUntitledPath(document.path) && previewTargetForPath(document.path)?.kind !== "image") {
+          startWatchingDocument(document.path);
+        }
       }
       restoredRef.current = true;
       setRestored(true);
@@ -471,7 +635,7 @@ function Main() {
   useEffect(() => {
     let disposed = false;
     setFileStat(null);
-    if (!activePath) return;
+    if (!activePath || isUntitledPath(activePath)) return;
     void bridge.fs.stat(activePath).then((stat) => {
       if (!disposed) setFileStat(stat);
     });
@@ -631,7 +795,7 @@ function Main() {
         .then(async (choice) => {
           if (choice === save) {
             for (const path of [...docStatesRef.current.keys()]) {
-              if (isDirty(docStatesRef.current.get(path)) && !(await saveDocument(path))) {
+              if (isDirty(docStatesRef.current.get(path)) && !(await saveTab(path))) {
                 await bridge.ui.cancelQuit();
                 return;
               }
@@ -645,7 +809,7 @@ function Main() {
         });
     });
     return () => off();
-  }, [dirtyCount, saveDocument]);
+  }, [dirtyCount, saveTab]);
 
   useEffect(() => {
     void bridge.ui.setUnsavedCount(dirtyCount).catch(() => undefined);
@@ -672,15 +836,36 @@ function Main() {
       .catch(drain);
   }, [restored, bridge, openPath]);
 
+  const drafts = useMemo(
+    () =>
+      documents
+        .filter((document) => isUntitledPath(document.path))
+        .map((document) => ({
+          path: document.path,
+          name: document.name,
+          content: docStates.get(document.path)?.content ?? "",
+          locked: document.locked,
+          lockOrder: document.lockOrder,
+        })),
+    [documents, docStates],
+  );
   useEffect(() => {
     if (!restored) return;
-    void saveSession(bridge, buildSession({ rootPaths, documents, activePath }));
-  }, [restored, rootPaths, documents, activePath]);
+    const timer = window.setTimeout(() => {
+      void saveSession(bridge, buildSession({ rootPaths, documents, activePath, drafts }));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [restored, rootPaths, documents, activePath, drafts]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!event.ctrlKey && !event.metaKey) return;
       const key = event.key.toLowerCase();
+      if (key === "n") {
+        event.preventDefault();
+        createUntitledDocument();
+        return;
+      }
       if (key === "s") {
         event.preventDefault();
         if (activePath) void saveDocument(activePath);
@@ -699,7 +884,7 @@ function Main() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePath, mode, saveDocument]);
+  }, [activePath, mode, saveDocument, createUntitledDocument]);
 
   useEffect(() => {
     const onOpen = (event: Event): void => {
@@ -842,6 +1027,25 @@ function Main() {
     }
   };
 
+  const openNewDocument = (): void => {
+    setError("");
+    setNewDocRequest({
+      directory: rootPaths[0] ?? "",
+      rootPaths,
+    });
+  };
+
+  const onDocumentCreated = (path: string): void => {
+    setNewDocRequest(null);
+    setTreeRefreshToken((previous) => previous + 1);
+    setError("");
+    void openPath(path).then(() => {
+      setModeByPath((previous) =>
+        new Map(previous).set(documentPathKey(path), "source"),
+      );
+    });
+  };
+
   const forgetDocumentRuntimeState = useCallback(
     (path: string): void => {
       const key = documentPathKey(path);
@@ -875,6 +1079,7 @@ function Main() {
     const document = documents.find((item) => item.path === path);
     if (document?.locked) return;
     const state = docStates.get(path);
+    let pathToClose = path;
     if (isDirty(state)) {
       const save = t("保存并关闭");
       const discard = t("放弃修改");
@@ -885,18 +1090,21 @@ function Main() {
         { buttons: [save, discard, cancel], defaultButton: cancel, tone: "warning" },
       );
       if (choice === save) {
-        if (!(await saveDocument(path))) return;
+        const savedPath = await saveTab(path);
+        if (!savedPath) return;
+        pathToClose = savedPath;
       } else if (choice !== discard) {
         return;
       }
     }
-    const next = documents.filter((item) => item.path !== path);
-    forgetDocumentRuntimeState(path);
+    const removedPaths = new Set([path, pathToClose]);
+    const next = documents.filter((item) => !removedPaths.has(item.path));
+    for (const removed of removedPaths) forgetDocumentRuntimeState(removed);
     setDocuments(next);
-    if (activePath === path) setActivePath(next[0]?.path ?? "");
+    if (removedPaths.has(activePath)) setActivePath(next[0]?.path ?? "");
     setDocStates((previous) => {
       const updated = new Map(previous);
-      updated.delete(path);
+      removedPaths.forEach((removed) => updated.delete(removed));
       return updated;
     });
   };
@@ -911,6 +1119,7 @@ function Main() {
       t("确定关闭全部 {0} 个标签吗？", closable.length),
     );
     if (!confirmed) return;
+    const savedPaths = new Set<string>();
     if (dirtyPaths.length > 0) {
       const save = t("保存并关闭");
       const discard = t("放弃修改");
@@ -922,13 +1131,16 @@ function Main() {
       );
       if (choice === save) {
         for (const path of dirtyPaths) {
-          if (!(await saveDocument(path))) return;
+          const savedPath = await saveTab(path);
+          if (!savedPath) return;
+          savedPaths.add(savedPath);
         }
       } else if (choice !== discard) {
         return;
       }
     }
     const removed = new Set(closable.map((item) => item.path));
+    savedPaths.forEach((path) => removed.add(path));
     for (const path of removed) forgetDocumentRuntimeState(path);
     setDocuments(kept);
     if (removed.has(activePath)) setActivePath(kept[0]?.path ?? "");
@@ -982,6 +1194,7 @@ function Main() {
       void openPath(clean);
       return;
     }
+    if (isUntitledPath(fromPath)) return;
     const separator = fromPath.includes("\\") ? "\\" : "/";
     const parent = fromPath.slice(0, fromPath.lastIndexOf(separator) + 1);
     void openPath(parent + clean);
@@ -1160,9 +1373,11 @@ function Main() {
             outline={outline}
             onOpenFile={(path) => void openPath(path)}
             onOpenFileDialog={() => void openFile()}
+            onNewDocument={openNewDocument}
             onAddRoot={() => void pickRoot()}
             onRemoveRoot={(path) => void removeRoot(path)}
             onSelectHeading={jumpToActiveHeading}
+            refreshToken={treeRefreshToken}
           />
         )}
         <main ref={workspaceRef} className={`workspace mode-${mode}`} style={workspaceStyle}>
@@ -1247,6 +1462,13 @@ function Main() {
       />
 
       <ConfirmDialog />
+
+      <NewDocumentDialog
+        bridge={bridge}
+        request={newDocRequest}
+        onClose={() => setNewDocRequest(null)}
+        onCreated={onDocumentCreated}
+      />
 
       {settingsOpen && (
         <SettingsDialog

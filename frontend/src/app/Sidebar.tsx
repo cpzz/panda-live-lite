@@ -16,9 +16,11 @@ interface SidebarProps {
   outline: OutlineItem[];
   onOpenFile(path: string): void;
   onOpenFileDialog(): void;
+  onNewDocument(): void;
   onAddRoot(): void;
   onRemoveRoot(path: string): void;
   onSelectHeading(id: string): void;
+  refreshToken: number;
 }
 
 /** Left sidebar with workspace and outline tabs. */
@@ -31,9 +33,11 @@ export function Sidebar({
   outline,
   onOpenFile,
   onOpenFileDialog,
+  onNewDocument,
   onAddRoot,
   onRemoveRoot,
   onSelectHeading,
+  refreshToken,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label={t("边栏")}>
@@ -70,8 +74,10 @@ export function Sidebar({
           activePath={activePath}
           onOpenFile={onOpenFile}
           onOpenFileDialog={onOpenFileDialog}
+          onNewDocument={onNewDocument}
           onAddRoot={onAddRoot}
           onRemoveRoot={onRemoveRoot}
+          refreshToken={refreshToken}
         />
       ) : (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />

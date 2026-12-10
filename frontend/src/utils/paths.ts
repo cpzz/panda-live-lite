@@ -71,3 +71,11 @@ function normalizePathSegments(value: string, separator: "\\" | "/"): string {
 export function documentPathKey(path: string): string {
   return normalizeDocumentPath(path).toLowerCase();
 }
+
+/** Join a workspace directory and a file name using the directory's separator style. */
+export function joinDocumentPath(directory: string, name: string): string {
+  const base = directory.trim().replace(/[\\/]+$/, "");
+  if (!base) return name;
+  const separator = base.includes("\\") && !base.includes("/") ? "\\" : "/";
+  return `${base}${separator}${name}`;
+}

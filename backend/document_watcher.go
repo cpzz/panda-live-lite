@@ -41,7 +41,7 @@ func (a *App) WatchDocument(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !isShikiPath(absolute) {
+	if !isEditableTextPath(absolute) {
 		return "", fmt.Errorf("only supported text files can be watched")
 	}
 

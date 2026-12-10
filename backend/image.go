@@ -53,9 +53,9 @@ func isBitmapPath(path string) bool {
 }
 
 // isOpenablePath reports whether a path can be opened as a document: an
-// editable text file, a binary image, or an HTML file (also editable text).
+// editable text file (including names without a known extension) or a bitmap.
 func isOpenablePath(path string) bool {
-	return isShikiPath(path) || isBitmapPath(path)
+	return isEditableTextPath(path) || isBitmapPath(path)
 }
 
 // ReadImageFile reads an image as base64 for inline <img src="data:..."> use.

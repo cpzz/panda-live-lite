@@ -509,7 +509,7 @@ type FileStat struct {
 // an inline image. Timestamps are Unix milliseconds so the renderer can format
 // them locally.
 func (a *App) StatFile(path string) (FileStat, error) {
-	if !isShikiPath(path) && !isImagePath(path) {
+	if !isEditableTextPath(path) && !isImagePath(path) {
 		return FileStat{}, errors.New("only supported text and image files are supported")
 	}
 	info, err := os.Stat(path)
@@ -531,8 +531,9 @@ type DirectoryEntry struct {
 }
 
 // ListMarkdownDirectory lists openable files (and subdirectories) under dir.
-// Directories are always included so the file tree can navigate; files are
-// filtered to supported text and image extensions. Hidden entries are skipped.
+// Directories are always included so the file tree can navigate; files with
+// unknown or missing extensions are treated as plain text. Hidden entries are
+// skipped.
 func (a *App) ListMarkdownDirectory(dir string) ([]DirectoryEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

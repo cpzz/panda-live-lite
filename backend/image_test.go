@@ -77,13 +77,23 @@ func TestStatFileAcceptsImages(t *testing.T) {
 	}
 }
 
-func TestStatFileRejectsUnsupportedFiles(t *testing.T) {
+func TestStatFileRejectsDirectory(t *testing.T) {
+	if _, err := NewApp().StatFile(t.TempDir()); err == nil {
+		t.Error("StatFile expected an error for a directory")
+	} else if !strings.Contains(err.Error(), "directory has no file metadata") {
+		t.Errorf("StatFile error = %q, want directory message", err.Error())
+	}
+}
+
+func TestStatFileAcceptsPlainTextName(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "payload.exe")
-	writeTestFile(t, path, "MZ")
-	if _, err := NewApp().StatFile(path); err == nil {
-		t.Error("StatFile expected error for unsupported file type")
-	} else if !strings.Contains(err.Error(), "supported text and image") {
-		t.Errorf("StatFile error = %q, want supported-text-and-image message", err.Error())
+	path := filepath.Join(dir, "notes")
+	writeTestFile(t, path, "plain text")
+	stat, err := NewApp().StatFile(path)
+	if err != nil {
+		t.Fatalf("StatFile() error = %v", err)
+	}
+	if stat.Size != int64(len("plain text")) {
+		t.Errorf("StatFile().Size = %d, want %d", stat.Size, len("plain text"))
 	}
 }
