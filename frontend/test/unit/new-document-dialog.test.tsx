@@ -98,6 +98,7 @@ afterEach(() => {
 describe("NewDocumentDialog", () => {
   it("keeps a fixed type slot and hides the tag and example placeholder until a recognized name", () => {
     mount(makeBridge(), () => {});
+    expect(container?.querySelector(".new-document-dialog .dialog-heading-icon")).not.toBeNull();
     const slot = typeSlot();
     expect(typeTag()).toBe("");
     expect(container?.querySelector(".new-document-type-hint")).toBeNull();

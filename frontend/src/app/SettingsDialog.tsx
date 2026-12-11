@@ -44,6 +44,17 @@ export function SettingsDialog({
   const [fileAssociated, setFileAssociated] = useState(false);
   const [associationError, setAssociationError] = useState("");
 
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [onClose]);
+
   // Read the actual registry state when the dialog opens so the checkbox
   // reflects the system rather than a cached preference.
   useEffect(() => {

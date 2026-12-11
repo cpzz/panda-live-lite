@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func writeTestFile(t *testing.T, path, content string) {
@@ -342,7 +344,7 @@ func TestUILanguageFromSettings(t *testing.T) {
 		{name: "empty", raw: "", want: "zh"},
 		{name: "invalid", raw: "{", want: "zh"},
 		{name: "default", raw: `{"appearance":{}}`, want: "zh"},
-		{name: "system", raw: `{"appearance":{"language":"system"}}`, want: "zh"},
+		{name: "system", raw: `{"appearance":{"language":"system"}}`, want: "system"},
 		{name: "english", raw: `{"appearance":{"language":"en"}}`, want: "en"},
 		{name: "legacy double encoded", raw: `"{\"appearance\":{\"language\":\"en\"}}"`, want: "en"},
 	}
@@ -354,6 +356,10 @@ func TestUILanguageFromSettings(t *testing.T) {
 }
 
 func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
+	original := systemLanguage
+	t.Cleanup(func() { systemLanguage = original })
+	systemLanguage = func() string { return "zh-CN" }
+
 	configDir := t.TempDir()
 	if runtime.GOOS == "windows" {
 		t.Setenv("APPDATA", configDir)
@@ -370,6 +376,79 @@ func TestCurrentUILanguageReadsSavedSettings(t *testing.T) {
 	}
 	if got := currentUILanguage(); got != "en" {
 		t.Errorf("currentUILanguage() after save = %q, want en", got)
+	}
+}
+
+func TestCurrentUILanguageFollowsSystemLocale(t *testing.T) {
+	original := systemLanguage
+	t.Cleanup(func() { systemLanguage = original })
+
+	configDir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", configDir)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", configDir)
+	}
+	app := NewApp()
+	if err := app.SaveSettings(json.RawMessage(`{"appearance":{"language":"system"}}`)); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+
+	systemLanguage = func() string { return "en-US" }
+	if got := currentUILanguage(); got != "en" {
+		t.Errorf("English system language = %q, want en", got)
+	}
+	systemLanguage = func() string { return "zh-CN" }
+	if got := currentUILanguage(); got != "zh" {
+		t.Errorf("Chinese system language = %q, want zh", got)
+	}
+}
+
+func TestOpenDialogTitlesFollowLanguage(t *testing.T) {
+	originalFile := openFileDialog
+	originalDirectory := openDirectoryDialog
+	t.Cleanup(func() {
+		openFileDialog = originalFile
+		openDirectoryDialog = originalDirectory
+	})
+
+	configDir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", configDir)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", configDir)
+	}
+	var fileTitle, directoryTitle string
+	openFileDialog = func(_ context.Context, options wailsruntime.OpenDialogOptions) (string, error) {
+		fileTitle = options.Title
+		return "", nil
+	}
+	openDirectoryDialog = func(_ context.Context, options wailsruntime.OpenDialogOptions) (string, error) {
+		directoryTitle = options.Title
+		return "", nil
+	}
+
+	app := NewApp()
+	for _, tc := range []struct {
+		language    string
+		fileTitle   string
+		folderTitle string
+	}{
+		{language: "en", fileTitle: "Open file", folderTitle: "Select folder"},
+		{language: "zh", fileTitle: "打开文件", folderTitle: "选择文件夹"},
+	} {
+		if err := app.SaveSettings(json.RawMessage(`{"appearance":{"language":"` + tc.language + `"}}`)); err != nil {
+			t.Fatalf("SaveSettings() error = %v", err)
+		}
+		if _, err := app.OpenFileDialog(); err != nil {
+			t.Fatalf("OpenFileDialog() error = %v", err)
+		}
+		if _, err := app.OpenDirectoryDialog(); err != nil {
+			t.Fatalf("OpenDirectoryDialog() error = %v", err)
+		}
+		if fileTitle != tc.fileTitle || directoryTitle != tc.folderTitle {
+			t.Errorf("titles for %q = %q / %q, want %q / %q", tc.language, fileTitle, directoryTitle, tc.fileTitle, tc.folderTitle)
+		}
 	}
 }
 

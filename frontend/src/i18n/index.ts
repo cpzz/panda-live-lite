@@ -21,6 +21,7 @@ const EN: Record<string, string> = {
   打开文件: "Open file",
   "选择文件树根目录": "Choose file tree root",
   打开文件夹: "Open folder",
+  选择文件夹: "Select folder",
   设置: "Settings",
   通用: "General",
   "关联 Markdown 文件": "Associate Markdown files",

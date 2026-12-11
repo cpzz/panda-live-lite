@@ -19,6 +19,13 @@ const (
 	unsavedExitEvent = "app:unsaved-exit"
 )
 
+// Platform hooks are variables so tests and OS-specific files can replace them.
+var (
+	openFileDialog      = wailsruntime.OpenFileDialog
+	openDirectoryDialog = wailsruntime.OpenDirectoryDialog
+	systemLanguage      = detectSystemLanguage
+)
+
 // App is the Wails backend for Panda Live Lite (Markdown viewer and editor).
 type App struct {
 	ctx              context.Context
@@ -140,13 +147,16 @@ func uiLanguageFromSettings(data []byte) string {
 			_ = json.Unmarshal([]byte(encoded), &payload)
 		}
 	}
-	if payload.Appearance.Language == "en" {
-		return "en"
+	switch payload.Appearance.Language {
+	case "en", "system":
+		return payload.Appearance.Language
+	default:
+		return "zh"
 	}
-	return "zh"
 }
 
-// currentUILanguage reads the saved language preference, defaulting to Chinese.
+// currentUILanguage resolves the saved preference to a concrete locale.
+// "system" follows the OS UI language; any unreadable setting defaults to Chinese.
 func currentUILanguage() string {
 	path, err := settingsPath()
 	if err != nil {
@@ -156,7 +166,22 @@ func currentUILanguage() string {
 	if err != nil {
 		return "zh"
 	}
-	return uiLanguageFromSettings(data)
+	preference := uiLanguageFromSettings(data)
+	if preference != "system" {
+		return preference
+	}
+	if strings.HasPrefix(strings.ToLower(systemLanguage()), "zh") {
+		return "zh"
+	}
+	return "en"
+}
+
+// localizedDialogTitle picks the title matching the current UI language.
+func localizedDialogTitle(zh, en string) string {
+	if currentUILanguage() == "en" {
+		return en
+	}
+	return zh
 }
 
 // closeConfirmed reports whether the dialog result means "quit".
@@ -463,8 +488,8 @@ func bitmapFilePattern() string {
 // OpenFileDialog shows a native dialog filtered to supported documents.
 // Returns an empty string when the user cancels.
 func (a *App) OpenFileDialog() (string, error) {
-	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Open File",
+	return openFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: localizedDialogTitle("打开文件", "Open file"),
 		Filters: []wailsruntime.FileFilter{
 			{
 				DisplayName: "Supported text files",
@@ -481,8 +506,8 @@ func (a *App) OpenFileDialog() (string, error) {
 // OpenDirectoryDialog shows a native folder picker for the file-tree root.
 // Returns an empty string when the user cancels.
 func (a *App) OpenDirectoryDialog() (string, error) {
-	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Select Markdown Folder",
+	return openDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: localizedDialogTitle("选择文件夹", "Select folder"),
 	})
 }
 

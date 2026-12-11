@@ -165,6 +165,31 @@ describe("Lite viewer UI", () => {
     expect(closeCalls).toBe(1);
   });
 
+  it("closes the settings dialog on Escape", async () => {
+    let closeCalls = 0;
+    mount(
+      <SettingsDialog
+        bridge={settingsBridge()}
+        settings={DEFAULT_SETTINGS}
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        onReset={() => {}}
+        patchAppearance={() => {}}
+        patchEditor={() => {}}
+        patchMath={() => {}}
+        patchPrivacy={() => {}}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(closeCalls).toBe(1);
+  });
+
   it("reflects and toggles the Markdown file association", async () => {
     const setFileAssociation = vi.fn(async () => undefined);
     let associated = true;
@@ -645,6 +670,8 @@ describe("Lite viewer UI", () => {
       button.getAttribute("aria-label"),
     );
     expect(toolbarLabels).toEqual(["新建文档", "打开文件", "添加文件夹"]);
+    const addFolderButton = element.querySelector(".workspace-toolbar button[aria-label='添加文件夹']");
+    expect(addFolderButton?.getAttribute("title")).toBe("添加文件夹");
     expect(element.querySelector(".folder-select")?.querySelectorAll("option")).toHaveLength(3);
     expect(
       [...element.querySelectorAll(".tree-row")].some(

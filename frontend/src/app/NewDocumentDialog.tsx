@@ -125,7 +125,10 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
         onSubmit={(event) => void submit(event)}
       >
         <header className="dialog-header">
-          <h2 id="new-document-title" className="dialog-title">{t("新建文档")}</h2>
+          <div className="dialog-heading">
+            <Icon name="file-plus" size={16} className="dialog-heading-icon" />
+            <h2 id="new-document-title" className="dialog-title">{t("新建文档")}</h2>
+          </div>
           <button
             type="button"
             className="icon-button dialog-close"
@@ -175,7 +178,8 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
                 ))}
               </select>
               <button type="button" className="dialog-button" onClick={() => void browse()}>
-                {t("浏览")}
+                <Icon name="folder-open" size={14} />
+                <span>{t("浏览")}</span>
               </button>
             </div>
           </div>

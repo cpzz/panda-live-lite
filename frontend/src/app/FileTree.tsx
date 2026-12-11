@@ -278,7 +278,7 @@ export function FileTree({
             type="button"
             className="icon-button toolbar-icon"
             aria-label={t("添加文件夹")}
-            title={t("添加工作区文件夹")}
+            title={t("添加文件夹")}
             onClick={onAddRoot}
           >
             <Icon name="folder-open" size={16} />
