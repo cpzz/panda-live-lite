@@ -18,10 +18,10 @@ afterEach(() => {
   root = null;
 });
 
-function Probe({ bridge, flags }: { bridge: PandaBridge; flags: DiffFlags }) {
+function Probe({ bridge, flags, path = "C:/repo/note.md" }: { bridge: PandaBridge; flags: DiffFlags; path?: string }) {
   useGitDiff({
     bridge,
-    path: "C:/repo/note.md",
+    path,
     content: "a\nB\n",
     enabled: true,
     selection: { side: "head", ref: "" },
@@ -73,5 +73,36 @@ describe("useGitDiff baseline cache", () => {
     );
     await settle();
     expect(text).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the new baseline immediately when switching documents", async () => {
+    const text = vi.fn(async () => ({
+      inRepo: true,
+      repoRoot: "C:/repo",
+      text: "a\nb\n",
+      label: "HEAD",
+      reason: "",
+    }));
+    const bridge = {
+      git: {
+        text,
+        resolveRef: vi.fn(async () => "hash"),
+        fileLog: vi.fn(async () => []),
+      },
+    } as unknown as PandaBridge;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const flags = { ...DEFAULT_SETTINGS.git.flags };
+
+    act(() => root!.render(<Probe bridge={bridge} flags={flags} />));
+    await settle();
+    expect(text).toHaveBeenCalledTimes(1);
+
+    act(() => root!.render(<Probe bridge={bridge} flags={flags} path="C:/repo/other.md" />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(text).toHaveBeenCalledTimes(2);
   });
 });

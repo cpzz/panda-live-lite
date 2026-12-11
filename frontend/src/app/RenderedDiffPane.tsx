@@ -7,6 +7,26 @@ import type { DiffHunk, LineDiff } from "../shared/diff";
 const SIMPLE_INLINE_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "LI"]);
 const UNSAFE_INLINE_SELECTOR = "pre, table, img, svg, math, .katex, .diagram-svg, code";
 
+const HTML_CACHE_LIMIT = 16;
+const HTML_CACHE_MAX_CHARS = 200_000;
+const htmlCache = new Map<string, string>();
+
+/** Markdown highlighting is expensive; reuse HTML when switching tabs. */
+function renderCached(markdown: string): Promise<string> {
+  const cached = htmlCache.get(markdown);
+  if (cached !== undefined) return Promise.resolve(cached);
+  return renderMarkdownToHtml(markdown, { annotateSource: true }).then((html) => {
+    if (markdown.length <= HTML_CACHE_MAX_CHARS) {
+      if (htmlCache.size >= HTML_CACHE_LIMIT) {
+        const oldest = htmlCache.keys().next().value;
+        if (oldest !== undefined) htmlCache.delete(oldest);
+      }
+      htmlCache.set(markdown, html);
+    }
+    return html;
+  });
+}
+
 interface UnitRange {
   start: number;
   end: number;
@@ -180,10 +200,7 @@ export function RenderedDiffPane({
   useEffect(() => {
     let disposed = false;
     setError("");
-    void Promise.all([
-      renderMarkdownToHtml(oldText, { annotateSource: true }),
-      renderMarkdownToHtml(newText, { annotateSource: true }),
-    ])
+    void Promise.all([renderCached(oldText), renderCached(newText)])
       .then(([old, next]) => {
         if (!disposed) setHtml({ old, next });
       })
@@ -210,7 +227,7 @@ export function RenderedDiffPane({
     if (!host) return;
     const units = unitElements(host);
     const target = findUnit(host, units, reveal.line);
-    if (target) target.scrollIntoView({ block: "center" });
+    if (target) target.scrollIntoView({ block: "center", behavior: "auto" });
   }, [html, reveal]);
 
   if (error) return <p className="git-status error">{error}</p>;

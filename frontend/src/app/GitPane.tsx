@@ -41,6 +41,11 @@ export function GitPane({
     () => state.rows.map((row, index) => ({ row, index })).filter((item) => item.row.kind !== "context"),
     [state.rows],
   );
+  const changeIndexByRow = useMemo(() => {
+    const map = new Map<number, number>();
+    changeRows.forEach((item, index) => map.set(item.index, index));
+    return map;
+  }, [changeRows]);
 
   const jump = (index: number): void => {
     if (changeRows.length === 0) return;
@@ -50,8 +55,12 @@ export function GitPane({
     if (!host) return;
     const target = host.querySelector<HTMLElement>(`[data-change-index="${bounded}"]`);
     if (!target) return;
-    const top = target.offsetTop - host.clientHeight / 3;
-    host.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    const top =
+      host.scrollTop +
+      target.getBoundingClientRect().top -
+      host.getBoundingClientRect().top -
+      host.clientHeight / 3;
+    host.scrollTop = Math.max(0, top);
   };
 
   useEffect(() => {
@@ -274,7 +283,7 @@ export function GitPane({
           {ready && changeRows.length > 0 && (
             <div className="git-unified">
               {state.rows.map((row, index) => {
-                const changeIndex = changeRows.findIndex((item) => item.index === index);
+                const changeIndex = changeIndexByRow.get(index) ?? -1;
                 return (
                   <UnifiedRow
                     key={index}

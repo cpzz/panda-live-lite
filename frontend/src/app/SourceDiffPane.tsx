@@ -114,6 +114,8 @@ export function SourceDiffPane({
   const oldEditorRef = useRef<SourceEditor | null>(null);
   const newEditorRef = useRef<SourceEditor | null>(null);
 
+  // Editors are created once and reused across tab switches; recreating two
+  // EditorViews per switch was the dominant cost of entering split diff.
   useEffect(() => {
     const editors: SourceEditor[] = [];
     const create = (host: HTMLDivElement | null, doc: string): SourceEditor | null => {
@@ -133,25 +135,32 @@ export function SourceDiffPane({
       return editor;
     };
 
-    const oldEditor = create(oldHostRef.current, oldText);
-    const newEditor = create(newHostRef.current, newText);
-    oldEditorRef.current = oldEditor;
-    newEditorRef.current = newEditor;
-
-    const hunks = diff?.hunks ?? [];
-    oldEditor?.setDiffMarkers(lineMarkers(hunks, "old"));
-    newEditor?.setDiffMarkers(lineMarkers(hunks, "new"));
-    oldEditor?.setDiffInlineMarks(inlineMarks(hunks, "old"));
-    newEditor?.setDiffInlineMarks(inlineMarks(hunks, "new"));
-    oldEditor?.setDiffSpacers(spacers(hunks, "old"));
-    newEditor?.setDiffSpacers(spacers(hunks, "new"));
+    oldEditorRef.current = create(oldHostRef.current, oldText);
+    newEditorRef.current = create(newHostRef.current, newText);
 
     return () => {
       for (const editor of editors) editor.destroy();
       oldEditorRef.current = null;
       newEditorRef.current = null;
     };
-  }, [diff, language, newText, oldText]);
+    // Mount-only setup: docs, language and markers are applied by the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    oldEditorRef.current?.reset(oldText, true, language);
+    newEditorRef.current?.reset(newText, true, language);
+  }, [language, newText, oldText]);
+
+  useEffect(() => {
+    const hunks = diff?.hunks ?? [];
+    oldEditorRef.current?.setDiffMarkers(lineMarkers(hunks, "old"));
+    newEditorRef.current?.setDiffMarkers(lineMarkers(hunks, "new"));
+    oldEditorRef.current?.setDiffInlineMarks(inlineMarks(hunks, "old"));
+    newEditorRef.current?.setDiffInlineMarks(inlineMarks(hunks, "new"));
+    oldEditorRef.current?.setDiffSpacers(spacers(hunks, "old"));
+    newEditorRef.current?.setDiffSpacers(spacers(hunks, "new"));
+  }, [diff]);
 
   useEffect(() => {
     const oldScroller = oldEditorRef.current?.scroller;
@@ -171,7 +180,9 @@ export function SourceDiffPane({
       oldScroller.removeEventListener("scroll", onOld);
       newScroller.removeEventListener("scroll", onNew);
     };
-  }, [diff, language, newText, oldText]);
+    // Scrollers are stable for the lifetime of this pane.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (reveal) newEditorRef.current?.revealLineAtRatio(reveal.line, 1 / 3);

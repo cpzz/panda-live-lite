@@ -110,6 +110,7 @@ export function useGitDiff({
   const [state, setState] = useState<GitDiffViewState>(OFF_STATE);
   const generationRef = useRef(0);
   const baselineCacheRef = useRef(new Map<string, GitTextResult>());
+  const lastInputRef = useRef("");
   const effective = selection ?? resolveBaseline(settings);
   const side = effective.side;
   const ref = effective.ref;
@@ -133,7 +134,19 @@ export function useGitDiff({
       return;
     }
 
+    // A tab or baseline switch must render immediately; debounce typing only.
+    const inputKey = [
+      path,
+      side,
+      ref,
+      enabled ? "1" : "0",
+      flags.ignoreWhitespace ? "1" : "0",
+      flags.ignoreBlankLines ? "1" : "0",
+      flags.ignoreCrAtEol ? "1" : "0",
+    ].join("\u0000");
+    const delay = inputKey === lastInputRef.current ? REFRESH_DELAY_MS : 0;
     const timer = window.setTimeout(() => {
+      lastInputRef.current = inputKey;
       void (async () => {
         const readBaseline = async (target: DiffSelection): Promise<GitTextResult> => {
           const key = baselineCacheKey(path, target);
@@ -213,7 +226,7 @@ export function useGitDiff({
           setState({ ...OFF_STATE, status: "error", message });
         }
       })();
-    }, REFRESH_DELAY_MS);
+    }, delay);
 
     return () => {
       generationRef.current += 1;
