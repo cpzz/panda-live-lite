@@ -315,10 +315,14 @@ function UnifiedRow({ row, changeIndex, active }: { row: AlignedRow; changeIndex
   if (row.kind === "change") {
     return (
       <div className={`git-row change${active ? " active" : ""}`} data-change-index={changeIndex}>
-        <span className="git-line-number">{row.oldLine}</span>
-        <span className="git-line-number">{row.newLine}</span>
-        <span className="git-text git-removed"><span className="git-sign">−</span>{row.oldText}</span>
-        <span className="git-text git-added"><span className="git-sign">+</span>{row.newText}</span>
+        <div className="git-change-line removed">
+          <span className="git-line-number">{row.oldLine}</span>
+          <span className="git-text git-removed"><span className="git-sign">−</span>{row.oldText}</span>
+        </div>
+        <div className="git-change-line added">
+          <span className="git-line-number">{row.newLine}</span>
+          <span className="git-text git-added"><span className="git-sign">+</span>{row.newText}</span>
+        </div>
       </div>
     );
   }

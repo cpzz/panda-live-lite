@@ -68,7 +68,11 @@ describe("GitPane unified diff", () => {
   it("renders change rows and +/- statistics", () => {
     mount({ enabled: true, selection: null, flags: DEFAULT_SETTINGS.git.flags });
     expect(host?.querySelectorAll(".git-row.added")).toHaveLength(1);
-    expect(host?.querySelectorAll(".git-row.change")).toHaveLength(1);
+    const change = host?.querySelector(".git-row.change");
+    expect(change).not.toBeNull();
+    expect(change?.querySelectorAll(".git-change-line")).toHaveLength(2);
+    expect(change?.querySelector(".git-change-line.removed .git-text")?.textContent).toContain("b");
+    expect(change?.querySelector(".git-change-line.added .git-text")?.textContent).toContain("B");
     expect(host?.querySelector(".git-count")?.textContent).toContain("+2");
     expect(host?.querySelector(".git-count")?.textContent).toContain("−1");
   });

@@ -2493,6 +2493,26 @@ button {
   white-space: pre;
 }
 
+.git-row.change {
+  display: block;
+}
+
+.git-change-line {
+  display: flex;
+  align-items: flex-start;
+  min-height: 20px;
+  padding-right: 12px;
+  white-space: pre;
+}
+
+.git-change-line.removed {
+  background: rgba(207, 34, 46, 0.14);
+}
+
+.git-change-line.added {
+  background: rgba(34, 134, 58, 0.14);
+}
+
 .git-row.added {
   background: rgba(34, 134, 58, 0.14);
 }
