@@ -13,6 +13,12 @@ const languageLoaders = import.meta.glob("/node_modules/shiki/dist/langs/*.mjs")
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadedLanguages = new Set<string>();
 
+// Reuse identical tokenization across diff panes and the DOM diff view. Bounded
+// so typing in the main editor cannot retain every intermediate document.
+const TOKEN_CACHE_LIMIT = 8;
+const TOKEN_CACHE_MAX_CHARS = 200_000;
+const tokenCache = new Map<string, Promise<ThemedTokenWithVariants[][] | null>>();
+
 /** From `language-xxx` class read the fence language. */
 export function codeLanguage(element: HTMLElement): string | null {
   for (const name of element.classList) {
@@ -85,8 +91,21 @@ export async function tokenizeCode(
   try {
     const resolved = await prepareLanguage(language);
     if (!resolved) return null;
+    const key = `${resolved}\u0000${code}`;
+    const cached = tokenCache.get(key);
+    if (cached) return cached;
     const highlighter = await ensureHighlighter();
-    return highlighter.codeToTokensWithThemes(code, { lang: resolved, themes: THEMES });
+    const pending = Promise.resolve(
+      highlighter.codeToTokensWithThemes(code, { lang: resolved, themes: THEMES }),
+    ).catch(() => null);
+    if (code.length <= TOKEN_CACHE_MAX_CHARS) {
+      tokenCache.set(key, pending);
+      if (tokenCache.size > TOKEN_CACHE_LIMIT) {
+        const oldest = tokenCache.keys().next().value;
+        if (oldest !== undefined) tokenCache.delete(oldest);
+      }
+    }
+    return pending;
   } catch {
     return null;
   }

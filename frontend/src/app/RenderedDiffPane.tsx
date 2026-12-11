@@ -183,6 +183,7 @@ export function RenderedDiffPane({
   oldLabel,
   newLabel,
   reveal = null,
+  active,
 }: {
   oldText: string;
   newText: string;
@@ -190,6 +191,7 @@ export function RenderedDiffPane({
   oldLabel: string;
   newLabel: string;
   reveal?: { line: number; token: number } | null;
+  active: boolean;
 }) {
   const [html, setHtml] = useState<{ old: string; next: string } | null>(null);
   const [error, setError] = useState("");
@@ -222,13 +224,13 @@ export function RenderedDiffPane({
   }, [diff, html]);
 
   useEffect(() => {
-    if (!reveal || !html) return;
+    if (!active || !reveal || !html) return;
     const host = newHostRef.current;
     if (!host) return;
     const units = unitElements(host);
     const target = findUnit(host, units, reveal.line);
     if (target) target.scrollIntoView({ block: "center", behavior: "auto" });
-  }, [html, reveal]);
+  }, [active, html, reveal]);
 
   if (error) return <p className="git-status error">{error}</p>;
   if (!html) return <p className="git-status">{t("对比中…")}</p>;

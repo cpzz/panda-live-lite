@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SourceEditor } from "../../src/source/codemirror";
+import { foldRangesForText, SourceEditor } from "../../src/source/codemirror";
 
 let host: HTMLDivElement | null = null;
 let editor: SourceEditor | null = null;
@@ -55,10 +55,33 @@ describe("SourceEditor", () => {
     expect(editor.state.tabSize).toBe(4);
   });
 
+  it("marks the current diff line without changing the document", () => {
+    const { editor } = createEditor("a\nb\nc\n", true);
+    editor.setActiveDiffLine(2);
+    expect(editor.content).toBe("a\nb\nc\n");
+    expect(host!.querySelector(".cm-diff-active-line")).not.toBeNull();
+    expect(host!.querySelector(".cm-diff-active-gutter")).not.toBeNull();
+    editor.setActiveDiffLine(null);
+    expect(host!.querySelector(".cm-diff-active-line")).toBeNull();
+    expect(host!.querySelector(".cm-diff-active-gutter")).toBeNull();
+  });
+
   it("reports cursor position on selection changes", () => {
     const { editor, onSelection } = createEditor("line one\nline two\n");
     editor.focus();
     expect(editor.content).toContain("line two");
     expect(onSelection).toBeDefined();
+  });
+});
+
+describe("foldRangesForText", () => {
+  it("returns hidden line ranges for code blocks", () => {
+    const ranges = foldRangesForText("function a() {\n  return 1;\n}\n", "typescript");
+    expect(ranges.get(1)).toEqual({ start: 2, end: 2 });
+  });
+
+  it("folds Markdown headings and fenced blocks", () => {
+    const ranges = foldRangesForText("# title\n\ntext\n\n## next\n\ntext\n", "markdown");
+    expect(ranges.get(1)).toEqual({ start: 2, end: 7 });
   });
 });

@@ -2242,12 +2242,30 @@ button {
   color: var(--accent);
 }
 
+.statusbar-button.diff-toggle {
+  width: auto;
+  gap: 4px;
+  padding: 0 5px;
+  color: var(--statusbar-fg);
+  white-space: nowrap;
+}
+
 .git-pane {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   height: 100%;
+}
+
+.git-view-pane {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.git-view-pane[hidden] {
+  display: none;
 }
 
 .git-toolbar {
@@ -2420,7 +2438,19 @@ button {
 
 .git-nav {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
+}
+
+.git-nav-count {
+  min-width: 40px;
+  padding-left: 4px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  text-align: right;
+  white-space: nowrap;
+  user-select: none;
 }
 
 .git-toolbar-spacer {
@@ -2470,14 +2500,53 @@ button {
 }
 
 .git-row.active {
-  outline: 1px solid var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.git-row.active > .git-line-number,
+.git-row.active .git-change-line > .git-line-number {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .git-line-number {
+  position: relative;
   flex: 0 0 48px;
   padding-right: 8px;
   color: var(--muted);
   text-align: right;
+  user-select: none;
+}
+
+.git-fold-toggle {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  display: inline-flex;
+  width: 14px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.git-fold-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.git-fold-placeholder {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  color: var(--muted);
+  cursor: default;
   user-select: none;
 }
 
@@ -2505,26 +2574,6 @@ button {
   white-space: pre;
 }
 
-.git-change-line.removed {
-  background: rgba(207, 34, 46, 0.14);
-}
-
-.git-change-line.added {
-  background: rgba(34, 134, 58, 0.14);
-}
-
-.git-row.added {
-  background: rgba(34, 134, 58, 0.14);
-}
-
-.git-row.removed {
-  background: rgba(207, 34, 46, 0.14);
-}
-
-.git-row.changed {
-  background: rgba(180, 120, 20, 0.12);
-}
-
 .git-text.git-added {
   background: rgba(34, 134, 58, 0.18);
   color: var(--fg);
@@ -2533,7 +2582,6 @@ button {
 .git-text.git-removed {
   background: rgba(207, 34, 46, 0.18);
   color: var(--fg);
-  text-decoration: line-through;
 }
 
 .settings-input-row {
@@ -2588,6 +2636,15 @@ button {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+.cm-diff-active-line {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.cm-lineNumbers .cm-diff-active-gutter {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .cm-diff-line-add {

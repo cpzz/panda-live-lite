@@ -11,22 +11,22 @@ import type { ThemedTokenWithVariants, TokenStyles } from "@shikijs/types";
 import { tokenizeCode } from "../render/code-highlight";
 import { onThemeChange, resolveTheme } from "../services/theme";
 
-const setDecorations = Effect.define<DecorationSet>();
-const MAX_HIGHLIGHT_CHARS = 200_000;
-const HIGHLIGHT_DELAY_MS = 120;
-const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
-
-const decorationsField = StateField.define<DecorationSet>({
+/** Shared decoration field: plugins and external callers both write through it. */
+export const setShikiDecorations = Effect.define<DecorationSet>();
+export const shikiDecorationsField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, transaction) {
     let next = value.map(transaction.changes);
     for (const effect of transaction.effects) {
-      if (effect.is(setDecorations)) next = effect.value;
+      if (effect.is(setShikiDecorations)) next = effect.value;
     }
     return next;
   },
   provide: (field) => EditorView.decorations.from(field),
 });
+const MAX_HIGHLIGHT_CHARS = 200_000;
+const HIGHLIGHT_DELAY_MS = 120;
+const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 function styleFor(token: ThemedTokenWithVariants, theme: "light" | "dark"): string {
   const variant: TokenStyles = token.variants[theme] ?? {};
@@ -40,6 +40,52 @@ function styleFor(token: ThemedTokenWithVariants, theme: "light" | "dark"): stri
   if (fontStyle & 2) parts.push("font-weight:bold");
   if (fontStyle & 4) parts.push("text-decoration:underline");
   return parts.join(";");
+}
+
+export interface LineTokenStyle {
+  text: string;
+  style: string;
+}
+
+/** Convert Shiki token variants into per-line inline styles for plain DOM views. */
+export function buildLineTokenStyles(
+  tokens: ThemedTokenWithVariants[][],
+  theme: "light" | "dark",
+): Map<number, LineTokenStyle[]> {
+  const lines = new Map<number, LineTokenStyle[]>();
+  tokens.forEach((line, index) => {
+    const styled: LineTokenStyle[] = [];
+    for (const token of line) {
+      const style = styleFor(token, theme);
+      if (token.content.length > 0 && style) styled.push({ text: token.content, style });
+    }
+    if (styled.length > 0) lines.set(index + 1, styled);
+  });
+  return lines;
+}
+
+const LINE_STYLE_CACHE_LIMIT = 8;
+const lineStyleCache = new Map<string, Map<number, LineTokenStyle[]>>();
+
+/** Tokenize a document once and cache the styled lines for diff DOM rendering. */
+export async function tokenizeLineStyles(
+  code: string,
+  language: string,
+  theme: "light" | "dark",
+): Promise<Map<number, LineTokenStyle[]> | null> {
+  const key = `${language}\u0000${theme}\u0000${code}`;
+  const cached = lineStyleCache.get(key);
+  if (cached) return cached;
+  if (code.length > MAX_HIGHLIGHT_CHARS) return null;
+  const tokens = await tokenizeCode(code, language);
+  if (!tokens) return null;
+  const lines = buildLineTokenStyles(tokens, theme);
+  lineStyleCache.set(key, lines);
+  if (lineStyleCache.size > LINE_STYLE_CACHE_LIMIT) {
+    const oldest = lineStyleCache.keys().next().value;
+    if (oldest !== undefined) lineStyleCache.delete(oldest);
+  }
+  return lines;
 }
 
 /** Build CodeMirror marks from Shiki token offsets and theme variants. */
@@ -102,18 +148,18 @@ export function shikiHighlight(language: string): Extension {
         const text = view.state.doc.toString();
         if (text.length > MAX_HIGHLIGHT_CHARS) {
           if (generation === this.generation) {
-            view.dispatch({ effects: setDecorations.of(Decoration.none) });
+            view.dispatch({ effects: setShikiDecorations.of(Decoration.none) });
           }
           return;
         }
         const tokens = await tokenizeCode(text, language);
         if (generation !== this.generation || !tokens) return;
         view.dispatch({
-          effects: setDecorations.of(buildShikiDecorations(tokens, text.length, resolveTheme())),
+          effects: setShikiDecorations.of(buildShikiDecorations(tokens, text.length, resolveTheme())),
         });
       }
     },
   );
 
-  return [decorationsField, plugin];
+  return plugin;
 }

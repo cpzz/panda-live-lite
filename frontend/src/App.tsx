@@ -231,7 +231,7 @@ function Main() {
         enabled: false,
         selection: null,
         flags: settings.git.flags,
-        view: "unified" as const,
+        view: "split" as const,
       };
       next.set(key, { ...current, enabled: !current.enabled });
       return next;
@@ -1492,7 +1492,7 @@ function Main() {
                   enabled: true,
                   selection: activeGitState?.selection ?? null,
                   flags: gitFlags,
-                  view: activeGitState?.view ?? "unified",
+                  view: activeGitState?.view ?? "split",
                 }}
                 settings={settings.git}
                 language={activeLanguage}
@@ -1567,7 +1567,8 @@ function Main() {
         zoomControls={standaloneZoom.enabled ? standaloneZoom : pageZoom.enabled ? pageZoom : null}
         gitControls={activeState && !isUntitledPath(activePath) ? {
           enabled: gitEnabled,
-          label: gitEnabled ? t("关闭差异视图") : t("显示 Git 改动（Ctrl+Shift+D）"),
+          label: gitEnabled ? t("关闭差异") : t("显示差异"),
+          tooltip: gitEnabled ? t("关闭差异（Ctrl+Shift+D）") : t("显示差异（Ctrl+Shift+D）"),
           onToggle: toggleGit,
         } : null}
       />

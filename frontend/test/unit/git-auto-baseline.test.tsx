@@ -72,6 +72,8 @@ describe("useGitDiff auto baseline", () => {
     expect(spy).toHaveBeenCalledWith("C:/repo/note.md", "commit", "HEAD~1");
     expect(captured?.status).toBe("ready");
     expect(captured?.label).toBe("HEAD~1");
+    expect(captured?.oldHash).toBe("hash");
+    expect(captured?.newHash).toBe("hash");
     expect(captured?.diff?.stats.changed).toBe(1);
     expect(captured?.rows.some((row) => row.kind === "change")).toBe(true);
   });
@@ -90,7 +92,7 @@ describe("useGitDiff auto baseline", () => {
     expect(captured?.diff?.stats.changed).toBe(1);
   });
 
-  it("names both baselines when neither has changes", async () => {
+  it("keeps a single baseline label when neither has changes", async () => {
     setup(async () => ({
       inRepo: true,
       repoRoot: "C:/repo",
@@ -99,7 +101,7 @@ describe("useGitDiff auto baseline", () => {
       reason: "",
     }), "same\n");
     await settle();
-    expect(captured?.label).toBe("HEAD、HEAD~1");
+    expect(captured?.label).toBe("HEAD~1");
     expect(captured?.diff?.hunks).toHaveLength(0);
   });
 });

@@ -3,6 +3,7 @@ import {
   HighlightStyle,
   bracketMatching,
   codeFolding,
+  foldable,
   foldGutter,
   foldKeymap,
   indentOnInput,
@@ -20,6 +21,7 @@ import { defaultKeymap, history, historyKeymap, indentMore } from "@codemirror/c
 import {
   Compartment,
   EditorState,
+  RangeSet,
   StateEffect,
   StateField,
   type Extension,
@@ -29,10 +31,12 @@ import {
 import {
   Decoration,
   EditorView,
+  GutterMarker,
   WidgetType,
   crosshairCursor,
   drawSelection,
   dropCursor,
+  gutterLineClass,
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
@@ -53,7 +57,7 @@ import {
   setReplaceVisible,
 } from "./search-panel";
 import { codeFoldService, codeIndentOnInput, codeIndentService } from "./structure";
-import { shikiHighlight } from "./shiki-highlight";
+import { shikiDecorationsField, setShikiDecorations, shikiHighlight } from "./shiki-highlight";
 
 export interface SelectionInfo {
   line: number;
@@ -72,6 +76,8 @@ export interface SourceEditorOptions {
   insertSpaces?: boolean;
   showLineNumbers?: boolean;
   lineWrapping?: boolean;
+  /** Diff panes inject decorations once instead of running their own plugin. */
+  externalHighlight?: boolean;
   onChange(content: string): void;
   onSelection(info: SelectionInfo): void;
 }
@@ -226,6 +232,34 @@ const markdownFolding: Extension = markdownLanguage.data.of({
   },
 });
 
+export interface TextFoldRange {
+  /** First and last source lines hidden while the block is folded. */
+  start: number;
+  end: number;
+}
+
+const FOLD_SCAN_CHAR_LIMIT = 200_000;
+
+/** Fold ranges for a plain text document, shared by the editor and DOM diff view. */
+export function foldRangesForText(text: string, language: string): Map<number, TextFoldRange> {
+  const ranges = new Map<number, TextFoldRange>();
+  if (text.length > FOLD_SCAN_CHAR_LIMIT) return ranges;
+  const state = EditorState.create({
+    doc: text,
+    extensions: language === "markdown" ? [markdown(), markdownFolding] : [codeFoldService],
+  });
+  for (let number = 1; number <= state.doc.lines; number += 1) {
+    const line = state.doc.line(number);
+    const range = foldable(state, line.from, line.to);
+    if (!range || range.to <= range.from) continue;
+    const startLine = state.doc.lineAt(range.from).number;
+    const endLine = state.doc.lineAt(Math.max(range.from, range.to - 1)).number;
+    const hiddenStart = startLine > line.number ? startLine : line.number + 1;
+    if (endLine >= hiddenStart) ranges.set(number, { start: hiddenStart, end: endLine });
+  }
+  return ranges;
+}
+
 const setInsertSpacesEffect = StateEffect.define<boolean>();
 
 /** Held in a field so the Tab command reads the current setting without a rebuild. */
@@ -305,6 +339,7 @@ export interface DiffSpacer {
 const setDiffMarkersEffect = StateEffect.define<readonly DiffLineMarker[]>();
 const setDiffInlineMarksEffect = StateEffect.define<readonly DiffInlineMark[]>();
 const setDiffSpacersEffect = StateEffect.define<readonly DiffSpacer[]>();
+const setActiveDiffLineEffect = StateEffect.define<number | null>();
 
 function clampDiffLine(doc: Text, line: number): number {
   return Math.min(Math.max(1, line), doc.lines);
@@ -435,7 +470,43 @@ const diffSpacerField = StateField.define<readonly DiffSpacer[]>({
     }),
 });
 
-const gitDiffExtension: Extension = [diffMarkerField, diffInlineField, diffSpacerField];
+const activeDiffLineGutterMarker = new (class extends GutterMarker {
+  elementClass = "cm-diff-active-gutter";
+})();
+
+/** Marks the change selected by diff navigation; independent of diff colors. */
+const activeDiffLineField = StateField.define<number | null>({
+  create: () => null,
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setActiveDiffLineEffect)) return effect.value;
+    }
+    return transaction.docChanged ? null : value;
+  },
+  provide: (field) => [
+    EditorView.decorations.compute([field, "doc"], (state) => {
+      const line = state.field(field);
+      if (line === null) return Decoration.none;
+      const doc = state.doc;
+      const target = doc.line(clampDiffLine(doc, line));
+      return Decoration.set([Decoration.line({ class: "cm-diff-active-line" }).range(target.from)]);
+    }),
+    gutterLineClass.compute([field, "doc"], (state) => {
+      const line = state.field(field);
+      if (line === null) return RangeSet.of<GutterMarker>([]);
+      const doc = state.doc;
+      const target = doc.line(clampDiffLine(doc, line));
+      return RangeSet.of([activeDiffLineGutterMarker.range(target.from)]);
+    }),
+  ],
+});
+
+const gitDiffExtension: Extension = [
+  diffMarkerField,
+  diffInlineField,
+  diffSpacerField,
+  activeDiffLineField,
+];
 
 function createState(
   doc: string,
@@ -446,16 +517,22 @@ function createState(
   tabSize: number,
   insertSpaces: boolean,
   lineWrapping: boolean,
+  externalHighlight: boolean,
 ): EditorState {
   return EditorState.create({
     doc,
     extensions: [
       editorSetup,
       gitDiffExtension,
+      shikiDecorationsField,
       EditorState.phrases.of(buildPhrases()),
       ...(language === "markdown"
         ? [markdown(), markdownFolding]
-        : [codeIndentService, codeFoldService, ...(language ? [shikiHighlight(language)] : [])]),
+        : [
+            codeIndentService,
+            codeFoldService,
+            ...(language && !externalHighlight ? [shikiHighlight(language)] : []),
+          ]),
       search({ top: true, createPanel: createSearchPanel }),
       ...(lineWrapping ? [EditorView.lineWrapping] : []),
       tabSizeCompartment.of(buildIndentExtension(tabSize, insertSpaces)),
@@ -478,6 +555,7 @@ export class SourceEditor {
   private insertSpaces: boolean;
   private showLineNumbers: boolean;
   private readonly lineWrapping: boolean;
+  private readonly externalHighlight: boolean;
   private suppressChange = false;
 
   constructor(private readonly options: SourceEditorOptions) {
@@ -485,6 +563,7 @@ export class SourceEditor {
     this.insertSpaces = options.insertSpaces ?? true;
     this.showLineNumbers = options.showLineNumbers ?? true;
     this.lineWrapping = options.lineWrapping ?? true;
+    this.externalHighlight = options.externalHighlight ?? false;
     this.updateListener = EditorView.updateListener.of((update) => {
       if (update.docChanged && !this.suppressChange) {
         options.onChange(update.state.doc.toString());
@@ -506,6 +585,7 @@ export class SourceEditor {
         this.tabSize,
         this.insertSpaces,
         this.lineWrapping,
+        this.externalHighlight,
       ),
       parent: options.parent,
     });
@@ -555,6 +635,16 @@ export class SourceEditor {
     if (enabled === this.showLineNumbers) return;
     this.showLineNumbers = enabled;
     this.applyShowLineNumbers();
+  }
+
+  /** Apply precomputed Shiki decorations; pass null to clear them. */
+  setShikiDecorations(decorations: DecorationSet | null): void {
+    this.view.dispatch({ effects: setShikiDecorations.of(decorations ?? Decoration.none) });
+  }
+
+  /** Highlight the change selected by diff navigation; null clears it. */
+  setActiveDiffLine(line: number | null): void {
+    this.view.dispatch({ effects: setActiveDiffLineEffect.of(line) });
   }
 
   /** Update line-level diff highlights; pass an empty list to clear. */
@@ -616,6 +706,7 @@ export class SourceEditor {
         this.tabSize,
         this.insertSpaces,
         this.lineWrapping,
+        this.externalHighlight,
       ),
     );
   }

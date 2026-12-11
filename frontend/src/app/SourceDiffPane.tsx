@@ -1,6 +1,8 @@
 import { diffWordsWithSpace } from "diff";
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
+import { tokenizeCode } from "../render/code-highlight";
+import { onThemeChange, resolveTheme } from "../services/theme";
 import type { DiffHunk, LineDiff } from "../shared/diff";
 import {
   SourceEditor,
@@ -8,6 +10,7 @@ import {
   type DiffLineMarker,
   type DiffSpacer,
 } from "../source/codemirror";
+import { buildShikiDecorations } from "../source/shiki-highlight";
 
 const INLINE_LINE_CHAR_LIMIT = 100_000;
 
@@ -100,6 +103,8 @@ export function SourceDiffPane({
   oldLabel,
   newLabel,
   reveal = null,
+  activeLines = null,
+  active,
 }: {
   oldText: string;
   newText: string;
@@ -107,7 +112,9 @@ export function SourceDiffPane({
   language: string | null;
   oldLabel: string;
   newLabel: string;
-  reveal?: { line: number; token: number } | null;
+  reveal?: { oldLine: number | null; newLine: number | null; token: number } | null;
+  activeLines?: { old: number | null; new: number | null } | null;
+  active: boolean;
 }) {
   const oldHostRef = useRef<HTMLDivElement>(null);
   const newHostRef = useRef<HTMLDivElement>(null);
@@ -128,6 +135,7 @@ export function SourceDiffPane({
         tabSize: 2,
         showLineNumbers: true,
         lineWrapping: false,
+        externalHighlight: true,
         onChange: () => undefined,
         onSelection: () => undefined,
       });
@@ -152,6 +160,36 @@ export function SourceDiffPane({
     newEditorRef.current?.reset(newText, true, language);
   }, [language, newText, oldText]);
 
+  // Tokenize both sides once and inject decorations through the shared field.
+  // Markdown keeps its CodeMirror parser; Shiki is only needed for code panes.
+  useEffect(() => {
+    if (!language || language === "markdown") return;
+    let disposed = false;
+    const apply = (theme: "light" | "dark"): void => {
+      void Promise.all([tokenizeCode(oldText, language), tokenizeCode(newText, language)])
+        .then(([oldTokens, newTokens]) => {
+          if (disposed) return;
+          oldEditorRef.current?.setShikiDecorations(
+            oldTokens ? buildShikiDecorations(oldTokens, oldText.length, theme) : null,
+          );
+          newEditorRef.current?.setShikiDecorations(
+            newTokens ? buildShikiDecorations(newTokens, newText.length, theme) : null,
+          );
+        })
+        .catch(() => {
+          if (disposed) return;
+          oldEditorRef.current?.setShikiDecorations(null);
+          newEditorRef.current?.setShikiDecorations(null);
+        });
+    };
+    apply(resolveTheme());
+    const stopThemeWatch = onThemeChange(apply);
+    return () => {
+      disposed = true;
+      stopThemeWatch();
+    };
+  }, [language, newText, oldText]);
+
   useEffect(() => {
     const hunks = diff?.hunks ?? [];
     oldEditorRef.current?.setDiffMarkers(lineMarkers(hunks, "old"));
@@ -161,6 +199,11 @@ export function SourceDiffPane({
     oldEditorRef.current?.setDiffSpacers(spacers(hunks, "old"));
     newEditorRef.current?.setDiffSpacers(spacers(hunks, "new"));
   }, [diff]);
+
+  useEffect(() => {
+    oldEditorRef.current?.setActiveDiffLine(activeLines?.old ?? null);
+    newEditorRef.current?.setActiveDiffLine(activeLines?.new ?? null);
+  }, [activeLines?.old, activeLines?.new]);
 
   useEffect(() => {
     const oldScroller = oldEditorRef.current?.scroller;
@@ -185,8 +228,15 @@ export function SourceDiffPane({
   }, []);
 
   useEffect(() => {
-    if (reveal) newEditorRef.current?.revealLineAtRatio(reveal.line, 1 / 3);
-  }, [reveal]);
+    if (!active || !reveal) return;
+    // Deleted changes have no new line; reveal on the old side and let the
+    // synchronized scroller bring the new side to the same position.
+    if (reveal.newLine !== null) {
+      newEditorRef.current?.revealLineAtRatio(reveal.newLine, 1 / 3);
+    } else if (reveal.oldLine !== null) {
+      oldEditorRef.current?.revealLineAtRatio(reveal.oldLine, 1 / 3);
+    }
+  }, [active, reveal]);
 
   return (
     <div className="git-split">

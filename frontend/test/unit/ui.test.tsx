@@ -294,6 +294,31 @@ describe("Lite viewer UI", () => {
     expect(element.querySelector(".status-save")).toBeNull();
   });
 
+  it("shows a labelled Git toggle followed by a divider", () => {
+    const onToggle = vi.fn();
+    const element = mount(
+      <StatusBar
+        document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty={false}
+        savedOnce={false}
+        lineCount={300}
+        gitControls={{
+          enabled: false,
+          label: "显示差异",
+          tooltip: "显示差异（Ctrl+Shift+D）",
+          onToggle,
+        }}
+      />,
+    );
+    const button = element.querySelector<HTMLButtonElement>(".statusbar-button.diff-toggle");
+    expect(button?.textContent).toContain("显示差异");
+    expect(button?.title).toBe("显示差异（Ctrl+Shift+D）");
+    expect(button?.nextElementSibling?.className).toBe("status-pipe");
+    act(() => button!.click());
+    expect(onToggle).toHaveBeenCalled();
+  });
+
   it("shows saved only after a document has been saved", () => {
     const saved = mount(
       <StatusBar

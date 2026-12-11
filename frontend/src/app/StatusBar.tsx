@@ -31,6 +31,7 @@ interface StatusBarProps {
   gitControls?: {
     enabled: boolean;
     label: string;
+    tooltip: string;
     onToggle(): void;
   } | null;
 }
@@ -163,15 +164,16 @@ export function StatusBar({
           <button
             type="button"
             className={gitControls.enabled ? "statusbar-button diff-toggle active" : "statusbar-button diff-toggle"}
-            aria-label={t("显示 Git 改动")}
+            aria-label={gitControls.label}
             aria-pressed={gitControls.enabled}
-            title={gitControls.label}
+            title={gitControls.tooltip}
             onClick={gitControls.onToggle}
           >
-            <Icon name="git-compare" size={12} />
+            <Icon name="split" size={12} />
+            <span>{gitControls.label}</span>
           </button>
         )}
-        {gitControls && zoomControls && (
+        {gitControls && (
           <span className="status-pipe" aria-hidden="true">
             |
           </span>

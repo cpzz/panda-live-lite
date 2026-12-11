@@ -3,6 +3,7 @@ import {
   buildAlignedRows,
   computeLineDiff,
   normalizeDiffText,
+  textsEquivalentForDiff,
   type DiffFlags,
 } from "../../src/shared/diff";
 
@@ -35,6 +36,18 @@ describe("diff core", () => {
       ignoreCrAtEol: true,
     });
     expect(diff.hunks).toEqual([]);
+  });
+
+  it("detects equivalence without computing a full diff", () => {
+    expect(textsEquivalentForDiff("a\r\nb\n", "a\nb\n", FLAGS)).toBe(true);
+    expect(textsEquivalentForDiff("a\r\nb\n", "a\nc\n", FLAGS)).toBe(false);
+    expect(
+      textsEquivalentForDiff("a  b\n\nend\n", "a b\nend\n", {
+        ignoreWhitespace: true,
+        ignoreBlankLines: true,
+        ignoreCrAtEol: true,
+      }),
+    ).toBe(true);
   });
 
   it("keeps new line numbers stable while ignoring CR at EOL", () => {

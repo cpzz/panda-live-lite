@@ -97,6 +97,30 @@ function isBlankText(text: string): boolean {
   return text.trim().length === 0;
 }
 
+/**
+ * Cheap pre-check for "no visible change" under the current diff flags.
+ * Avoids running the full line/word diff before an auto baseline fallback.
+ */
+export function textsEquivalentForDiff(
+  oldText: string,
+  newText: string,
+  options: DiffFlags = { ignoreWhitespace: false, ignoreBlankLines: false, ignoreCrAtEol: true },
+): boolean {
+  const oldCompare = options.ignoreWhitespace
+    ? stripLineWhitespace(normalizeDiffText(oldText, options))
+    : normalizeDiffText(oldText, options);
+  const newCompare = options.ignoreWhitespace
+    ? stripLineWhitespace(normalizeDiffText(newText, options))
+    : normalizeDiffText(newText, options);
+  if (oldCompare === newCompare) return true;
+  if (!options.ignoreBlankLines) return false;
+  const meaningful = (text: string): string =>
+    splitLines(text)
+      .filter((line) => !isBlankText(line))
+      .join("\n");
+  return meaningful(oldCompare) === meaningful(newCompare);
+}
+
 function stripLineWhitespace(text: string): string {
   return text.replace(/[^\S\n]+/g, "");
 }

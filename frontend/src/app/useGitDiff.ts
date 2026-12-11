@@ -3,6 +3,7 @@ import type { GitTextResult, GitTextSide, PandaBridge } from "../shared/bridge";
 import {
   buildAlignedRows,
   computeLineDiff,
+  textsEquivalentForDiff,
   type AlignedRow,
   type DiffFlags,
   type LineDiff,
@@ -35,6 +36,9 @@ export interface GitDiffViewState {
   newText: string;
   diff: LineDiff | null;
   rows: AlignedRow[];
+  /** Short commit hashes for the split view labels; empty when unresolved. */
+  oldHash: string;
+  newHash: string;
   message: string | null;
 }
 
@@ -45,6 +49,8 @@ const OFF_STATE: GitDiffViewState = {
   newText: "",
   diff: null,
   rows: [],
+  oldHash: "",
+  newHash: "",
   message: null,
 };
 
@@ -110,6 +116,7 @@ export function useGitDiff({
   const [state, setState] = useState<GitDiffViewState>(OFF_STATE);
   const generationRef = useRef(0);
   const baselineCacheRef = useRef(new Map<string, GitTextResult>());
+  const hashCacheRef = useRef(new Map<string, string>());
   const lastInputRef = useRef("");
   const effective = selection ?? resolveBaseline(settings);
   const side = effective.side;
@@ -156,6 +163,15 @@ export function useGitDiff({
           baselineCacheRef.current.set(key, result);
           return result;
         };
+        const readCommitHash = async (targetPath: string, commitRef: string): Promise<string> => {
+          const key = `${targetPath}\u0000${commitRef}`;
+          const cached = hashCacheRef.current.get(key);
+          if (cached) return cached;
+          const hash = (await bridge.git.resolveRef(targetPath, commitRef)).trim();
+          const shortHash = hash.length > 7 ? hash.slice(0, 7) : hash;
+          hashCacheRef.current.set(key, shortHash);
+          return shortHash;
+        };
         const stale = (): boolean => generation !== generationRef.current;
 
         try {
@@ -186,12 +202,16 @@ export function useGitDiff({
           };
 
           let oldText = result.text ?? "";
-          let built = build(oldText);
           let displayLabel = baselineLabel(target);
           const notices: string[] = [];
 
-          // Auto only falls back to HEAD~1 when the buffer matches HEAD exactly.
-          if (auto && target.side === "head" && built.diff.hunks.length === 0) {
+          // Auto only falls back to HEAD~1 when the buffer matches HEAD. The
+          // equivalence check is O(n); a full diff would run twice on clean files.
+          if (
+            auto &&
+            target.side === "head" &&
+            textsEquivalentForDiff(oldText, content, flags)
+          ) {
             const previous: DiffSelection = { side: "commit", ref: "HEAD~1" };
             const previousResult = await readBaseline(previous);
             if (stale()) return;
@@ -201,12 +221,10 @@ export function useGitDiff({
               target = previous;
               result = previousResult;
               oldText = previousResult.text ?? "";
-              built = build(oldText);
-              displayLabel = built.diff.hunks.length > 0
-                ? baselineLabel(target)
-                : `HEAD、${baselineLabel(target)}`;
+              displayLabel = baselineLabel(target);
             }
           }
+          const built = build(oldText);
 
           if (missingBaselineReason(result.reason)) notices.push("基线中不存在该文件：按全文新增展示");
           if (built.diff.wordDiffSkipped) notices.push("文件较大：仅显示块级差异");
@@ -217,8 +235,20 @@ export function useGitDiff({
             newText: content,
             diff: built.diff,
             rows: built.rows,
+            oldHash: "",
+            newHash: "",
             message: notices.length > 0 ? notices.join("；") : null,
           });
+          const oldHashPromise =
+            target.side === "index" ? Promise.resolve("") : readCommitHash(path, target.ref || "HEAD");
+          void Promise.all([oldHashPromise, readCommitHash(path, "HEAD")])
+            .then(([oldHash, newHash]) => {
+              if (stale()) return;
+              setState((current) =>
+                current.status === "ready" ? { ...current, oldHash, newHash } : current,
+              );
+            })
+            .catch(() => {});
         } catch (error) {
           if (stale()) return;
           const raw = error instanceof Error ? error.message : String(error);
