@@ -51,7 +51,7 @@ import {
   ratioScrollTop,
   scrollTopForRatio,
 } from "./shared/scroll";
-import { buildSession, maxLockOrder } from "./shared/session";
+import { addRecent, buildSession, maxLockOrder, type RecentEntry } from "./shared/session";
 import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
 import {
   DEFAULT_UNTITLED_NAME,
@@ -137,6 +137,7 @@ function countLines(text: string): number {
 function Main() {
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getState);
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
+  const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [activePath, setActivePath] = useState("");
   const [docStates, setDocStates] = useState<Map<string, DocumentState>>(new Map());
   const [rootPaths, setRootPaths] = useState<string[]>([]);
@@ -596,6 +597,7 @@ function Main() {
       );
       if (disposed) return;
       setRootPaths(restoredSession.session.rootPaths);
+      setRecent(restoredSession.session.recent);
       documentPathsRef.current = new Map(
         restoredSession.session.documents.map((document) => [
           documentPathKey(document.path),
@@ -673,6 +675,15 @@ function Main() {
             ? previous
             : [...previous, { path: canonical, name: baseName(canonical), locked: false }],
         );
+        if (!isUntitledPath(canonical)) {
+          setRecent((previous) =>
+            addRecent(previous, {
+              path: canonical,
+              name: baseName(canonical),
+              openedAt: Date.now(),
+            }),
+          );
+        }
         setActivePath(targetPath);
         if (previewTargetForPath(targetPath)?.kind !== "image") startWatchingDocument(targetPath);
         if (folderHint) addRoot(folderHint);
@@ -853,10 +864,10 @@ function Main() {
   useEffect(() => {
     if (!restored) return;
     const timer = window.setTimeout(() => {
-      void saveSession(bridge, buildSession({ rootPaths, documents, activePath, drafts }));
+      void saveSession(bridge, buildSession({ rootPaths, documents, activePath, drafts, recent }));
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [restored, rootPaths, documents, activePath, drafts]);
+  }, [restored, rootPaths, documents, activePath, drafts, recent]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -1451,6 +1462,17 @@ function Main() {
               onOutlineChange={setOutline}
               zoom={standaloneZoom}
               pageZoom={pageZoom}
+              recent={recent}
+              onNewDocument={createUntitledDocument}
+              onOpenFile={() => void openFile()}
+              onOpenFolder={() => void pickRoot()}
+              onOpenRecent={(path) => void openPath(path)}
+              onRemoveRecent={(path) => {
+                setRecent((previous) =>
+                  previous.filter((item) => documentPathKey(item.path) !== documentPathKey(path)),
+                );
+              }}
+              onClearRecent={() => setRecent([])}
             />
           </div>
         </main>

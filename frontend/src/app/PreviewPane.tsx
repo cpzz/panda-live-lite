@@ -7,12 +7,14 @@ import { extractOutline, type OutlineItem } from "../services/outline";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import type { PreviewTarget } from "../shared/preview-kind";
 import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
+import type { RecentEntry } from "../shared/session";
 import { HtmlPreviewPane } from "./HtmlPreviewPane";
 import { ImagePreviewPane } from "./ImagePreviewPane";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
 import type { StandaloneZoomController } from "./useStandaloneZoom";
 import type { PageZoomController } from "./usePageZoom";
+import { WelcomePane } from "./WelcomePane";
 
 interface PreviewPaneProps {
   documents: Array<{ path: string; name: string }>;
@@ -32,6 +34,14 @@ interface PreviewPaneProps {
   zoom?: StandaloneZoomController;
   /** Supplied by App for Markdown/HTML/image page-wide zoom. */
   pageZoom?: PageZoomController;
+  /** Welcome state data and actions; omitted in isolated unit tests. */
+  recent?: RecentEntry[];
+  onNewDocument?(): void;
+  onOpenFile?(): void;
+  onOpenFolder?(): void;
+  onOpenRecent?(path: string): void;
+  onRemoveRecent?(path: string): void;
+  onClearRecent?(): void;
 }
 
 /** Rendered Markdown pane with a Ctrl+F find toolbar. */
@@ -49,6 +59,13 @@ export function PreviewPane({
   onOutlineChange,
   zoom,
   pageZoom,
+  recent = [],
+  onNewDocument,
+  onOpenFile,
+  onOpenFolder,
+  onOpenRecent,
+  onRemoveRecent,
+  onClearRecent,
 }: PreviewPaneProps) {
   const [html, setHtml] = useState("");
   const [rendering, setRendering] = useState(false);
@@ -342,9 +359,15 @@ export function PreviewPane({
             />
           )
         ) : (
-          <div className="app-empty">
-            <h2>{t("欢迎使用 Panda Live Lite")}</h2>
-          </div>
+          <WelcomePane
+            recent={recent}
+            onNewDocument={() => onNewDocument?.()}
+            onOpenFile={() => onOpenFile?.()}
+            onOpenFolder={() => onOpenFolder?.()}
+            onOpenRecent={(path) => onOpenRecent?.(path)}
+            onRemoveRecent={(path) => onRemoveRecent?.(path)}
+            onClearRecent={() => onClearRecent?.()}
+          />
         )}
       </div>
     </section>

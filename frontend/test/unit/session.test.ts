@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PandaBridge } from "../../src/shared/bridge";
 import { reorderDocuments } from "../../src/app/TabBar";
 import {
+  addRecent,
   buildSession,
   EMPTY_SESSION,
   maxLockOrder,
@@ -82,6 +83,65 @@ describe("Lite session schema", () => {
       },
     ]);
     expect(parsed.activePath).toBe("untitled:/untitled.md");
+  });
+
+  it("sanitizes recent files, drops untitled entries and caps the list", () => {
+    const raw = {
+      recent: [
+        { path: "C:/docs/FIRST.md", name: "FIRST.md", openedAt: -4 },
+        { path: "C:/docs/FIRST.MD", name: "duplicate.md", openedAt: 100 },
+        { path: "untitled:/untitled.md", name: "untitled.md", openedAt: 200 },
+        { path: "", name: "bad.md", openedAt: 300 },
+        null,
+        ...Array.from({ length: 14 }, (_, index) => ({
+          path: `C:/docs/${index}.md`,
+          name: `${index}.md`,
+          openedAt: index,
+        })),
+      ],
+    };
+    const parsed = parseSession(raw);
+
+    expect(parsed.recent).toHaveLength(12);
+    expect(parsed.recent[0]).toEqual({
+      path: "C:\\docs\\FIRST.md",
+      name: "FIRST.md",
+      openedAt: 0,
+    });
+    expect(parsed.recent[1]?.path).toBe("C:\\docs\\0.md");
+    expect(parsed.recent.every((entry) => entry.openedAt >= 0)).toBe(true);
+    expect(parsed.recent.some((entry) => entry.name === "duplicate.md")).toBe(false);
+  });
+
+  it("adds a recent file to the front and de-duplicates by path key", () => {
+    const list = [
+      { path: "C:\\docs\\a.md", name: "a.md", openedAt: 1 },
+      { path: "D:\\notes\\b.md", name: "b.md", openedAt: 2 },
+    ];
+    const updated = addRecent(list, {
+      path: "C:/DOCS/A.md",
+      name: "A.md",
+      openedAt: 3,
+    });
+
+    expect(updated).toEqual([
+      { path: "C:/DOCS/A.md", name: "A.md", openedAt: 3 },
+      { path: "D:\\notes\\b.md", name: "b.md", openedAt: 2 },
+    ]);
+    expect(list).toHaveLength(2);
+  });
+
+  it("keeps recent files independent from tabs when building a snapshot", () => {
+    const snapshot = buildSession({
+      rootPaths: [],
+      documents: [],
+      activePath: "",
+      recent: [{ path: "C:/docs/closed.md", name: "closed.md", openedAt: 5 }],
+    });
+    expect(snapshot.documents).toEqual([]);
+    expect(snapshot.recent).toEqual([
+      { path: "C:\\docs\\closed.md", name: "closed.md", openedAt: 5 },
+    ]);
   });
 
   it("collapses path variants of the same file into one tab", () => {

@@ -93,7 +93,7 @@ describe("PreviewPane render intermediate state", () => {
     expect(container?.querySelector(".rendered")?.innerHTML).toContain("second rendered");
   });
 
-  it("shows only the centered welcome title when no file is open", () => {
+  it("shows the welcome actions and empty recent list when no file is open", () => {
     mount(
       <PreviewPane
         {...props("", "")}
@@ -104,7 +104,8 @@ describe("PreviewPane render intermediate state", () => {
     );
     const empty = container?.querySelector(".app-empty");
     expect(empty?.querySelector("h2")?.textContent).toBe("欢迎使用 Panda Live Lite");
-    expect(empty?.querySelector("p")).toBeNull();
+    expect(empty?.querySelectorAll(".welcome-action")).toHaveLength(3);
+    expect(empty?.querySelector(".recent")).toBeNull();
     expect(container?.querySelector(".preview-scroll")?.classList.contains("empty")).toBe(true);
   });
 });

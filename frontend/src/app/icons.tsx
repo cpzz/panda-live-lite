@@ -121,6 +121,15 @@ const ICONS = {
       <path d="M3 5v12a2 2 0 0 0 2 2h3" />
     </>
   ),
+  trash: (
+    <>
+      <path d="M3 6h18" />
+      <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </>
+  ),
   "arrow-up": <path d="m18 15-6-6-6 6" />,
   "arrow-down": <path d="m6 9 6 6 6-6" />,
   "case-sensitive": <g dangerouslySetInnerHTML={{ __html: FIND_ICON_MARKUP.caseSensitive }} />,

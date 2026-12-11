@@ -88,6 +88,12 @@ const EN: Record<string, string> = {
   "欢迎使用 Panda Live Lite": "Welcome to Panda Live Lite",
   "打开受支持的文本文件或选择文件夹开始阅读与编辑。":
     "Open a supported text file or choose a folder to start reading and editing.",
+  "新建 Markdown 文件": "New Markdown file",
+  "最近文件": "Recent files",
+  "删除所有": "Clear all",
+  "删除所有最近文件": "Remove all recent files",
+  "从最近文件移除 {0}": "Remove {0} from recent files",
+  "从最近文件移除": "Remove from recent files",
   渲染失败: "Render failed",
   "正在渲染图表…": "Rendering diagram…",
   "正在加载 HTML…": "Loading HTML…",
