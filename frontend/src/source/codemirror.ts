@@ -24,9 +24,12 @@ import {
   StateField,
   type Extension,
   type Line,
+  type Text,
 } from "@codemirror/state";
 import {
+  Decoration,
   EditorView,
+  WidgetType,
   crosshairCursor,
   drawSelection,
   dropCursor,
@@ -36,6 +39,7 @@ import {
   keymap,
   lineNumbers,
   rectangularSelection,
+  type DecorationSet,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { SyntaxNode } from "@lezer/common";
@@ -278,6 +282,161 @@ const editorSetup: Extension[] = [
   codeIndentOnInput,
 ];
 
+/** Line, character and spacer markers used by the read-only split diff editors. */
+export interface DiffLineMarker {
+  line: number;
+  kind: "add" | "change" | "delete";
+}
+
+export interface DiffInlineMark {
+  line: number;
+  from: number;
+  to: number;
+  kind: "add" | "del";
+}
+
+export interface DiffSpacer {
+  line: number;
+  count: number;
+  kind: "add" | "delete";
+  height: number;
+}
+
+const setDiffMarkersEffect = StateEffect.define<readonly DiffLineMarker[]>();
+const setDiffInlineMarksEffect = StateEffect.define<readonly DiffInlineMark[]>();
+const setDiffSpacersEffect = StateEffect.define<readonly DiffSpacer[]>();
+
+function clampDiffLine(doc: Text, line: number): number {
+  return Math.min(Math.max(1, line), doc.lines);
+}
+
+function buildDiffLineDecorations(markers: readonly DiffLineMarker[], doc: Text): DecorationSet {
+  const seen = new Set<number>();
+  const ranges = [];
+  for (const marker of markers) {
+    const line = clampDiffLine(doc, marker.line);
+    if (seen.has(line)) continue;
+    seen.add(line);
+    ranges.push(Decoration.line({ class: `cm-diff-line-${marker.kind}` }).range(doc.line(line).from));
+  }
+  return Decoration.set(ranges, true);
+}
+
+function buildInlineDecorations(marks: readonly DiffInlineMark[], doc: Text): DecorationSet {
+  const ranges: Array<{ from: number; to: number; value: Decoration }> = [];
+  for (const mark of marks) {
+    const line = doc.line(clampDiffLine(doc, mark.line));
+    const from = line.from + Math.max(0, Math.min(mark.from, line.length));
+    const to = line.from + Math.max(0, Math.min(mark.to, line.length));
+    if (to <= from) continue;
+    ranges.push({
+      from,
+      to,
+      value: Decoration.mark({
+        class: mark.kind === "add" ? "cm-diff-inline-add" : "cm-diff-inline-del",
+      }),
+    });
+  }
+  ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+  return Decoration.set(ranges.map((range) => range.value.range(range.from, range.to)), true);
+}
+
+class DiffSpacerWidget extends WidgetType {
+  constructor(private readonly mark: DiffSpacer) {
+    super();
+  }
+
+  override eq(other: WidgetType): boolean {
+    return (
+      other instanceof DiffSpacerWidget &&
+      other.mark.line === this.mark.line &&
+      other.mark.count === this.mark.count &&
+      other.mark.kind === this.mark.kind &&
+      other.mark.height === this.mark.height
+    );
+  }
+
+  override get estimatedHeight(): number {
+    return this.mark.height;
+  }
+
+  override toDOM(): HTMLElement {
+    const element = document.createElement("div");
+    element.className = `cm-diff-spacer ${this.mark.kind}`;
+    element.style.height = `${this.mark.height}px`;
+    element.title = t(
+      this.mark.kind === "add" ? "此处新增了 {0} 行" : "此处删除了 {0} 行",
+      this.mark.count,
+    );
+    const label = document.createElement("span");
+    label.textContent = `${this.mark.kind === "add" ? "+" : "−"}${this.mark.count}`;
+    element.appendChild(label);
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+const diffMarkerField = StateField.define<readonly DiffLineMarker[]>({
+  create: () => [],
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffMarkersEffect)) return effect.value;
+    }
+    return transaction.docChanged ? [] : value;
+  },
+  provide: (field) =>
+    EditorView.decorations.compute([field, "doc"], (state) =>
+      buildDiffLineDecorations(state.field(field), state.doc),
+    ),
+});
+
+const diffInlineField = StateField.define<readonly DiffInlineMark[]>({
+  create: () => [],
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffInlineMarksEffect)) return effect.value;
+    }
+    return transaction.docChanged ? [] : value;
+  },
+  provide: (field) =>
+    EditorView.decorations.compute([field, "doc"], (state) =>
+      buildInlineDecorations(state.field(field), state.doc),
+    ),
+});
+
+const diffSpacerField = StateField.define<readonly DiffSpacer[]>({
+  create: () => [],
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffSpacersEffect)) return effect.value;
+    }
+    return transaction.docChanged ? [] : value;
+  },
+  provide: (field) =>
+    EditorView.decorations.compute([field, "doc"], (state) => {
+      const doc = state.doc;
+      const ranges = [];
+      for (const mark of state.field(field)) {
+        const from = mark.line <= 1 ? 0 : doc.line(Math.min(mark.line - 1, doc.lines)).to;
+        ranges.push(
+          Decoration.widget({
+            widget: new DiffSpacerWidget(mark),
+            block: true,
+            side: 1,
+          }).range(from),
+        );
+      }
+      ranges.sort((a, b) => a.from - b.from);
+      return Decoration.set(ranges, true);
+    }),
+});
+
+const gitDiffExtension: Extension = [diffMarkerField, diffInlineField, diffSpacerField];
+
 function createState(
   doc: string,
   language: string | null,
@@ -292,6 +451,7 @@ function createState(
     doc,
     extensions: [
       editorSetup,
+      gitDiffExtension,
       EditorState.phrases.of(buildPhrases()),
       ...(language === "markdown"
         ? [markdown(), markdownFolding]
@@ -395,6 +555,29 @@ export class SourceEditor {
     if (enabled === this.showLineNumbers) return;
     this.showLineNumbers = enabled;
     this.applyShowLineNumbers();
+  }
+
+  /** Update line-level diff highlights; pass an empty list to clear. */
+  setDiffMarkers(markers: readonly DiffLineMarker[]): void {
+    this.view.dom.classList.toggle("diff-active", markers.length > 0);
+    this.view.dispatch({ effects: setDiffMarkersEffect.of(markers) });
+  }
+
+  /** Update character-level diff highlights inside changed lines. */
+  setDiffInlineMarks(marks: readonly DiffInlineMark[]): void {
+    this.view.dispatch({ effects: setDiffInlineMarksEffect.of(marks) });
+  }
+
+  /** Insert blank spacers so both sides stay at the same visual line. */
+  setDiffSpacers(spacers: readonly Omit<DiffSpacer, "height">[]): void {
+    const computed = Number.parseFloat(getComputedStyle(this.view.contentDOM).lineHeight);
+    const lineHeight =
+      Number.isFinite(computed) && computed > 0 ? computed : this.view.defaultLineHeight;
+    this.view.dispatch({
+      effects: setDiffSpacersEffect.of(
+        spacers.map((spacer) => ({ ...spacer, height: spacer.count * lineHeight })),
+      ),
+    });
   }
 
   get scroller(): HTMLElement {

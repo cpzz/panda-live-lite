@@ -11,6 +11,12 @@ import { Icon, PandaMark, type IconName } from "./icons";
 
 type SettingsSection = "general" | "appearance" | "editor" | "git" | "about";
 
+function quoteGitPath(path: string): string {
+  const trimmed = path.trim();
+  if (!trimmed) return "";
+  return /\s/.test(trimmed) && !/^["']/.test(trimmed) ? `"${trimmed}"` : trimmed;
+}
+
 interface SettingsDialogProps {
   bridge: PandaBridge;
   settings: Settings;
@@ -46,6 +52,7 @@ export function SettingsDialog({
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [fileAssociated, setFileAssociated] = useState(false);
   const [associationError, setAssociationError] = useState("");
+  const [gitBrowseError, setGitBrowseError] = useState("");
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent): void => {
@@ -273,17 +280,42 @@ export function SettingsDialog({
 
             {section === "git" && (
               <section className="settings-section">
-                <label className="settings-field">
+                <div className="settings-field">
                   <span>{t("Git 命令")}</span>
-                  <input
-                    type="text"
-                    value={settings.git.command}
-                    spellCheck={false}
-                    onChange={(event) => patchGit({ command: event.target.value })}
-                  />
-                </label>
+                  <div className="settings-input-row">
+                    <input
+                      type="text"
+                      value={settings.git.command}
+                      spellCheck={false}
+                      onChange={(event) => patchGit({ command: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button settings-browse"
+                      aria-label={t("选择 Git 可执行文件")}
+                      title={t("选择 Git 可执行文件")}
+                      onClick={() => {
+                        void bridge.fs
+                          .selectGitExecutable()
+                          .then((selected) => {
+                            const quoted = quoteGitPath(selected);
+                            if (quoted) {
+                              setGitBrowseError("");
+                              patchGit({ command: quoted });
+                            }
+                          })
+                          .catch((error: unknown) => {
+                            setGitBrowseError(error instanceof Error ? error.message : String(error));
+                          });
+                      }}
+                    >
+                      <Icon name="folder-open" size={14} />
+                    </button>
+                  </div>
+                </div>
                 <p className="settings-note">
-                  {t("默认使用系统 PATH 中的 git；可填写带引号的绝对路径，或填写 wsl git。")}
+                  {gitBrowseError ||
+                    t("默认使用系统 PATH 中的 git；可填写带引号的绝对路径，或填写 wsl git。")}
                 </p>
                 <label className="settings-field">
                   <span>{t("默认对比基线")}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { GitTextSide, PandaBridge } from "../shared/bridge";
+import type { GitTextResult, GitTextSide, PandaBridge } from "../shared/bridge";
 import {
   buildAlignedRows,
   computeLineDiff,
@@ -15,12 +15,15 @@ export interface DiffSelection {
   ref: string;
 }
 
+export type GitDiffViewMode = "unified" | "split" | "rendered";
+
 /** Per-document diff controls. `selection` null follows the settings baseline. */
 export interface DocDiffState {
   enabled: boolean;
   selection: DiffSelection | null;
   /** Explicit per-document override; null follows settings.git.flags. */
   flags?: DiffFlags | null;
+  view?: GitDiffViewMode;
 }
 
 export type GitDiffStatus = "off" | "loading" | "ready" | "error";
@@ -29,6 +32,7 @@ export interface GitDiffViewState {
   status: GitDiffStatus;
   label: string;
   oldText: string;
+  newText: string;
   diff: LineDiff | null;
   rows: AlignedRow[];
   message: string | null;
@@ -38,6 +42,7 @@ const OFF_STATE: GitDiffViewState = {
   status: "off",
   label: "",
   oldText: "",
+  newText: "",
   diff: null,
   rows: [],
   message: null,
@@ -61,6 +66,10 @@ export function resolveBaseline(settings: GitSettings, dirty: boolean): DiffSele
     default:
       return dirty ? { side: "head", ref: "" } : { side: "commit", ref: "HEAD~1" };
   }
+}
+
+function baselineCacheKey(path: string, selection: DiffSelection): string {
+  return `${path}\u0000${selection.side}\u0000${selection.ref}`;
 }
 
 function baselineLabel(selection: DiffSelection): string {
@@ -95,6 +104,7 @@ export function useGitDiff({
 }): GitDiffViewState {
   const [state, setState] = useState<GitDiffViewState>(OFF_STATE);
   const generationRef = useRef(0);
+  const baselineCacheRef = useRef(new Map<string, GitTextResult>());
   const effective = selection ?? resolveBaseline(settings, dirty);
   const side = effective.side;
   const ref = effective.ref;
@@ -119,9 +129,17 @@ export function useGitDiff({
 
     const timer = window.setTimeout(() => {
       void (async () => {
+        const readBaseline = async (selection: DiffSelection): Promise<GitTextResult> => {
+          const key = baselineCacheKey(path, selection);
+          const cached = baselineCacheRef.current.get(key);
+          if (cached) return cached;
+          const result = await bridge.git.text(path, selection.side, selection.ref || undefined);
+          baselineCacheRef.current.set(key, result);
+          return result;
+        };
         let resolved: DiffSelection = { side, ref };
         try {
-          let result = await bridge.git.text(path, resolved.side, resolved.ref || undefined);
+          let result = await readBaseline(resolved);
           if (generation !== generationRef.current) return;
           if (!result.inRepo) {
             setState({ ...OFF_STATE, status: "error", message: "当前文件不在 Git 仓库中" });
@@ -130,7 +148,7 @@ export function useGitDiff({
           // Initial commit has no HEAD~1: fall back to HEAD.
           if (result.reason === "invalid-ref" && resolved.ref === "HEAD~1") {
             resolved = { side: "head", ref: "" };
-            result = await bridge.git.text(path, resolved.side);
+            result = await readBaseline(resolved);
             if (generation !== generationRef.current) return;
           }
           if (result.reason === "invalid-ref") {
@@ -153,6 +171,7 @@ export function useGitDiff({
             status: "ready",
             label: baselineLabel(resolved),
             oldText,
+            newText: content,
             diff,
             rows,
             message: notices.length > 0 ? notices.join("；") : null,

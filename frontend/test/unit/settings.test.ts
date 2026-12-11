@@ -61,6 +61,9 @@ describe("Lite settings schema", () => {
     });
 
     expect(merged.git.command).toBe("git");
+    expect(
+      mergeSettings({ git: { command: "C:\\Program Files\\Git\\bin\\git.exe" } }).git.command,
+    ).toBe("C:\\Program Files\\Git\\bin\\git.exe");
     expect(merged.git.baseline).toBe("auto");
     expect(merged.git.ref).toBe("HEAD~3");
     expect(merged.git.flags).toEqual({

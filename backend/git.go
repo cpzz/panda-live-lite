@@ -164,6 +164,7 @@ func runGit(ctx context.Context, dir string, command gitCommand, timeout int, ar
 	defer cancel()
 	all := append(append([]string{}, command.prefix...), args...)
 	cmd := exec.CommandContext(runCtx, command.name, all...)
+	hideGitConsole(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0",

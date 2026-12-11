@@ -4,7 +4,9 @@ import type { AlignedRow } from "../shared/diff";
 import type { GitSettings } from "../shared/settings";
 import { t } from "../i18n";
 import { Icon } from "./icons";
-import type { DocDiffState, DiffSelection, GitDiffViewState } from "./useGitDiff";
+import { RenderedDiffPane } from "./RenderedDiffPane";
+import { SourceDiffPane } from "./SourceDiffPane";
+import type { DocDiffState, DiffSelection, GitDiffViewMode, GitDiffViewState } from "./useGitDiff";
 
 /** Unified (+/-) diff view with aligned rows and change navigation. */
 export function GitPane({
@@ -13,6 +15,7 @@ export function GitPane({
   state,
   docDiff,
   settings,
+  language,
   onDiffChange,
   onClose,
 }: {
@@ -21,6 +24,7 @@ export function GitPane({
   state: GitDiffViewState;
   docDiff: DocDiffState & { flags: import("../shared/diff").DiffFlags };
   settings: GitSettings;
+  language: string | null;
   onDiffChange(patch: Partial<DocDiffState>): void;
   onClose(): void;
 }) {
@@ -80,6 +84,17 @@ export function GitPane({
   const flags = docDiff.flags;
   const counts = state.diff?.stats ?? { added: 0, removed: 0, changed: 0 };
   const ready = state.status === "ready" && state.diff !== null;
+  const renderAvailable = language === "markdown";
+  const selectedView = docDiff.view ?? "unified";
+  const view: GitDiffViewMode = selectedView === "rendered" && !renderAvailable ? "split" : selectedView;
+  const viewButtons: Array<{ id: GitDiffViewMode; label: string; icon: "file-text" | "columns" | "eye" }> = [
+    { id: "unified", label: t("单文件对比"), icon: "file-text" },
+    { id: "split", label: t("分栏对比"), icon: "columns" },
+    { id: "rendered", label: t("渲染对比"), icon: "eye" },
+  ];
+  const activeChange = navIndex >= 0 ? changeRows[navIndex] : undefined;
+  const revealLine = activeChange ? (state.rows[activeChange.index]?.newLine ?? 1) : 1;
+  const reveal = activeChange ? { line: revealLine, token: navIndex } : null;
 
   return (
     <section className="git-pane" aria-label={t("Git 差异")}>
@@ -120,14 +135,10 @@ export function GitPane({
               </button>
             </div>
           )}
-        </div>
-        {commitPicker && (
+          {commitPicker && (
           <div className="git-commit-picker" role="dialog" aria-label={t("选择提交")}>
             <div className="git-commit-head">
               <span>{t("提交历史")}</span>
-              <button type="button" className="git-tool-button" onClick={() => void bridge.git.resolveRef(path, "HEAD").then(() => setCommitError("")).catch((error: unknown) => setCommitError(String(error)))}>
-                {t("校验 HEAD")}
-              </button>
             </div>
             {commitError && <p className="sidebar-error">{commitError}</p>}
             <ul>
@@ -152,34 +163,59 @@ export function GitPane({
               </button>
             </div>
           </div>
-        )}
-        <button
-          type="button"
-          className={flags.ignoreWhitespace ? "git-tool-button active" : "git-tool-button"}
-          aria-pressed={flags.ignoreWhitespace}
-          title={t("忽略空白")}
-          onClick={() => onDiffChange({ flags: { ...flags, ignoreWhitespace: !flags.ignoreWhitespace } })}
-        >
-          {t("空白")}
-        </button>
-        <button
-          type="button"
-          className={flags.ignoreBlankLines ? "git-tool-button active" : "git-tool-button"}
-          aria-pressed={flags.ignoreBlankLines}
-          title={t("忽略空行")}
-          onClick={() => onDiffChange({ flags: { ...flags, ignoreBlankLines: !flags.ignoreBlankLines } })}
-        >
-          {t("空行")}
-        </button>
-        <button
-          type="button"
-          className={flags.ignoreCrAtEol ? "git-tool-button active" : "git-tool-button"}
-          aria-pressed={flags.ignoreCrAtEol}
-          title={t("忽略行尾 CR")}
-          onClick={() => onDiffChange({ flags: { ...flags, ignoreCrAtEol: !flags.ignoreCrAtEol } })}
-        >
-          CR
-        </button>
+          )}
+        </div>
+        <span className="git-toolbar-separator" aria-hidden="true">|</span>
+        <div className="git-view-group" role="group" aria-label={t("对比显示模式")}>
+          {viewButtons.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={view === item.id ? "git-tool-button active" : "git-tool-button"}
+              aria-pressed={view === item.id}
+              aria-label={item.label}
+              title={item.label}
+              disabled={item.id === "rendered" && !renderAvailable}
+              onClick={() => onDiffChange({ view: item.id })}
+            >
+              <Icon name={item.icon} size={13} />
+            </button>
+          ))}
+        </div>
+        <span className="git-toolbar-separator" aria-hidden="true">|</span>
+        <div className="git-flag-group" role="group" aria-label={t("比较选项")}>
+          <button
+            type="button"
+            className={flags.ignoreWhitespace ? "git-tool-button active" : "git-tool-button"}
+            aria-pressed={flags.ignoreWhitespace}
+            aria-label={t("忽略空白")}
+            title={t("忽略空白")}
+            onClick={() => onDiffChange({ flags: { ...flags, ignoreWhitespace: !flags.ignoreWhitespace } })}
+          >
+            <Icon name="whitespace" size={13} />
+          </button>
+          <button
+            type="button"
+            className={flags.ignoreBlankLines ? "git-tool-button active" : "git-tool-button"}
+            aria-pressed={flags.ignoreBlankLines}
+            aria-label={t("忽略空行")}
+            title={t("忽略空行")}
+            onClick={() => onDiffChange({ flags: { ...flags, ignoreBlankLines: !flags.ignoreBlankLines } })}
+          >
+            <Icon name="blank-line" size={13} />
+          </button>
+          <button
+            type="button"
+            className={flags.ignoreCrAtEol ? "git-tool-button active" : "git-tool-button"}
+            aria-pressed={flags.ignoreCrAtEol}
+            aria-label={t("忽略行尾 CR")}
+            title={t("忽略行尾 CR")}
+            onClick={() => onDiffChange({ flags: { ...flags, ignoreCrAtEol: !flags.ignoreCrAtEol } })}
+          >
+            <Icon name="carriage-return" size={13} />
+          </button>
+        </div>
+        <span className="git-toolbar-separator" aria-hidden="true">|</span>
         <span className="git-count" title={t("改动统计")}>
           <span className="diff-add">+{counts.added + counts.changed}</span>
           <span className="diff-del">−{counts.removed}</span>
@@ -204,26 +240,54 @@ export function GitPane({
         </button>
       </div>
       {state.message && <p className="git-notice">{state.message}</p>}
-      <div className="git-diff-body" ref={bodyRef}>
-        {state.status === "loading" && <p className="git-status">{t("对比中…")}</p>}
-        {state.status === "error" && <p className="git-status error">{state.message}</p>}
-        {ready && changeRows.length === 0 && <p className="git-status">{t("无改动")}</p>}
-        {ready && changeRows.length > 0 && (
-          <div className="git-unified">
-            {state.rows.map((row, index) => {
-              const changeIndex = changeRows.findIndex((item) => item.index === index);
-              return (
-                <UnifiedRow
-                  key={index}
-                  row={row}
-                  changeIndex={changeIndex}
-                  active={navIndex >= 0 && changeRows[navIndex]?.index === index}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {selectedView === "rendered" && !renderAvailable && (
+        <p className="git-notice">{t("渲染对比仅支持 Markdown，已切换为分栏对比")}</p>
+      )}
+      {view === "split" && ready && state.diff && (
+        <SourceDiffPane
+          oldText={state.oldText}
+          newText={state.newText}
+          diff={state.diff}
+          language={language}
+          oldLabel={state.label || t("对比基线")}
+          newLabel={t("当前缓冲区")}
+          reveal={reveal}
+        />
+      )}
+      {view === "rendered" && ready && state.diff && (
+        <RenderedDiffPane
+          oldText={state.oldText}
+          newText={state.newText}
+          diff={state.diff}
+          oldLabel={state.label || t("对比基线")}
+          newLabel={t("当前缓冲区")}
+          reveal={reveal}
+        />
+      )}
+      {(view === "unified" || !ready) && (
+        <div className="git-diff-body" ref={bodyRef}>
+          {state.status === "loading" && <p className="git-status">{t("对比中…")}</p>}
+          {state.status === "error" && <p className="git-status error">{state.message}</p>}
+          {ready && changeRows.length === 0 && (
+            <p className="git-status">{t("与 {0} 相比无改动", state.label || t("对比基线"))}</p>
+          )}
+          {ready && changeRows.length > 0 && (
+            <div className="git-unified">
+              {state.rows.map((row, index) => {
+                const changeIndex = changeRows.findIndex((item) => item.index === index);
+                return (
+                  <UnifiedRow
+                    key={index}
+                    row={row}
+                    changeIndex={changeIndex}
+                    active={navIndex >= 0 && changeRows[navIndex]?.index === index}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

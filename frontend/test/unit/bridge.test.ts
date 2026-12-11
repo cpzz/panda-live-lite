@@ -61,6 +61,7 @@ describe("window.panda bridge", () => {
       "readDocument",
       "readImage",
       "readText",
+      "selectGitExecutable",
       "stat",
       "unwatchDocument",
       "watchDocument",

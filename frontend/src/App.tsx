@@ -228,7 +228,12 @@ function Main() {
     const key = documentPathKey(activePath);
     setGitStates((previous) => {
       const next = new Map(previous);
-      const current = previous.get(key) ?? { enabled: false, selection: null, flags: settings.git.flags };
+      const current = previous.get(key) ?? {
+        enabled: false,
+        selection: null,
+        flags: settings.git.flags,
+        view: "unified" as const,
+      };
       next.set(key, { ...current, enabled: !current.enabled });
       return next;
     });
@@ -1464,7 +1469,7 @@ function Main() {
                 onToggleLock={toggleLock}
                 onReorder={reorderTabs}
                 trailing={
-                  activePath && previewAvailable && activePreviewTarget?.kind !== "image" ? (
+                  activePath && !gitEnabled && previewAvailable && activePreviewTarget?.kind !== "image" ? (
                     <>
                       <span className="tabstrip-divider" aria-hidden="true" />
                       <ModeBar
@@ -1484,8 +1489,14 @@ function Main() {
                 bridge={bridge}
                 path={activePath}
                 state={gitView}
-                docDiff={{ enabled: true, selection: activeGitState?.selection ?? null, flags: gitFlags }}
+                docDiff={{
+                  enabled: true,
+                  selection: activeGitState?.selection ?? null,
+                  flags: gitFlags,
+                  view: activeGitState?.view ?? "unified",
+                }}
                 settings={settings.git}
+                language={activeLanguage}
                 onDiffChange={patchGitDiff}
                 onClose={toggleGit}
               />

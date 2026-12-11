@@ -253,6 +253,28 @@ const ICONS = {
       <path d="m7 13 5 5 5-5" />
     </>
   ),
+  whitespace: (
+    <>
+      <circle cx="4" cy="12" r="1" />
+      <circle cx="9" cy="12" r="1" />
+      <circle cx="15" cy="12" r="1" />
+      <circle cx="20" cy="12" r="1" />
+      <path d="M11 12h2" />
+    </>
+  ),
+  "blank-line": (
+    <>
+      <path d="M3 6h18" />
+      <path d="M3 18h18" />
+      <path d="M3 12h18" strokeDasharray="2 3" />
+    </>
+  ),
+  "carriage-return": (
+    <>
+      <path d="M20 5v9a4 4 0 0 1-4 4H5" />
+      <path d="m9 14-4 4 4 4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

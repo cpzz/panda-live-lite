@@ -44,14 +44,15 @@ export class SettingsStore {
     },
   ): Promise<Settings> {
     const merged = patchSettings(this.state, patch);
+    // Apply locally before awaiting persistence so controlled inputs never lag.
+    this.state = merged;
+    this.apply();
+    this.emit();
     try {
       await bridge.settings.update(merged);
     } catch {
       // Persistence failure still applies local values; next launch re-reads disk.
     }
-    this.state = merged;
-    this.apply();
-    this.emit();
     return this.state;
   }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	goruntime "runtime"
 	"strings"
 	"sync"
 
@@ -500,6 +501,22 @@ func (a *App) OpenFileDialog() (string, error) {
 				Pattern:     bitmapFilePattern(),
 			},
 		},
+	})
+}
+
+// SelectGitExecutable shows a native file picker for the Git command path.
+// Returns an empty string when the user cancels.
+func (a *App) SelectGitExecutable() (string, error) {
+	filters := []wailsruntime.FileFilter{{DisplayName: "All files", Pattern: "*"}}
+	if goruntime.GOOS == "windows" {
+		filters = []wailsruntime.FileFilter{
+			{DisplayName: "Executable files (*.exe)", Pattern: "*.exe"},
+			{DisplayName: "All files", Pattern: "*.*"},
+		}
+	}
+	return openFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:   localizedDialogTitle("选择 Git 可执行文件", "Select Git executable"),
+		Filters: filters,
 	})
 }
 

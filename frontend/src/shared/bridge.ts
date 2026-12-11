@@ -19,6 +19,8 @@ export interface PandaBridge {
     openFile(): Promise<string>;
     /** Native folder picker for the file-tree root; empty string when cancelled. */
     openDirectory(): Promise<string>;
+    /** Native picker for the Git executable; empty string when cancelled. */
+    selectGitExecutable(): Promise<string>;
     readText(path: string): Promise<string>;
     /** Read an image as base64 for inline display; rejects non-image paths. */
     readImage(path: string): Promise<ImageFile>;
@@ -208,6 +210,9 @@ function createBridge(): PandaBridge {
       },
       openDirectory() {
         return goMain.OpenDirectoryDialog();
+      },
+      selectGitExecutable() {
+        return goMain.SelectGitExecutable();
       },
       readText(path) {
         return goMain.ReadTextFile(path);

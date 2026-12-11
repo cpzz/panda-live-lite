@@ -20,6 +20,7 @@ function bridgeWith(overrides: Partial<PandaBridge> = {}): PandaBridge {
     fs: {
       openFile: vi.fn(async () => ""),
       openDirectory: vi.fn(async () => ""),
+      selectGitExecutable: vi.fn(async () => ""),
       readText: vi.fn(async () => ""),
       stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
       listDirectory: vi.fn(async () => []),
@@ -226,6 +227,7 @@ describe("Lite session store", () => {
       fs: {
         openFile: vi.fn(async () => ""),
         openDirectory: vi.fn(async () => ""),
+      selectGitExecutable: vi.fn(async () => ""),
         readText: vi.fn(async (path: string) => {
           if (path === "C:\\docs\\gone.md") throw new Error("missing");
           return `# ${path}`;
@@ -276,6 +278,7 @@ describe("Lite session store", () => {
       fs: {
         openFile: vi.fn(async () => ""),
         openDirectory: vi.fn(async () => ""),
+      selectGitExecutable: vi.fn(async () => ""),
         readText,
         readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
         readDocument: vi.fn(async () => ({

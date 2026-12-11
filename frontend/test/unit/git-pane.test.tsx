@@ -31,6 +31,7 @@ function state(): GitDiffViewState {
     status: "ready",
     label: "HEAD",
     oldText,
+    newText,
     diff,
     rows: buildAlignedRows(oldText, newText, diff),
     message: null,
@@ -48,6 +49,7 @@ function mount(docDiff: DocDiffState & { flags: NonNullable<DocDiffState["flags"
       state={state()}
       docDiff={docDiff}
       settings={DEFAULT_SETTINGS.git}
+      language="markdown"
       onDiffChange={onDiffChange}
       onClose={onClose}
     />,
@@ -84,8 +86,8 @@ describe("GitPane unified diff", () => {
 
   it("toggles diff flags and baseline selection", () => {
     const { onDiffChange } = mount({ enabled: true, selection: null, flags: DEFAULT_SETTINGS.git.flags });
-    const flags = [...host!.querySelectorAll<HTMLButtonElement>(".git-toolbar > button")];
-    const whitespace = flags.find((button) => button.textContent === "空白")!;
+    const flags = [...host!.querySelectorAll<HTMLButtonElement>(".git-flag-group button")];
+    const whitespace = flags.find((button) => button.title === "忽略空白")!;
     act(() => whitespace.click());
     expect(onDiffChange).toHaveBeenCalledWith({
       flags: { ...DEFAULT_SETTINGS.git.flags, ignoreWhitespace: true },
@@ -95,5 +97,19 @@ describe("GitPane unified diff", () => {
     const menuButtons = [...host!.querySelectorAll<HTMLButtonElement>(".git-baseline-menu button")];
     act(() => menuButtons[0]!.click());
     expect(onDiffChange).toHaveBeenCalledWith({ selection: { side: "head", ref: "" } });
+  });
+
+  it("switches diff display mode", () => {
+    const { onDiffChange } = mount({
+      enabled: true,
+      selection: null,
+      flags: DEFAULT_SETTINGS.git.flags,
+      view: "unified",
+    });
+    const buttons = [...host!.querySelectorAll<HTMLButtonElement>(".git-view-group button")];
+    expect(buttons).toHaveLength(3);
+    expect(buttons.map((button) => button.title)).toEqual(["单文件对比", "分栏对比", "渲染对比"]);
+    act(() => buttons[1]!.click());
+    expect(onDiffChange).toHaveBeenCalledWith({ view: "split" });
   });
 });

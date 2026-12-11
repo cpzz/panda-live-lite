@@ -197,9 +197,11 @@ export function mergeSettings(raw: unknown): Settings {
           : DEFAULT_SETTINGS.math.singleDollar,
     },
     git: {
+      // Keep the raw value while typing: trimming here would swallow spaces
+      // in paths such as "C:\Program Files\Git\bin\git.exe".
       command:
         typeof git.command === "string" && git.command.trim().length > 0
-          ? git.command.trim()
+          ? git.command
           : DEFAULT_SETTINGS.git.command,
       baseline: pickEnum(
         git.baseline,
