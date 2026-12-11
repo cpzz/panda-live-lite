@@ -2221,3 +2221,249 @@ button {
   color: var(--danger);
   font-size: var(--fs-xs);
 }
+
+.statusbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.statusbar-button:hover,
+.statusbar-button.active {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.git-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.git-toolbar {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.git-tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.git-tool-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.git-tool-button.active {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.git-tool-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.git-baseline-wrap {
+  position: relative;
+}
+
+.git-baseline-menu,
+.git-commit-picker {
+  position: absolute;
+  z-index: 12;
+  top: 30px;
+  left: 0;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.git-baseline-menu button,
+.git-commit-picker li button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.git-baseline-menu button:hover,
+.git-commit-picker li button:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.git-commit-picker {
+  min-width: 340px;
+  max-width: 520px;
+  padding: 8px;
+}
+
+.git-commit-head,
+.git-commit-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-xs);
+}
+
+.git-commit-picker ul {
+  max-height: 260px;
+  margin: 6px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.git-commit-hash {
+  margin-right: 8px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.git-count {
+  display: inline-flex;
+  gap: 6px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.diff-add { color: var(--success, #22863a); }
+.diff-del { color: var(--danger); }
+
+.git-nav {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.git-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.git-notice {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.git-diff-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.git-status {
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.git-status.error {
+  color: var(--danger);
+}
+
+.git-unified {
+  min-width: max-content;
+  padding: 8px 0;
+}
+
+.git-row {
+  display: flex;
+  align-items: flex-start;
+  min-height: 20px;
+  padding-right: 12px;
+  white-space: pre;
+}
+
+.git-row.active {
+  outline: 1px solid var(--accent);
+}
+
+.git-line-number {
+  flex: 0 0 48px;
+  padding-right: 8px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.git-sign {
+  flex: 0 0 18px;
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+
+.git-text {
+  flex: 1 1 auto;
+  white-space: pre;
+}
+
+.git-row.added {
+  background: rgba(34, 134, 58, 0.14);
+}
+
+.git-row.removed {
+  background: rgba(207, 34, 46, 0.14);
+}
+
+.git-row.changed {
+  background: rgba(180, 120, 20, 0.12);
+}
+
+.git-text.git-added {
+  background: rgba(34, 134, 58, 0.18);
+  color: var(--fg);
+}
+
+.git-text.git-removed {
+  background: rgba(207, 34, 46, 0.18);
+  color: var(--fg);
+  text-decoration: line-through;
+}

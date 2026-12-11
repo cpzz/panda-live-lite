@@ -9,7 +9,7 @@ import {
 } from "../shared/settings";
 import { Icon, PandaMark, type IconName } from "./icons";
 
-type SettingsSection = "general" | "appearance" | "editor" | "about";
+type SettingsSection = "general" | "appearance" | "editor" | "git" | "about";
 
 interface SettingsDialogProps {
   bridge: PandaBridge;
@@ -18,6 +18,7 @@ interface SettingsDialogProps {
   onReset(): void;
   patchAppearance(patch: Partial<Settings["appearance"]>): void;
   patchEditor(patch: Partial<Settings["editor"]>): void;
+  patchGit(patch: Partial<Settings["git"]>): void;
   patchMath(patch: Partial<Settings["math"]>): void;
   patchPrivacy(patch: Partial<Settings["privacy"]>): void;
 }
@@ -25,6 +26,7 @@ interface SettingsDialogProps {
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName }> = [
   { id: "appearance", label: "外观", icon: "palette" },
   { id: "editor", label: "编辑器", icon: "code" },
+  { id: "git", label: "Git", icon: "git-compare" },
   { id: "general", label: "通用", icon: "link" },
   { id: "about", label: "关于", icon: "info" },
 ];
@@ -37,6 +39,7 @@ export function SettingsDialog({
   onReset,
   patchAppearance,
   patchEditor,
+  patchGit,
   patchMath,
   patchPrivacy,
 }: SettingsDialogProps) {
@@ -265,6 +268,117 @@ export function SettingsDialog({
                     <option value="crlf">CRLF</option>
                   </select>
                 </label>
+              </section>
+            )}
+
+            {section === "git" && (
+              <section className="settings-section">
+                <label className="settings-field">
+                  <span>{t("Git 命令")}</span>
+                  <input
+                    type="text"
+                    value={settings.git.command}
+                    spellCheck={false}
+                    onChange={(event) => patchGit({ command: event.target.value })}
+                  />
+                </label>
+                <p className="settings-note">
+                  {t("默认使用系统 PATH 中的 git；可填写带引号的绝对路径，或填写 wsl git。")}
+                </p>
+                <label className="settings-field">
+                  <span>{t("默认对比基线")}</span>
+                  <select
+                    value={settings.git.baseline}
+                    onChange={(event) =>
+                      patchGit({ baseline: event.target.value as Settings["git"]["baseline"] })
+                    }
+                  >
+                    <option value="auto">{t("自动（有改动比 HEAD，无改动比 HEAD~1）")}</option>
+                    <option value="head">HEAD</option>
+                    <option value="previous">HEAD~1</option>
+                    <option value="index">{t("暂存区")}</option>
+                    <option value="commit">{t("指定提交")}</option>
+                  </select>
+                </label>
+                {settings.git.baseline === "commit" && (
+                  <label className="settings-field">
+                    <span>{t("提交引用")}</span>
+                    <input
+                      type="text"
+                      value={settings.git.ref}
+                      spellCheck={false}
+                      placeholder="HEAD~3"
+                      onChange={(event) => patchGit({ ref: event.target.value })}
+                    />
+                  </label>
+                )}
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.git.flags.ignoreWhitespace}
+                    onChange={(event) =>
+                      patchGit({
+                        flags: { ...settings.git.flags, ignoreWhitespace: event.target.checked },
+                      })
+                    }
+                  />
+                  {t("默认忽略空白")}
+                </label>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.git.flags.ignoreBlankLines}
+                    onChange={(event) =>
+                      patchGit({
+                        flags: { ...settings.git.flags, ignoreBlankLines: event.target.checked },
+                      })
+                    }
+                  />
+                  {t("默认忽略空行")}
+                </label>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={settings.git.flags.ignoreCrAtEol}
+                    onChange={(event) =>
+                      patchGit({
+                        flags: { ...settings.git.flags, ignoreCrAtEol: event.target.checked },
+                      })
+                    }
+                  />
+                  {t("默认忽略行尾 CR")}
+                </label>
+                <label className="settings-field settings-field-inline">
+                  <span>{t("Git 命令超时（秒）")}：</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    step={1}
+                    value={settings.git.timeoutSeconds}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (Number.isFinite(value)) patchGit({ timeoutSeconds: value });
+                    }}
+                  />
+                </label>
+                <label className="settings-field settings-field-inline">
+                  <span>{t("提交历史每页条数")}：</span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    step={10}
+                    value={settings.git.historyPageSize}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (Number.isFinite(value)) patchGit({ historyPageSize: value });
+                    }}
+                  />
+                </label>
+                <p className="settings-note">
+                  {t("差异对比只读取本地 Git 对象，不执行提交、推送等写操作。")}
+                </p>
               </section>
             )}
 

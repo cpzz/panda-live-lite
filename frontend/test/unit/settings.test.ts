@@ -6,10 +6,11 @@ import {
 } from "../../src/shared/settings";
 
 describe("Lite settings schema", () => {
-  it("keeps appearance, editor, math and privacy groups", () => {
+  it("keeps appearance, editor, math, git and privacy groups", () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual([
       "appearance",
       "editor",
+      "git",
       "math",
       "privacy",
       "schemaVersion",
@@ -27,12 +28,48 @@ describe("Lite settings schema", () => {
       "tabSize",
     ]);
     expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["singleDollar"]);
+    expect(Object.keys(DEFAULT_SETTINGS.git).sort()).toEqual([
+      "baseline",
+      "command",
+      "flags",
+      "historyPageSize",
+      "ref",
+      "timeoutSeconds",
+    ]);
+    expect(Object.keys(DEFAULT_SETTINGS.git.flags).sort()).toEqual([
+      "ignoreBlankLines",
+      "ignoreCrAtEol",
+      "ignoreWhitespace",
+    ]);
     expect(Object.keys(DEFAULT_SETTINGS.privacy)).toEqual(["logLevel"]);
 
     const serialized = JSON.stringify(DEFAULT_SETTINGS);
     expect(serialized).not.toContain("autoSave");
     expect(serialized).not.toContain("diagram");
-    expect(serialized).not.toContain("git");
+  });
+
+  it("validates git settings on load", () => {
+    const merged = mergeSettings({
+      git: {
+        command: "",
+        baseline: "unknown",
+        ref: "HEAD~3",
+        flags: { ignoreWhitespace: "yes", ignoreBlankLines: true, ignoreCrAtEol: false },
+        timeoutSeconds: 999,
+        historyPageSize: 3,
+      },
+    });
+
+    expect(merged.git.command).toBe("git");
+    expect(merged.git.baseline).toBe("auto");
+    expect(merged.git.ref).toBe("HEAD~3");
+    expect(merged.git.flags).toEqual({
+      ignoreWhitespace: false,
+      ignoreBlankLines: true,
+      ignoreCrAtEol: false,
+    });
+    expect(merged.git.timeoutSeconds).toBe(60);
+    expect(merged.git.historyPageSize).toBe(10);
   });
 
   it("validates ranges and enum values on load", () => {

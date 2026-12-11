@@ -27,6 +27,12 @@ interface StatusBarProps {
   /** Null hides the line count (preview mode). */
   lineCount: number | null;
   zoomControls?: StatusZoomControls | null;
+  /** Optional Git diff toggle; hidden when no document or in Git view. */
+  gitControls?: {
+    enabled: boolean;
+    label: string;
+    onToggle(): void;
+  } | null;
 }
 
 /** Compact byte count for the status bar. */
@@ -60,6 +66,7 @@ export function StatusBar({
   cursor = null,
   lineCount,
   zoomControls = null,
+  gitControls = null,
 }: StatusBarProps) {
   const showSaveState = dirty || savedOnce;
   const [zoomInput, setZoomInput] = useState(String(zoomControls?.zoom ?? 100));
@@ -148,6 +155,23 @@ export function StatusBar({
         {dirty && <span className="status-state unsaved">{t("未保存")}</span>}
         {!dirty && savedOnce && <span className="status-state saved">{t("已保存")}</span>}
         {showSaveState && (
+          <span className="status-pipe" aria-hidden="true">
+            |
+          </span>
+        )}
+        {gitControls && (
+          <button
+            type="button"
+            className={gitControls.enabled ? "statusbar-button diff-toggle active" : "statusbar-button diff-toggle"}
+            aria-label={t("显示 Git 改动")}
+            aria-pressed={gitControls.enabled}
+            title={gitControls.label}
+            onClick={gitControls.onToggle}
+          >
+            <Icon name="git-compare" size={12} />
+          </button>
+        )}
+        {gitControls && zoomControls && (
           <span className="status-pipe" aria-hidden="true">
             |
           </span>

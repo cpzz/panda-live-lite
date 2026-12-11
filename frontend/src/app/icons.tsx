@@ -231,6 +231,28 @@ const ICONS = {
       <path d="M8 16H3v5" />
     </>
   ),
+  "git-compare": (
+    <>
+      <circle cx="6" cy="6" r="2" />
+      <circle cx="6" cy="18" r="2" />
+      <circle cx="18" cy="18" r="2" />
+      <path d="M6 8v8" />
+      <path d="M8 18h8" />
+      <path d="M18 16V9a3 3 0 0 0-3-3H8" />
+    </>
+  ),
+  "chevrons-up": (
+    <>
+      <path d="m17 11-5-5-5 5" />
+      <path d="m17 18-5-5-5 5" />
+    </>
+  ),
+  "chevrons-down": (
+    <>
+      <path d="m7 6 5 5 5-5" />
+      <path d="m7 13 5 5 5-5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

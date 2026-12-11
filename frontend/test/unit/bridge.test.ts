@@ -47,7 +47,7 @@ describe("window.panda bridge", () => {
   it("installs one bridge instance", () => {
     const first = installBridge();
     expect(installBridge()).toBe(first);
-    expect(Object.keys(first).sort()).toEqual(["fs", "html", "session", "settings", "shell", "ui"]);
+    expect(Object.keys(first).sort()).toEqual(["fs", "git", "html", "session", "settings", "shell", "ui"]);
   });
 
   it("exposes document read/write and watch capabilities without file management", () => {

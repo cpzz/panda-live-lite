@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 describe("Lite viewer UI", () => {
-  it("shows three settings sections with icons and reset/close actions", async () => {
+  it("shows five settings sections with icons and reset/close actions", async () => {
     let resetCalls = 0;
     let closeCalls = 0;
     const element = mount(
@@ -117,6 +117,7 @@ describe("Lite viewer UI", () => {
         }}
         patchAppearance={() => {}}
         patchEditor={() => {}}
+        patchGit={() => {}}
         patchMath={() => {}}
         patchPrivacy={() => {}}
       />,
@@ -128,11 +129,10 @@ describe("Lite viewer UI", () => {
     const labels = [...element.querySelectorAll(".dialog-nav-item")].map((item) =>
       item.textContent?.trim(),
     );
-    expect(labels).toEqual(["外观", "编辑器", "通用", "关于"]);
-    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(4);
+    expect(labels).toEqual(["外观", "编辑器", "Git", "通用", "关于"]);
+    expect(element.querySelectorAll(".dialog-nav-item svg")).toHaveLength(5);
     expect(element.querySelector(".settings-field-inline input[type=number]")).not.toBeNull();
     expect(element.textContent).not.toContain("图表适配宽度");
-    expect(element.textContent).not.toContain("Git");
     expect(element.textContent).not.toContain("KaTeX 宏");
 
     clickButton(element, "编辑器");
@@ -141,6 +141,13 @@ describe("Lite viewer UI", () => {
     expect(element.textContent).toContain("显示行号");
     expect(element.textContent).toContain("换行符");
     expect(element.querySelector(".settings-field select")?.textContent).toContain("保留原文件");
+
+    clickButton(element, "Git");
+    expect(element.textContent).toContain("Git 命令");
+    expect(element.textContent).toContain("默认对比基线");
+    expect(element.textContent).toContain("默认忽略空白");
+    expect(element.textContent).toContain("Git 命令超时（秒）");
+    expect(element.textContent).toContain("提交历史每页条数");
 
     clickButton(element, "通用");
     expect(element.textContent).toContain("关联 Markdown 文件");
@@ -177,6 +184,7 @@ describe("Lite viewer UI", () => {
         onReset={() => {}}
         patchAppearance={() => {}}
         patchEditor={() => {}}
+        patchGit={() => {}}
         patchMath={() => {}}
         patchPrivacy={() => {}}
       />,
@@ -205,6 +213,7 @@ describe("Lite viewer UI", () => {
         onReset={() => {}}
         patchAppearance={() => {}}
         patchEditor={() => {}}
+        patchGit={() => {}}
         patchMath={() => {}}
         patchPrivacy={() => {}}
       />,

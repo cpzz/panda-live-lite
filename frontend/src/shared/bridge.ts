@@ -46,6 +46,14 @@ export interface PandaBridge {
     /** Stop one preview session; unknown ids are ignored. */
     closeSession(id: string): Promise<void>;
   };
+  git: {
+    /** Read one comparison side from local Git objects, index or work tree. */
+    text(path: string, side: GitTextSide, ref?: string): Promise<GitTextResult>;
+    /** Validate a commit reference and resolve it to a full hash. */
+    resolveRef(path: string, ref: string): Promise<string>;
+    /** List commits that touched a file, following renames. */
+    fileLog(path: string, limit: number, skip: number): Promise<GitCommit[]>;
+  };
   session: {
     /** Read the persisted workspace/tab session; null when absent. */
     get(): Promise<unknown>;
@@ -74,6 +82,28 @@ export interface PandaBridge {
     /** Cancel a pending dirty-document exit prompt. */
     cancelQuit(): Promise<void>;
   };
+}
+
+/** Side of a Git comparison: baseline object, index, disk, or a commit ref. */
+export type GitTextSide = "head" | "index" | "worktree" | "commit";
+
+/** Baseline text returned by the backend; null text means file absent there. */
+export interface GitTextResult {
+  inRepo: boolean;
+  repoRoot: string;
+  text: string | null;
+  label: string;
+  reason: string;
+}
+
+/** A commit in the file history used by the comparison picker. */
+export interface GitCommit {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+  body: string;
 }
 
 /** Options for an in-app dialog with custom button labels. */
@@ -228,6 +258,24 @@ function createBridge(): PandaBridge {
       },
       closeSession(id) {
         return goMain.CloseHtmlPreview(id);
+      },
+    },
+    git: {
+      async text(path, side, ref) {
+        const result = await goMain.GitText(path, side, ref ?? "");
+        return {
+          inRepo: result.inRepo,
+          repoRoot: result.repoRoot,
+          text: result.text ?? null,
+          label: result.label,
+          reason: result.reason,
+        };
+      },
+      resolveRef(path, ref) {
+        return goMain.GitResolveRef(path, ref);
+      },
+      fileLog(path, limit, skip) {
+        return goMain.GitFileLog(path, limit, skip);
       },
     },
     session: {

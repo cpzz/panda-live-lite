@@ -21,6 +21,7 @@
     "@lezer/highlight": "^1.2.5",
     "@plantuml/core": "^1.2026.9",
     "@types/katex": "^0.16.8",
+    "diff": "^8.0.4",
     "dompurify": "^3.5.1",
     "katex": "^0.19.1",
     "mermaid": "^11.17.2",

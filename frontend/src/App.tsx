@@ -18,11 +18,13 @@ import {
   type ViewMode,
   viewModeForPath,
 } from "./app/ModeBar";
+import { GitPane } from "./app/GitPane";
 import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
 import { StatusBar } from "./app/StatusBar";
+import { useGitDiff, type DocDiffState } from "./app/useGitDiff";
 import { usePageZoom } from "./app/usePageZoom";
 import { useStandaloneZoom } from "./app/useStandaloneZoom";
 import {
@@ -160,6 +162,7 @@ function Main() {
   const [treeRefreshToken, setTreeRefreshToken] = useState(0);
   const [dropActive, setDropActive] = useState(false);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
+  const [gitStates, setGitStates] = useState<Map<string, DocDiffState>>(new Map());
 
   const dropDepthRef = useRef(0);
   const documentPathsRef = useRef(new Map<string, string>());
@@ -207,10 +210,50 @@ function Main() {
   );
   const pageZoomKey = activePath ? `${documentPathKey(activePath)}:${activePreviewTarget?.kind ?? "none"}` : "none";
   const pageZoom = usePageZoom(pageZoomKey, Boolean(pageKind) && mode !== "source");
+  const activeGitState = activePath ? gitStates.get(documentPathKey(activePath)) : undefined;
+  const gitEnabled = Boolean(activeGitState?.enabled && activePath && !isUntitledPath(activePath));
+  const gitFlags = activeGitState?.flags ?? settings.git.flags;
+  const gitView = useGitDiff({
+    bridge,
+    path: activePath,
+    content: activeContent,
+    dirty: isDirty(activeState),
+    enabled: gitEnabled,
+    selection: activeGitState?.selection ?? null,
+    flags: gitFlags,
+    settings: settings.git,
+  });
+  const toggleGit = (): void => {
+    if (!activePath || isUntitledPath(activePath)) return;
+    const key = documentPathKey(activePath);
+    setGitStates((previous) => {
+      const next = new Map(previous);
+      const current = previous.get(key) ?? { enabled: false, selection: null, flags: settings.git.flags };
+      next.set(key, { ...current, enabled: !current.enabled });
+      return next;
+    });
+  };
+  const patchGitDiff = (patch: Partial<DocDiffState>): void => {
+    if (!activePath) return;
+    const key = documentPathKey(activePath);
+    setGitStates((previous) => {
+      const next = new Map(previous);
+      const current = previous.get(key) ?? { enabled: false, selection: null, flags: settings.git.flags };
+      next.set(key, { ...current, ...patch });
+      return next;
+    });
+  };
   const changeMode = useCallback(
     (next: ViewMode): void => {
       if (!activePath || (!previewAvailable && next !== "source")) return;
       const key = documentPathKey(activePath);
+      setGitStates((previous) => {
+        const current = previous.get(key);
+        if (!current?.enabled) return previous;
+        const updated = new Map(previous);
+        updated.set(key, { ...current, enabled: false });
+        return updated;
+      });
       setModeByPath((previous) => {
         if ((previous.get(key) ?? DEFAULT_VIEW_MODE) === next) return previous;
         const updated = new Map(previous);
@@ -893,10 +936,14 @@ function Main() {
         if (mode === "preview") setFindToken((previous) => previous + 1);
         else sourcePaneRef.current?.openSearch(true);
       }
+      if (key === "d" && event.shiftKey) {
+        event.preventDefault();
+        toggleGit();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePath, mode, saveDocument, createUntitledDocument]);
+  }, [activePath, mode, saveDocument, createUntitledDocument, toggleGit]);
 
   useEffect(() => {
     const onOpen = (event: Event): void => {
@@ -1221,6 +1268,16 @@ function Main() {
   const patchEditor = (patch: Partial<Settings["editor"]>): void => {
     void settingsStore.update({ editor: patch }, bridge);
   };
+  const patchGit = (patch: Partial<Settings["git"]>): void => {
+    if (patch.flags) {
+      setGitStates((previous) => {
+        const next = new Map(previous);
+        for (const [key, state] of previous) next.set(key, { ...state, flags: null });
+        return next;
+      });
+    }
+    void settingsStore.update({ git: patch }, bridge);
+  };
   const patchMath = (patch: Partial<Settings["math"]>): void => {
     void settingsStore.update({ math: patch }, bridge);
   };
@@ -1422,6 +1479,17 @@ function Main() {
             </div>
           )}
           <div className="workspace-panes">
+            {gitEnabled && activeState && (
+              <GitPane
+                bridge={bridge}
+                path={activePath}
+                state={gitView}
+                docDiff={{ enabled: true, selection: activeGitState?.selection ?? null, flags: gitFlags }}
+                settings={settings.git}
+                onDiffChange={patchGitDiff}
+                onClose={toggleGit}
+              />
+            )}
             <SourcePane
               ref={sourcePaneRef}
               activePath={activePath}
@@ -1430,7 +1498,7 @@ function Main() {
               readOnly={activeState?.readOnly ?? true}
               settings={settings}
               reloadToken={reloadTokens.get(activePath) ?? 0}
-              hidden={mode === "preview"}
+              hidden={mode === "preview" || gitEnabled}
               openPaths={documents.map((document) => document.path)}
               onChange={(content) => {
                 setDocStates((previous) => {
@@ -1456,7 +1524,7 @@ function Main() {
               mathSignature={mathSignature}
               findToken={findToken}
               annotateSource={mode === "split"}
-              hidden={mode === "source"}
+              hidden={mode === "source" || gitEnabled}
               onFindDismiss={() => {}}
               onOpenLocalFile={onOpenLocalFile}
               onOutlineChange={setOutline}
@@ -1487,6 +1555,11 @@ function Main() {
         lineCount={mode === "preview" || activePreviewTarget?.kind === "image" ? null : countLines(activeContent)}
         cursor={mode === "preview" || activePreviewTarget?.kind === "image" ? null : selection}
         zoomControls={standaloneZoom.enabled ? standaloneZoom : pageZoom.enabled ? pageZoom : null}
+        gitControls={activeState && !isUntitledPath(activePath) ? {
+          enabled: gitEnabled,
+          label: gitEnabled ? t("关闭差异视图") : t("显示 Git 改动（Ctrl+Shift+D）"),
+          onToggle: toggleGit,
+        } : null}
       />
 
       <ConfirmDialog />
@@ -1506,6 +1579,7 @@ function Main() {
           onReset={resetSettings}
           patchAppearance={patchAppearance}
           patchEditor={patchEditor}
+          patchGit={patchGit}
           patchMath={patchMath}
           patchPrivacy={patchPrivacy}
         />

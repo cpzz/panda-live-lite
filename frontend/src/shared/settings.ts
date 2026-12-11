@@ -24,6 +24,30 @@ export type ThemePreference = "light" | "dark" | GlassTheme;
 /** Save-time line ending policy; `preserve` keeps the document's detected EOL. */
 export type SaveEol = "preserve" | "lf" | "crlf";
 
+/** Baseline selection for the Git diff view. `auto` follows the document dirty state. */
+export type GitBaselineMode = "auto" | "head" | "previous" | "index" | "commit";
+
+/** Comparison flags aligned with git diff options. */
+export interface GitDiffFlags {
+  ignoreWhitespace: boolean;
+  ignoreBlankLines: boolean;
+  ignoreCrAtEol: boolean;
+}
+
+export interface GitSettings {
+  /** Git executable or command prefix; supports quoted paths and `wsl git`. */
+  command: string;
+  /** Default baseline; `auto` uses HEAD when dirty and HEAD~1 when clean. */
+  baseline: GitBaselineMode;
+  /** Commit reference used when `baseline` is `commit`. */
+  ref: string;
+  flags: GitDiffFlags;
+  /** Read-only Git command timeout in seconds. */
+  timeoutSeconds: number;
+  /** Commit history page size for the diff commit picker. */
+  historyPageSize: number;
+}
+
 export const GLASS_THEME_LABELS: Record<GlassTheme, string> = {
   glass: "深海蓝",
   "glass-light-blue": "浅蓝晨雾",
@@ -81,6 +105,7 @@ export interface Settings {
     /** Parse `$...$` single-dollar inline math; off means only `$$...$$` and `\(...\)`. */
     singleDollar: boolean;
   };
+  git: GitSettings;
   privacy: {
     logLevel: "error" | "warn" | "info" | "debug";
   };
@@ -94,6 +119,14 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: { theme: "light", fontSize: 15, markdownImageMaxWidth: 50, language: "zh" },
   editor: { tabSize: 2, insertSpaces: true, showLineNumbers: true, eol: "preserve" },
   math: { singleDollar: true },
+  git: {
+    command: "git",
+    baseline: "auto",
+    ref: "",
+    flags: { ignoreWhitespace: false, ignoreBlankLines: false, ignoreCrAtEol: true },
+    timeoutSeconds: 5,
+    historyPageSize: 20,
+  },
   privacy: { logLevel: "info" },
 };
 
@@ -122,6 +155,8 @@ export function mergeSettings(raw: unknown): Settings {
   const appearance = isRecord(source.appearance) ? source.appearance : {};
   const editor = isRecord(source.editor) ? source.editor : {};
   const math = isRecord(source.math) ? source.math : {};
+  const git = isRecord(source.git) ? source.git : {};
+  const gitFlags = isRecord(git.flags) ? git.flags : {};
   const privacy = isRecord(source.privacy) ? source.privacy : {};
 
   return {
@@ -160,6 +195,39 @@ export function mergeSettings(raw: unknown): Settings {
         typeof math.singleDollar === "boolean"
           ? math.singleDollar
           : DEFAULT_SETTINGS.math.singleDollar,
+    },
+    git: {
+      command:
+        typeof git.command === "string" && git.command.trim().length > 0
+          ? git.command.trim()
+          : DEFAULT_SETTINGS.git.command,
+      baseline: pickEnum(
+        git.baseline,
+        ["auto", "head", "previous", "index", "commit"] as const,
+        DEFAULT_SETTINGS.git.baseline,
+      ),
+      ref: typeof git.ref === "string" ? git.ref.trim() : DEFAULT_SETTINGS.git.ref,
+      flags: {
+        ignoreWhitespace:
+          typeof gitFlags.ignoreWhitespace === "boolean"
+            ? gitFlags.ignoreWhitespace
+            : DEFAULT_SETTINGS.git.flags.ignoreWhitespace,
+        ignoreBlankLines:
+          typeof gitFlags.ignoreBlankLines === "boolean"
+            ? gitFlags.ignoreBlankLines
+            : DEFAULT_SETTINGS.git.flags.ignoreBlankLines,
+        ignoreCrAtEol:
+          typeof gitFlags.ignoreCrAtEol === "boolean"
+            ? gitFlags.ignoreCrAtEol
+            : DEFAULT_SETTINGS.git.flags.ignoreCrAtEol,
+      },
+      timeoutSeconds: pickNumber(git.timeoutSeconds, DEFAULT_SETTINGS.git.timeoutSeconds, 1, 60),
+      historyPageSize: pickNumber(
+        git.historyPageSize,
+        DEFAULT_SETTINGS.git.historyPageSize,
+        10,
+        100,
+      ),
     },
     privacy: {
       ...privacy,
