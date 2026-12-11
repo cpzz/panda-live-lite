@@ -51,8 +51,11 @@ const OFF_STATE: GitDiffViewState = {
 const MAX_DIFF_CHARS = 2 * 1024 * 1024;
 const REFRESH_DELAY_MS = 400;
 
-/** Resolve the effective baseline from settings and the buffer dirty state. */
-export function resolveBaseline(settings: GitSettings, dirty: boolean): DiffSelection {
+/**
+ * Resolve the starting baseline from settings. Auto always starts at HEAD;
+ * the effect falls back to HEAD~1 only when the buffer has no change vs HEAD.
+ */
+export function resolveBaseline(settings: GitSettings): DiffSelection {
   switch (settings.baseline) {
     case "head":
       return { side: "head", ref: "" };
@@ -64,7 +67,7 @@ export function resolveBaseline(settings: GitSettings, dirty: boolean): DiffSele
       return { side: "commit", ref: settings.ref };
     case "auto":
     default:
-      return dirty ? { side: "head", ref: "" } : { side: "commit", ref: "HEAD~1" };
+      return { side: "head", ref: "" };
   }
 }
 
@@ -79,6 +82,10 @@ function baselineLabel(selection: DiffSelection): string {
   return "HEAD";
 }
 
+function missingBaselineReason(reason: string): boolean {
+  return reason === "no-head" || reason === "untracked" || reason === "blob-missing";
+}
+
 /**
  * Fetch the baseline via the bridge and compute the diff in the renderer.
  * The new side is always the editor buffer, so unsaved edits are compared.
@@ -87,7 +94,6 @@ export function useGitDiff({
   bridge,
   path,
   content,
-  dirty,
   enabled,
   selection,
   flags,
@@ -96,7 +102,6 @@ export function useGitDiff({
   bridge: PandaBridge;
   path: string;
   content: string;
-  dirty: boolean;
   enabled: boolean;
   selection: DiffSelection | null;
   flags: DiffFlags;
@@ -105,10 +110,11 @@ export function useGitDiff({
   const [state, setState] = useState<GitDiffViewState>(OFF_STATE);
   const generationRef = useRef(0);
   const baselineCacheRef = useRef(new Map<string, GitTextResult>());
-  const effective = selection ?? resolveBaseline(settings, dirty);
+  const effective = selection ?? resolveBaseline(settings);
   const side = effective.side;
   const ref = effective.ref;
   const label = baselineLabel(effective);
+  const auto = !selection && settings.baseline === "auto";
 
   useEffect(() => {
     if (!enabled || !path) {
@@ -117,67 +123,91 @@ export function useGitDiff({
       return;
     }
     const generation = ++generationRef.current;
-    setState((current) => ({ ...current, status: "loading", label }));
+    setState((current) => ({ ...current, status: "loading" }));
     if (content.length > MAX_DIFF_CHARS) {
       setState({
         ...OFF_STATE,
         status: "error",
-        message: "文件超过 2 MB，已跳过差异对比",
+        message: "文件超过 2 MB，已跳过差异计算",
       });
       return;
     }
 
     const timer = window.setTimeout(() => {
       void (async () => {
-        const readBaseline = async (selection: DiffSelection): Promise<GitTextResult> => {
-          const key = baselineCacheKey(path, selection);
+        const readBaseline = async (target: DiffSelection): Promise<GitTextResult> => {
+          const key = baselineCacheKey(path, target);
           const cached = baselineCacheRef.current.get(key);
           if (cached) return cached;
-          const result = await bridge.git.text(path, selection.side, selection.ref || undefined);
+          const result = await bridge.git.text(path, target.side, target.ref || undefined);
           baselineCacheRef.current.set(key, result);
           return result;
         };
-        let resolved: DiffSelection = { side, ref };
+        const stale = (): boolean => generation !== generationRef.current;
+
         try {
-          let result = await readBaseline(resolved);
-          if (generation !== generationRef.current) return;
+          let target: DiffSelection = { side, ref };
+          let result = await readBaseline(target);
+          if (stale()) return;
           if (!result.inRepo) {
             setState({ ...OFF_STATE, status: "error", message: "当前文件不在 Git 仓库中" });
             return;
           }
-          // Initial commit has no HEAD~1: fall back to HEAD.
-          if (result.reason === "invalid-ref" && resolved.ref === "HEAD~1") {
-            resolved = { side: "head", ref: "" };
-            result = await readBaseline(resolved);
-            if (generation !== generationRef.current) return;
+          if (result.reason === "invalid-ref" && target.ref === "HEAD~1") {
+            target = { side: "head", ref: "" };
+            result = await readBaseline(target);
+            if (stale()) return;
           }
           if (result.reason === "invalid-ref") {
-            setState({ ...OFF_STATE, status: "error", message: `无法解析提交：${resolved.ref}` });
+            setState({ ...OFF_STATE, status: "error", message: `无法解析提交：${target.ref}` });
             return;
           }
           if (result.reason === "lfs") {
             setState({ ...OFF_STATE, status: "error", message: "LFS 指针文件不支持差异对比" });
             return;
           }
-          const oldText = result.text ?? "";
-          const diff = computeLineDiff(oldText, content, flags);
-          const rows = buildAlignedRows(oldText, content, diff);
+
+          const build = (oldText: string): { diff: LineDiff; rows: AlignedRow[] } => {
+            const diff = computeLineDiff(oldText, content, flags);
+            return { diff, rows: buildAlignedRows(oldText, content, diff) };
+          };
+
+          let oldText = result.text ?? "";
+          let built = build(oldText);
+          let displayLabel = baselineLabel(target);
           const notices: string[] = [];
-          if (result.reason === "no-head" || result.reason === "untracked" || result.reason === "blob-missing") {
-            notices.push("基线中不存在该文件：按全文新增展示");
+
+          // Auto only falls back to HEAD~1 when the buffer matches HEAD exactly.
+          if (auto && target.side === "head" && built.diff.hunks.length === 0) {
+            const previous: DiffSelection = { side: "commit", ref: "HEAD~1" };
+            const previousResult = await readBaseline(previous);
+            if (stale()) return;
+            if (previousResult.reason === "invalid-ref" || previousResult.reason === "no-head") {
+              notices.push("当前提交没有父提交，已与 HEAD 比较");
+            } else {
+              target = previous;
+              result = previousResult;
+              oldText = previousResult.text ?? "";
+              built = build(oldText);
+              displayLabel = built.diff.hunks.length > 0
+                ? baselineLabel(target)
+                : `HEAD、${baselineLabel(target)}`;
+            }
           }
-          if (diff.wordDiffSkipped) notices.push("文件较大：仅显示块级差异");
+
+          if (missingBaselineReason(result.reason)) notices.push("基线中不存在该文件：按全文新增展示");
+          if (built.diff.wordDiffSkipped) notices.push("文件较大：仅显示块级差异");
           setState({
             status: "ready",
-            label: baselineLabel(resolved),
+            label: displayLabel,
             oldText,
             newText: content,
-            diff,
-            rows,
+            diff: built.diff,
+            rows: built.rows,
             message: notices.length > 0 ? notices.join("；") : null,
           });
         } catch (error) {
-          if (generation !== generationRef.current) return;
+          if (stale()) return;
           const raw = error instanceof Error ? error.message : String(error);
           const message = raw.startsWith("E_GIT_") ? raw.slice(raw.indexOf(":") + 1).trim() : raw;
           setState({ ...OFF_STATE, status: "error", message });
@@ -189,7 +219,7 @@ export function useGitDiff({
       generationRef.current += 1;
       window.clearTimeout(timer);
     };
-  }, [bridge, path, content, enabled, side, ref, label, flags.ignoreWhitespace, flags.ignoreBlankLines, flags.ignoreCrAtEol]);
+  }, [bridge, path, content, enabled, side, ref, auto, flags.ignoreWhitespace, flags.ignoreBlankLines, flags.ignoreCrAtEol]);
 
   return enabled ? state : OFF_STATE;
 }

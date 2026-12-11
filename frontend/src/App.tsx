@@ -217,7 +217,6 @@ function Main() {
     bridge,
     path: activePath,
     content: activeContent,
-    dirty: isDirty(activeState),
     enabled: gitEnabled,
     selection: activeGitState?.selection ?? null,
     flags: gitFlags,

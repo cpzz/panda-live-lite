@@ -3,15 +3,15 @@ import { resolveBaseline } from "../../src/app/useGitDiff";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 
 describe("Git diff baseline resolution", () => {
-  it("compares dirty documents against HEAD and clean ones against HEAD~1", () => {
-    expect(resolveBaseline(DEFAULT_SETTINGS.git, true)).toEqual({ side: "head", ref: "" });
-    expect(resolveBaseline(DEFAULT_SETTINGS.git, false)).toEqual({ side: "commit", ref: "HEAD~1" });
+  it("auto starts at HEAD and leaves HEAD~1 fallback to the diff effect", () => {
+    expect(resolveBaseline(DEFAULT_SETTINGS.git)).toEqual({ side: "head", ref: "" });
+    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "auto" })).toEqual({ side: "head", ref: "" });
   });
 
   it("honors explicit baseline preferences", () => {
-    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "head" }, false)).toEqual({ side: "head", ref: "" });
-    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "previous" }, true)).toEqual({ side: "commit", ref: "HEAD~1" });
-    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "index" }, true)).toEqual({ side: "index", ref: "" });
-    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "commit", ref: "abc123" }, false)).toEqual({ side: "commit", ref: "abc123" });
+    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "head" })).toEqual({ side: "head", ref: "" });
+    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "previous" })).toEqual({ side: "commit", ref: "HEAD~1" });
+    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "index" })).toEqual({ side: "index", ref: "" });
+    expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "commit", ref: "abc123" })).toEqual({ side: "commit", ref: "abc123" });
   });
 });

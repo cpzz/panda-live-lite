@@ -23,7 +23,6 @@ function Probe({ bridge, flags }: { bridge: PandaBridge; flags: DiffFlags }) {
     bridge,
     path: "C:/repo/note.md",
     content: "a\nB\n",
-    dirty: true,
     enabled: true,
     selection: { side: "head", ref: "" },
     flags,
