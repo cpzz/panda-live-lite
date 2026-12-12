@@ -48,7 +48,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderTree(rootPaths: string[], activePath = ""): void {
+function renderTree(rootPaths: string[], activePath = "", onRemoveRoot = vi.fn()): void {
   act(() => {
     reactRoot.render(
       <FileTree
@@ -59,7 +59,7 @@ function renderTree(rootPaths: string[], activePath = ""): void {
         onOpenFileDialog={vi.fn()}
         onNewDocument={vi.fn()}
         onAddRoot={vi.fn()}
-        onRemoveRoot={vi.fn()}
+        onRemoveRoot={onRemoveRoot}
         refreshToken={0}
       />,
     );
@@ -138,6 +138,36 @@ describe("FileTree path menu", () => {
     await clickMore('[data-path="/notes/doc.md"]');
     await act(async () => menuItems()[0].click());
     expect(bridge.shell.revealInFileManager).toHaveBeenCalledWith("/notes/doc.md");
+    expect(document.querySelector(".tree-menu")).toBeNull();
+  });
+
+  it("offers workspace removal only on a root row", async () => {
+    renderTree(["/notes"]);
+    await flush();
+    await clickMore('[data-root="/notes"]');
+    expect(menuItems().map((item) => item.textContent)).toEqual([
+      "在文件浏览器中打开",
+      "复制路径",
+      "复制相对路径",
+      "从工作区移除",
+    ]);
+    expect(document.querySelectorAll(".tree-menu-divider")).toHaveLength(2);
+  });
+
+  it("does not offer workspace removal on a child row", async () => {
+    renderTree(["/notes"]);
+    await flush();
+    await clickMore('[data-path="/notes/doc.md"]');
+    expect(menuItems().map((item) => item.textContent)).not.toContain("从工作区移除");
+  });
+
+  it("removes the root from the menu and closes it", async () => {
+    const onRemoveRoot = vi.fn();
+    renderTree(["/notes"], "", onRemoveRoot);
+    await flush();
+    await clickMore('[data-root="/notes"]');
+    await act(async () => menuItems()[3].click());
+    expect(onRemoveRoot).toHaveBeenCalledWith("/notes");
     expect(document.querySelector(".tree-menu")).toBeNull();
   });
 });

@@ -76,6 +76,7 @@ export function relativePathToRoot(root: string, path: string): string {
 interface PathMenu {
   path: string;
   root: string;
+  isRoot: boolean;
   anchorLeft: number;
   anchorRight: number;
   anchorBottom: number;
@@ -86,10 +87,12 @@ function PathMenuPopup({
   menu,
   onCopy,
   onReveal,
+  onRemoveRoot,
 }: {
   menu: PathMenu;
   onCopy(absolute: boolean): void;
   onReveal(): void;
+  onRemoveRoot(): void;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
@@ -132,6 +135,15 @@ function PathMenuPopup({
         <Icon name="copy" size={14} />
         <span>{t("复制相对路径")}</span>
       </button>
+      {menu.isRoot && (
+        <>
+          <div className="tree-menu-divider" role="separator" />
+          <button type="button" role="menuitem" className="tree-menu-danger" onClick={onRemoveRoot}>
+            <Icon name="close" size={14} />
+            <span>{t("从工作区移除")}</span>
+          </button>
+        </>
+      )}
     </div>,
     document.body,
   );
@@ -189,12 +201,13 @@ export function FileTree({
   }, []);
 
   const openMenu = useCallback(
-    (path: string, root: string, anchor: HTMLButtonElement): void => {
+    (path: string, root: string, isRoot: boolean, anchor: HTMLButtonElement): void => {
       const rect = anchor.getBoundingClientRect();
       closeMenu();
       setMenu({
         path,
         root,
+        isRoot,
         anchorLeft: rect.left,
         anchorRight: rect.right,
         anchorBottom: rect.bottom,
@@ -225,6 +238,13 @@ export function FileTree({
       setError(err instanceof Error ? err.message : String(err));
     });
   }, [menu, closeMenu, bridge]);
+
+  const removeRootFromMenu = useCallback((): void => {
+    if (!menu) return;
+    const root = menu.root;
+    closeMenu();
+    onRemoveRoot(root);
+  }, [menu, closeMenu, onRemoveRoot]);
 
   useEffect(() => {
     if (!menu) return;
@@ -397,7 +417,7 @@ export function FileTree({
             className="tree-action tree-more"
             aria-label={t("更多")}
             title={t("更多")}
-            onClick={(event) => openMenu(entry.path, root, event.currentTarget)}
+            onClick={(event) => openMenu(entry.path, root, false, event.currentTarget)}
           >
             <Icon name="more-vertical" size={12} />
           </button>
@@ -496,19 +516,10 @@ export function FileTree({
                 </button>
                 <button
                   type="button"
-                  className="tree-action"
-                  aria-label={t("移除 {0}", root)}
-                  title={t("移除 {0}", root)}
-                  onClick={() => onRemoveRoot(root)}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-                <button
-                  type="button"
                   className="tree-action tree-more"
                   aria-label={t("更多")}
                   title={t("更多")}
-                  onClick={(event) => openMenu(root, root, event.currentTarget)}
+                  onClick={(event) => openMenu(root, root, true, event.currentTarget)}
                 >
                   <Icon name="more-vertical" size={12} />
                 </button>
@@ -523,6 +534,7 @@ export function FileTree({
           menu={menu}
           onCopy={(absolute) => void copyPath(absolute)}
           onReveal={revealPath}
+          onRemoveRoot={removeRootFromMenu}
         />
       )}
     </div>

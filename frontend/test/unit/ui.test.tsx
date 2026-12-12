@@ -762,7 +762,12 @@ describe("Lite viewer UI", () => {
       await Promise.resolve();
     });
 
-    clickButton(element, "移除 C:\\docs");
+    clickButton(element, "更多");
+    const removeItem = [...document.querySelectorAll<HTMLButtonElement>(".tree-menu button")].find(
+      (item) => item.textContent?.trim() === "从工作区移除",
+    );
+    expect(removeItem).toBeDefined();
+    act(() => removeItem!.click());
     expect(removed).toBe("C:\\docs");
   });
 

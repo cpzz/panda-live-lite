@@ -943,7 +943,7 @@ button {
   position: fixed;
   z-index: 1000;
   display: flex;
-  width: 160px;
+  width: 190px;
   box-sizing: border-box;
   flex-direction: column;
   padding: 4px;
@@ -968,6 +968,10 @@ button {
   white-space: nowrap;
 }
 
+.tree-menu button > svg {
+  flex: 0 0 auto;
+}
+
 .tree-menu-divider {
   height: 1px;
   margin: 4px 2px;
@@ -978,6 +982,15 @@ button {
 .tree-menu button:focus-visible {
   background: var(--surface-hover);
   color: var(--accent-strong);
+}
+
+.tree-menu button.tree-menu-danger {
+  color: var(--danger);
+}
+
+.tree-menu button.tree-menu-danger:hover,
+.tree-menu button.tree-menu-danger:focus-visible {
+  color: var(--danger);
 }
 
 .preview-scroll {

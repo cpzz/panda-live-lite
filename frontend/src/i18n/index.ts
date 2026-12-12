@@ -38,6 +38,7 @@ const EN: Record<string, string> = {
   已复制: "Copied",
   复制失败: "Copy failed",
   "在文件浏览器中打开": "Show in File Explorer",
+  "从工作区移除": "Remove from Workspace",
   "未选择文件夹": "No folder selected",
   "点击「打开文件夹」选择 Markdown 目录。": "Click Open folder to choose a Markdown directory.",
   大纲: "Outline",
@@ -65,7 +66,6 @@ const EN: Record<string, string> = {
   "未找到可用的文件名": "No available file name was found",
   添加文件夹: "Add folder",
   添加工作区文件夹: "Add workspace folder",
-  "移除 {0}": "Remove {0}",
   从工作区移除文件夹: "Remove folder from workspace",
   "确定从工作区移除「{0}」吗？": "Remove \"{0}\" from the workspace?",
   "打开受支持的文本文件或添加文件夹开始阅读与编辑。":
