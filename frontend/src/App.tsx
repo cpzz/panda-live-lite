@@ -16,6 +16,7 @@ import {
   DEFAULT_VIEW_MODE,
   initialModeForNewDocument,
   ModeBar,
+  shouldFocusNewDocument,
   type ViewMode,
   viewModeForPath,
 } from "./app/ModeBar";
@@ -179,6 +180,7 @@ function Main() {
   const docStatesRef = useRef(docStates);
   const workspaceRef = useRef<HTMLElement>(null);
   const sourcePaneRef = useRef<SourcePaneHandle>(null);
+  const pendingFocusPathRef = useRef<string | null>(null);
 
   settingsRef.current = settings;
   docStatesRef.current = docStates;
@@ -594,7 +596,14 @@ function Main() {
     setModeByPath((previous) =>
       new Map(previous).set(documentPathKey(path), initialModeForNewDocument(path)),
     );
+    pendingFocusPathRef.current = path;
   }, [documents]);
+
+  useEffect(() => {
+    if (!shouldFocusNewDocument(pendingFocusPathRef.current, activePath, mode)) return;
+    pendingFocusPathRef.current = null;
+    sourcePaneRef.current?.focus();
+  }, [activePath, mode]);
 
   useEffect(() => {
     let disposed = false;

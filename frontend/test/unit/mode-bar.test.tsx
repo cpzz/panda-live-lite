@@ -5,6 +5,7 @@ import {
   DEFAULT_VIEW_MODE,
   initialModeForNewDocument,
   ModeBar,
+  shouldFocusNewDocument,
   viewModeForPath,
 } from "../../src/app/ModeBar";
 import { makeUntitledPath } from "../../src/shared/untitled";
@@ -51,6 +52,20 @@ describe("initialModeForNewDocument", () => {
 
   it("keeps the default preview mode for regular documents", () => {
     expect(initialModeForNewDocument("C:/docs/a.md")).toBe(DEFAULT_VIEW_MODE);
+  });
+});
+
+describe("shouldFocusNewDocument", () => {
+  it("focuses once the pending new tab is active in source mode", () => {
+    const path = makeUntitledPath("untitled.md");
+    expect(shouldFocusNewDocument(path, path, "source")).toBe(true);
+  });
+
+  it("does not focus before the tab is active or outside source mode", () => {
+    const path = makeUntitledPath("untitled.md");
+    expect(shouldFocusNewDocument(path, "", "source")).toBe(false);
+    expect(shouldFocusNewDocument(path, path, "preview")).toBe(false);
+    expect(shouldFocusNewDocument(null, path, "source")).toBe(false);
   });
 });
 

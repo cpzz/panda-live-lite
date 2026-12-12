@@ -19,6 +19,15 @@ export function initialModeForNewDocument(path: string): ViewMode {
   return isUntitledPath(path) ? "source" : DEFAULT_VIEW_MODE;
 }
 
+/** A freshly created document focuses the editor once its tab becomes the active source view. */
+export function shouldFocusNewDocument(
+  pendingPath: string | null,
+  activePath: string,
+  mode: ViewMode,
+): boolean {
+  return pendingPath !== null && pendingPath === activePath && mode === "source";
+}
+
 interface ModeBarProps {
   mode: ViewMode;
   onModeChange(mode: ViewMode): void;
