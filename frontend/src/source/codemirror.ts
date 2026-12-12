@@ -178,13 +178,16 @@ const pandaTheme = EditorView.theme({
   },
 });
 
-const FOLD_CHEVRON =
-  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
+function foldChevron(open: boolean): string {
+  const path = open ? "m6 9 6 6 6-6" : "m9 18 6-6-6-6";
+  return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg>`;
+}
 
-function foldMarkerDOM(open: boolean): HTMLElement {
+export function foldMarkerDOM(open: boolean): HTMLElement {
   const marker = document.createElement("span");
   marker.className = open ? "cm-fold-marker open" : "cm-fold-marker closed";
-  marker.innerHTML = FOLD_CHEVRON;
+  marker.innerHTML = foldChevron(open);
+  marker.title = open ? t("折叠") : t("展开");
   marker.setAttribute("aria-hidden", "true");
   return marker;
 }

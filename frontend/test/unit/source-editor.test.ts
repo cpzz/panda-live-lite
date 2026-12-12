@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { foldRangesForText, SourceEditor } from "../../src/source/codemirror";
+import { foldMarkerDOM, foldRangesForText, SourceEditor } from "../../src/source/codemirror";
 
 let host: HTMLDivElement | null = null;
 let editor: SourceEditor | null = null;
@@ -71,6 +71,15 @@ describe("SourceEditor", () => {
     editor.focus();
     expect(editor.content).toContain("line two");
     expect(onSelection).toBeDefined();
+  });
+
+  it("flips the fold chevron direction when a block is folded", () => {
+    const open = foldMarkerDOM(true);
+    const closed = foldMarkerDOM(false);
+    expect(open.className).toContain("open");
+    expect(closed.className).toContain("closed");
+    expect(open.querySelector("path")?.getAttribute("d")).toBe("m6 9 6 6 6-6");
+    expect(closed.querySelector("path")?.getAttribute("d")).toBe("m9 18 6-6-6-6");
   });
 });
 
