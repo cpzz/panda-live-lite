@@ -174,40 +174,6 @@ export function textsEquivalentForDiff(
   return meaningful(oldCompare) === meaningful(newCompare);
 }
 
-const CHANGE_HINT_MAX_CHARS = 60;
-
-function clipHint(text: string): string {
-  const trimmed = text.trim();
-  return trimmed.length > CHANGE_HINT_MAX_CHARS
-    ? `${trimmed.slice(0, CHANGE_HINT_MAX_CHARS)}…`
-    : trimmed;
-}
-
-/** Short old → new summary for a single changed line. */
-export function changeHint(oldLine: string, newLine: string): string {
-  const parts = diffWordsWithSpace(oldLine, newLine);
-  const removed = parts
-    .filter((part) => part.removed)
-    .map((part) => part.value)
-    .join("");
-  const added = parts
-    .filter((part) => part.added)
-    .map((part) => part.value)
-    .join("");
-  return `${clipHint(removed) || "∅"} → ${clipHint(added) || "∅"}`;
-}
-
-/** Change hint for one line of a hunk on the requested side. */
-export function hunkChangeHint(hunk: DiffHunk, side: "old" | "new", index: number): string {
-  if (hunk.kind === "change") {
-    const oldLines = hunk.oldText.split("\n");
-    const newLines = hunk.newText.split("\n");
-    return changeHint(oldLines[index] ?? "", newLines[index] ?? "");
-  }
-  if (hunk.kind === "add") return changeHint("", hunk.newText.split("\n")[index] ?? "");
-  return changeHint(hunk.oldText.split("\n")[index] ?? "", "");
-}
-
 function stripLineWhitespace(text: string): string {
   return text.replace(/[^\S\n]+/g, "");
 }

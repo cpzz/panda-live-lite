@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../i18n";
 import { tokenizeCode } from "../render/code-highlight";
 import { onThemeChange, resolveTheme } from "../services/theme";
-import { hunkChangeHint, type DiffHunk, type LineDiff } from "../shared/diff";
+import type { DiffHunk, LineDiff } from "../shared/diff";
 import {
   SourceEditor,
   type DiffInlineMark,
@@ -23,7 +23,6 @@ function lineMarkers(hunks: readonly DiffHunk[], side: "old" | "new"): DiffLineM
           markers.push({
             line: hunk.oldStart + line,
             kind: hunk.kind,
-            hint: hunkChangeHint(hunk, "old", line),
           });
         }
       }
@@ -34,7 +33,6 @@ function lineMarkers(hunks: readonly DiffHunk[], side: "old" | "new"): DiffLineM
       markers.push({
         line: hunk.newStart + line,
         kind: hunk.kind === "change" ? "change" : "add",
-        hint: hunkChangeHint(hunk, "new", line),
       });
     }
   }
@@ -139,7 +137,7 @@ export function SourceDiffPane({
         readOnly: true,
         tabSize: 2,
         showLineNumbers: true,
-        lineWrapping: false,
+        lineWrapping: true,
         externalHighlight: true,
         onChange: () => undefined,
         onSelection: () => undefined,

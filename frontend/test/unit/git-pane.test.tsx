@@ -320,6 +320,18 @@ describe("GitPane unified diff", () => {
 });
 
 describe("GitPane defaults", () => {
+  it("wraps long lines in both split editors", () => {
+    mount({ enabled: true, left: null, right: null, flags: DEFAULT_SETTINGS.git.flags });
+    expect(host!.querySelectorAll(".git-split-editor .cm-content.cm-lineWrapping")).toHaveLength(2);
+  });
+
+  it("does not attach change hints to split editor lines", () => {
+    mount({ enabled: true, left: null, right: null, flags: DEFAULT_SETTINGS.git.flags });
+    expect(host!.querySelectorAll(".git-split-editor .cm-diff-line-change")).toHaveLength(2);
+    expect(host!.querySelectorAll(".git-split-editor .cm-line[data-change-hint]")).toHaveLength(0);
+    expect(host!.querySelectorAll(".git-split-editor .cm-line[title]")).toHaveLength(0);
+  });
+
   it("uses split view and starts at the first change", () => {
     mount({ enabled: true, left: null, right: null, flags: DEFAULT_SETTINGS.git.flags });
     expect(host?.querySelector(".git-split")).not.toBeNull();

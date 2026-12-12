@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { resolveBaseline } from "../../src/app/useGitDiff";
+import { initialDiffViewForPath, resolveBaseline } from "../../src/app/useGitDiff";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
+
+describe("Git diff initial view", () => {
+  it("starts Markdown documents in rendered diff and other files in split diff", () => {
+    expect(initialDiffViewForPath("notes.MD")).toBe("rendered");
+    expect(initialDiffViewForPath("C:\\docs\\guide.markdown")).toBe("rendered");
+    expect(initialDiffViewForPath("main.ts")).toBe("split");
+    expect(initialDiffViewForPath("notes.txt")).toBe("split");
+  });
+});
 
 describe("Git diff baseline resolution", () => {
   it("auto starts at HEAD for the left side", () => {

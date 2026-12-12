@@ -8,6 +8,7 @@ import {
   type DiffFlags,
   type LineDiff,
 } from "../shared/diff";
+import { isMarkdownPath } from "../shared/languages";
 import type { GitSettings } from "../shared/settings";
 
 /** Git object, index, disk file, or the in-memory editor buffer. */
@@ -22,6 +23,11 @@ export interface DiffSelection {
 }
 
 export type GitDiffViewMode = "unified" | "split" | "rendered";
+
+/** First diff view for a document: rendered preview for Markdown, split otherwise. */
+export function initialDiffViewForPath(path: string): GitDiffViewMode {
+  return isMarkdownPath(path) ? "rendered" : "split";
+}
 
 /** Per-document diff controls. Null selects the side-specific automatic mode. */
 export interface DocDiffState {

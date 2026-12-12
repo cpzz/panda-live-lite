@@ -26,7 +26,7 @@ import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
 import { StatusBar } from "./app/StatusBar";
-import { useGitDiff, type DocDiffState } from "./app/useGitDiff";
+import { initialDiffViewForPath, useGitDiff, type DocDiffState } from "./app/useGitDiff";
 import { usePageZoom } from "./app/usePageZoom";
 import { useStandaloneZoom } from "./app/useStandaloneZoom";
 import {
@@ -231,6 +231,7 @@ function Main() {
     if (!activePath || isUntitledPath(activePath)) return;
     if (activeDirty && !gitEnabled) return;
     const key = documentPathKey(activePath);
+    const initialView = initialDiffViewForPath(activePath);
     setGitStates((previous) => {
       const next = new Map(previous);
       const current = previous.get(key) ?? {
@@ -238,7 +239,7 @@ function Main() {
         left: null,
         right: null,
         flags: settings.git.flags,
-        view: "split" as const,
+        view: initialView,
       };
       next.set(key, { ...current, enabled: !current.enabled });
       return next;
@@ -247,6 +248,7 @@ function Main() {
   const patchGitDiff = (patch: Partial<DocDiffState>): void => {
     if (!activePath) return;
     const key = documentPathKey(activePath);
+    const initialView = initialDiffViewForPath(activePath);
     setGitStates((previous) => {
       const next = new Map(previous);
       const current = previous.get(key) ?? {
@@ -254,6 +256,7 @@ function Main() {
         left: null,
         right: null,
         flags: settings.git.flags,
+        view: initialView,
       };
       next.set(key, { ...current, ...patch });
       return next;
@@ -1516,7 +1519,7 @@ function Main() {
                   left: activeGitState?.left ?? null,
                   right: activeGitState?.right ?? null,
                   flags: gitFlags,
-                  view: activeGitState?.view ?? "split",
+                  view: activeGitState?.view ?? initialDiffViewForPath(activePath),
                 }}
                 settings={settings.git}
                 language={activeLanguage}

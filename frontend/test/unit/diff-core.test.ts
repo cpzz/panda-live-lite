@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAlignedRows,
-  changeHint,
   computeLineDiff,
   inlineWordSegments,
   normalizeDiffText,
@@ -50,13 +49,6 @@ describe("diff core", () => {
     expect(diff.hunks[0]?.words?.some((part) => part.kind === "del")).toBe(true);
     expect(diff.hunks[0]?.words?.some((part) => part.kind === "ins")).toBe(true);
     expect(diff.stats).toEqual({ added: 1, removed: 1, changed: 1 });
-  });
-
-  it("summarizes changed words as old → new", () => {
-    expect(changeHint("hello world", "hello there")).toBe("world → there");
-    expect(changeHint("old", "new")).toBe("old → new");
-    expect(changeHint("", "added")).toBe("∅ → added");
-    expect(changeHint("removed", "")).toBe("removed → ∅");
   });
 
   it("ignores whitespace and blank lines when requested", () => {

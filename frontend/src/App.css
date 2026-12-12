@@ -2630,7 +2630,8 @@ button {
 }
 
 .git-unified {
-  min-width: max-content;
+  min-width: 0;
+  width: 100%;
   padding: 8px 0;
 }
 
@@ -2639,7 +2640,8 @@ button {
   align-items: flex-start;
   min-height: 20px;
   padding-right: 12px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .git-row.active > .git-line-number,
@@ -2659,6 +2661,7 @@ button {
   padding-right: 8px;
   color: var(--muted);
   text-align: right;
+  white-space: nowrap;
   user-select: none;
 }
 
@@ -2711,7 +2714,9 @@ button {
 
 .git-text {
   flex: 1 1 auto;
-  white-space: pre;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .git-row.change {
@@ -2723,7 +2728,8 @@ button {
   align-items: flex-start;
   min-height: 20px;
   padding-right: 12px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .git-text.git-added {
@@ -2856,10 +2862,6 @@ button {
   text-decoration: line-through;
 }
 
-.cm-line[data-change-hint] {
-  position: relative;
-}
-
 .cm-diff-spacer {
   display: flex;
   align-items: center;
@@ -2927,26 +2929,6 @@ button {
 .diff-render-change {
   background: rgba(180, 120, 20, 0.2);
   box-shadow: inset 3px 0 rgba(180, 120, 20, 0.85);
-}
-
-.cm-line[data-change-hint]::after {
-  position: absolute;
-  top: 1px;
-  right: 6px;
-  max-width: 45%;
-  overflow: hidden;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--muted);
-  content: attr(data-change-hint);
-  font-size: var(--fs-xs);
-  line-height: 1.3;
-  opacity: 0.82;
-  pointer-events: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .git-rendered-content ins {
