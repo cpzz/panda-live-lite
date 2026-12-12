@@ -136,6 +136,17 @@ describe("GitPane unified diff", () => {
     expect(host!.querySelectorAll(".git-change-line")).toHaveLength(2);
   });
 
+  it("expands a folded block by clicking its placeholder", () => {
+    vi.mocked(foldRangesForText).mockImplementation(() => new Map([[1, { start: 2, end: 2 }]]));
+    mount({ enabled: true, selection: null, flags: DEFAULT_SETTINGS.git.flags, view: "unified" });
+    act(() => host!.querySelector<HTMLButtonElement>(".git-fold-toggle")!.click());
+    expect(host!.querySelectorAll(".git-change-line")).toHaveLength(0);
+    const placeholder = host!.querySelector<HTMLButtonElement>(".git-row.change .git-fold-placeholder");
+    expect(placeholder?.tagName).toBe("BUTTON");
+    act(() => placeholder!.click());
+    expect(host!.querySelectorAll(".git-change-line")).toHaveLength(2);
+  });
+
   it("renders highlighted tokens in the unified view", async () => {
     vi.mocked(tokenizeLineStyles).mockImplementation(async (code) =>
       code.includes("\nB\n")
@@ -190,7 +201,7 @@ describe("GitPane unified diff", () => {
     });
     const buttons = [...host!.querySelectorAll<HTMLButtonElement>(".git-view-group button")];
     expect(buttons).toHaveLength(3);
-    expect(buttons.map((button) => button.title)).toEqual(["单文件对比", "分栏对比", "渲染对比"]);
+    expect(buttons.map((button) => button.title)).toEqual(["单页对比", "分栏对比", "渲染对比"]);
     act(() => buttons[1]!.click());
     expect(onDiffChange).toHaveBeenCalledWith({ view: "split" });
   });

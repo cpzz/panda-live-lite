@@ -2472,7 +2472,7 @@ button {
   min-height: 0;
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-size: var(--editor-font-size);
   line-height: 1.6;
 }
 
@@ -2545,9 +2545,17 @@ button {
 .git-fold-placeholder {
   flex: 0 0 auto;
   padding: 0 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
   color: var(--muted);
-  cursor: default;
+  cursor: pointer;
   user-select: none;
+}
+
+.git-fold-placeholder:hover {
+  color: var(--accent);
 }
 
 .git-sign {

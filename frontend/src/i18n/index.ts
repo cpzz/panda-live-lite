@@ -93,7 +93,7 @@ const EN: Record<string, string> = {
   改动前: "Before",
   改动后: "After",
   "对比显示模式": "Diff display mode",
-  "单文件对比": "Unified diff",
+  "单页对比": "Unified diff",
   "分栏对比": "Side-by-side diff",
   "渲染对比": "Rendered diff",
   "渲染对比仅支持 Markdown，已切换为分栏对比": "Rendered diff supports Markdown only; switched to side-by-side",

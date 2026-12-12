@@ -144,6 +144,24 @@ export function GitPane({
     activeFoldRanges.some(({ side: foldedSide, range }) =>
       foldedSide === side && line >= range.start && line <= range.end,
     );
+  // A folded range hides lines below its trigger line, so the placeholder on a
+  // hidden row cannot use isFolded (which keys off the trigger line). Expand
+  // every active fold that currently hides the given line instead.
+  const unfoldLine = (side: DiffSide, line: number | null): void => {
+    if (line === null) return;
+    const keys: string[] = [];
+    for (const [foldLine, range] of foldMap(foldRanges, side)) {
+      if (line >= range.start && line <= range.end && foldKeys.has(foldKey(foldLine, range))) {
+        keys.push(foldKey(foldLine, range));
+      }
+    }
+    if (keys.length === 0) return;
+    setFoldKeys((previous) => {
+      const next = new Set(previous);
+      keys.forEach((key) => next.delete(key));
+      return next;
+    });
+  };
 
   const changeRows = useMemo(
     () => state.rows.map((row, index) => ({ row, index })).filter((item) => item.row.kind !== "context"),
@@ -204,7 +222,7 @@ export function GitPane({
   const counts = state.diff?.stats ?? { added: 0, removed: 0, changed: 0 };
   const ready = state.status === "ready" && state.diff !== null;
   const viewButtons: Array<{ id: GitDiffViewMode; label: string; icon: "file-text" | "columns" | "eye" }> = [
-    { id: "unified", label: t("单文件对比"), icon: "file-text" },
+    { id: "unified", label: t("单页对比"), icon: "file-text" },
     { id: "split", label: t("分栏对比"), icon: "columns" },
     { id: "rendered", label: t("渲染对比"), icon: "eye" },
   ];
@@ -450,6 +468,7 @@ export function GitPane({
                     isFolded={isFolded}
                     isHidden={isHidden}
                     onToggleFold={toggleFold}
+                    onUnfoldLine={unfoldLine}
                   />
                 );
               })}
@@ -521,6 +540,27 @@ function LineNumberCell({
   );
 }
 
+function FoldPlaceholder({
+  folded,
+  onToggle,
+}: {
+  folded: boolean;
+  onToggle(): void;
+}) {
+  if (!folded) return null;
+  return (
+    <button
+      type="button"
+      className="git-fold-placeholder"
+      title={t("展开")}
+      aria-label={t("展开")}
+      onClick={onToggle}
+    >
+      …
+    </button>
+  );
+}
+
 function UnifiedRow({
   row,
   changeIndex,
@@ -530,6 +570,7 @@ function UnifiedRow({
   isFolded,
   isHidden,
   onToggleFold,
+  onUnfoldLine,
 }: {
   row: AlignedRow;
   changeIndex: number;
@@ -539,6 +580,7 @@ function UnifiedRow({
   isFolded(side: DiffSide, line: number | null): boolean;
   isHidden(side: DiffSide, line: number | null): boolean;
   onToggleFold(side: DiffSide, line: number | null): void;
+  onUnfoldLine(side: DiffSide, line: number | null): void;
 }) {
   const numberCell = (line: number | null, side: DiffSide, showFold = true) => (
     <LineNumberCell
@@ -549,6 +591,9 @@ function UnifiedRow({
       isFolded={isFolded}
       onToggleFold={onToggleFold}
     />
+  );
+  const placeholder = (side: DiffSide, line: number | null) => (
+    <FoldPlaceholder folded={isFolded(side, line)} onToggle={() => onToggleFold(side, line)} />
   );
 
   if (row.kind === "context") {
@@ -561,7 +606,7 @@ function UnifiedRow({
         <span className="git-text">
           <TokenText text={row.oldText} tokens={highlight?.next.get(row.newLine ?? 0)} />
         </span>
-        {isFolded("new", row.newLine) && <span className="git-fold-placeholder">…</span>}
+        {placeholder("new", row.newLine)}
       </div>
     );
   }
@@ -575,7 +620,13 @@ function UnifiedRow({
           {numberCell(row.oldLine, "old", false)}
           {numberCell(row.newLine, "new", false)}
           <span className="git-sign"> </span>
-          <span className="git-fold-placeholder">…</span>
+          <FoldPlaceholder
+            folded
+            onToggle={() => {
+              onUnfoldLine("old", row.oldLine);
+              onUnfoldLine("new", row.newLine);
+            }}
+          />
         </div>
       );
     }
@@ -589,7 +640,7 @@ function UnifiedRow({
             <span className="git-text git-removed">
               <TokenText text={row.oldText} tokens={highlight?.old.get(row.oldLine ?? 0)} />
             </span>
-            {isFolded("old", row.oldLine) && <span className="git-fold-placeholder">…</span>}
+            {placeholder("old", row.oldLine)}
           </div>
         )}
         {!newHidden && (
@@ -600,7 +651,7 @@ function UnifiedRow({
             <span className="git-text git-added">
               <TokenText text={row.newText} tokens={highlight?.next.get(row.newLine ?? 0)} />
             </span>
-            {isFolded("new", row.newLine) && <span className="git-fold-placeholder">…</span>}
+            {placeholder("new", row.newLine)}
           </div>
         )}
       </div>
@@ -622,7 +673,7 @@ function UnifiedRow({
           tokens={removed ? highlight?.old.get(row.oldLine ?? 0) : highlight?.next.get(row.newLine ?? 0)}
         />
       </span>
-      {isFolded(side, line) && <span className="git-fold-placeholder">…</span>}
+      {placeholder(side, line)}
     </div>
   );
 }
