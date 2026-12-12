@@ -170,11 +170,30 @@ describe("GitPane unified diff", () => {
     mount({ enabled: true, selection: null, flags: DEFAULT_SETTINGS.git.flags, view: "unified" });
     const buttons = [...host!.querySelectorAll<HTMLButtonElement>(".git-nav button")];
     expect(buttons).toHaveLength(4);
-    expect(buttons.every((button) => !button.disabled)).toBe(true);
+    expect(buttons.map((button) => button.disabled)).toEqual([true, true, false, false]);
     act(() => buttons[2]!.click());
     expect(host?.querySelector(".git-row.active")).not.toBeNull();
     act(() => buttons[0]!.click());
     expect(host?.querySelector(".git-row.active")).not.toBeNull();
+  });
+
+  it("disables change navigation buttons at the first and last change", () => {
+    mount({ enabled: true, selection: null, flags: DEFAULT_SETTINGS.git.flags, view: "unified" });
+    const [first, previous, next, last] = [...host!.querySelectorAll<HTMLButtonElement>(".git-nav button")];
+    expect(host?.querySelector(".git-nav-count")?.textContent).toBe("1/2");
+    expect([first!.disabled, previous!.disabled, next!.disabled, last!.disabled]).toEqual([true, true, false, false]);
+
+    act(() => next!.click());
+    expect(host?.querySelector(".git-nav-count")?.textContent).toBe("2/2");
+    expect([first!.disabled, previous!.disabled, next!.disabled, last!.disabled]).toEqual([false, false, true, true]);
+
+    act(() => previous!.click());
+    expect(host?.querySelector(".git-nav-count")?.textContent).toBe("1/2");
+    expect([first!.disabled, previous!.disabled, next!.disabled, last!.disabled]).toEqual([true, true, false, false]);
+
+    act(() => last!.click());
+    expect(host?.querySelector(".git-nav-count")?.textContent).toBe("2/2");
+    expect([first!.disabled, previous!.disabled, next!.disabled, last!.disabled]).toEqual([false, false, true, true]);
   });
 
   it("toggles diff flags and baseline selection", () => {

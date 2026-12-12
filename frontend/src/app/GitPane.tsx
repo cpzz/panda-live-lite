@@ -239,6 +239,8 @@ export function GitPane({
     ? { old: activeRow.oldLine ?? null, new: activeRow.newLine ?? null }
     : null;
   const currentChange = navIndex >= 0 && navIndex < changeRows.length ? navIndex + 1 : 0;
+  const atFirstChange = navIndex <= 0;
+  const atLastChange = navIndex >= changeRows.length - 1;
 
   // Entering a document or baseline starts at the first change. Waiting for a
   // ready transition avoids jumping with the previous document's stale rows.
@@ -384,16 +386,16 @@ export function GitPane({
           <span className="diff-del">−{counts.removed}</span>
         </span>
         <div className="git-nav" role="group" aria-label={t("改动导航")}>
-          <button type="button" className="git-tool-button" aria-label={t("第一个改动")} title={t("第一个改动")} disabled={!ready || changeRows.length === 0} onClick={() => jump(0)}>
+          <button type="button" className="git-tool-button" aria-label={t("第一个改动")} title={t("第一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(0)}>
             <Icon name="chevrons-up" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("上一个改动")} title={t("上一个改动")} disabled={!ready || changeRows.length === 0} onClick={() => jump(navIndex < 0 ? changeRows.length - 1 : navIndex - 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("上一个改动")} title={t("上一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(navIndex < 0 ? changeRows.length - 1 : navIndex - 1)}>
             <Icon name="arrow-up" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("下一个改动")} title={t("下一个改动")} disabled={!ready || changeRows.length === 0} onClick={() => jump(navIndex + 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("下一个改动")} title={t("下一个改动")} disabled={!ready || atLastChange} onClick={() => jump(navIndex + 1)}>
             <Icon name="arrow-down" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} disabled={!ready || changeRows.length === 0} onClick={() => jump(changeRows.length - 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} disabled={!ready || atLastChange} onClick={() => jump(changeRows.length - 1)}>
             <Icon name="chevrons-down" size={13} />
           </button>
           <span

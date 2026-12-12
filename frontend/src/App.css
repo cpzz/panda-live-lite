@@ -2553,14 +2553,15 @@ button {
   white-space: pre;
 }
 
-.git-row.active {
-  box-shadow: inset 3px 0 var(--accent);
-}
-
 .git-row.active > .git-line-number,
 .git-row.active .git-change-line > .git-line-number {
   color: var(--accent);
   font-weight: 600;
+}
+
+.git-row.active > .git-text,
+.git-row.active .git-change-line > .git-text {
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .git-line-number {
