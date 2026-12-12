@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { GitCommit, PandaBridge } from "../shared/bridge";
-import type { AlignedRow } from "../shared/diff";
+import { wordMarksForLine, type AlignedRow, type LineDiff, type WordMark } from "../shared/diff";
 import type { GitSettings } from "../shared/settings";
 import { t } from "../i18n";
 import { onThemeChange, resolveTheme } from "../services/theme";
@@ -9,14 +9,37 @@ import { tokenizeLineStyles, type LineTokenStyle } from "../source/shiki-highlig
 import { Icon } from "./icons";
 import { RenderedDiffPane } from "./RenderedDiffPane";
 import { SourceDiffPane } from "./SourceDiffPane";
-import type { DocDiffState, DiffSelection, GitDiffViewMode, GitDiffViewState } from "./useGitDiff";
+import {
+  baselineKey,
+  resolveFilePrevious,
+  type DiffSelection,
+  type DocDiffState,
+  type GitDiffViewMode,
+  type GitDiffViewState,
+} from "./useGitDiff";
 
 type DiffSide = "old" | "new";
+type BaselineSide = "left" | "right";
 type SideFoldRanges = { old: Map<number, TextFoldRange>; next: Map<number, TextFoldRange> };
 type UnifiedHighlight = { old: Map<number, LineTokenStyle[]>; next: Map<number, LineTokenStyle[]> };
 
 function foldKey(line: number, range: TextFoldRange): string {
   return `${line}:${range.start}-${range.end}`;
+}
+
+/** Target line to reveal in rendered diff; deleted rows map to the insertion point. */
+export function renderedRevealLine(row: AlignedRow | undefined, diff: LineDiff | null): number | null {
+  if (!row) return null;
+  if (row.newLine !== null) return row.newLine;
+  const oldLine = row.oldLine;
+  if (oldLine === null) return 1;
+  const hunk = diff?.hunks.find(
+    (item) =>
+      (item.kind === "delete" || item.kind === "change") &&
+      oldLine >= item.oldStart &&
+      oldLine < item.oldStart + item.oldCount,
+  );
+  return hunk?.newStart ?? 1;
 }
 
 function foldMap(ranges: SideFoldRanges, side: DiffSide): Map<number, TextFoldRange> {
@@ -43,12 +66,14 @@ export function GitPane({
   onDiffChange(patch: Partial<DocDiffState>): void;
   onClose(): void;
 }) {
-  const [baselineOpen, setBaselineOpen] = useState(false);
-  const [commitPicker, setCommitPicker] = useState(false);
+  const [baselineOpen, setBaselineOpen] = useState<string | null>(null);
+  const [commitPicker, setCommitPicker] = useState<{ id: string; side: BaselineSide } | null>(null);
   const [commits, setCommits] = useState<GitCommit[]>([]);
+  const [fileParent, setFileParent] = useState<DiffSelection | null>(null);
   const [commitPage, setCommitPage] = useState(0);
   const [commitError, setCommitError] = useState("");
   const [navIndex, setNavIndex] = useState(-1);
+  const [revealToken, setRevealToken] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => resolveTheme());
   const [highlight, setHighlight] = useState<UnifiedHighlight>({ old: new Map(), next: new Map() });
   const [foldRanges, setFoldRanges] = useState<SideFoldRanges>({ old: new Map(), next: new Map() });
@@ -57,8 +82,11 @@ export function GitPane({
   const bodyRef = useRef<HTMLDivElement>(null);
   const initialJumpRef = useRef("");
   const wasReadyRef = useRef(false);
-  const selection = docDiff.selection;
-  const navigationKey = `${path}\u0000${selection?.side ?? ""}\u0000${selection?.ref ?? ""}`;
+  const navigationKey = [
+    path,
+    baselineKey(docDiff.left ?? state.leftSelection),
+    baselineKey(docDiff.right ?? state.rightSelection),
+  ].join("\u0000");
   const diffLanguage = language ?? "text";
   const renderAvailable = language === "markdown";
   const selectedView = docDiff.view ?? "split";
@@ -177,6 +205,7 @@ export function GitPane({
     if (changeRows.length === 0) return;
     const bounded = Math.max(0, Math.min(index, changeRows.length - 1));
     setNavIndex(bounded);
+    setRevealToken((token) => token + 1);
     const host = bodyRef.current;
     if (!host) return;
     const target = host.querySelector<HTMLElement>(`[data-change-index="${bounded}"]`);
@@ -196,6 +225,25 @@ export function GitPane({
   }, [navigationKey]);
 
   useEffect(() => {
+    if (!path) {
+      setFileParent(null);
+      return;
+    }
+    let disposed = false;
+    setFileParent(null);
+    void resolveFilePrevious(bridge, path)
+      .then((selection) => {
+        if (!disposed) setFileParent(selection);
+      })
+      .catch(() => {
+        if (!disposed) setFileParent(null);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [bridge, path]);
+
+  useEffect(() => {
     if (!commitPicker || !path) return;
     let disposed = false;
     setCommitError("");
@@ -210,12 +258,32 @@ export function GitPane({
     return () => {
       disposed = true;
     };
-  }, [bridge, path, commitPicker, commitPage, settings.historyPageSize]);
+  }, [bridge, path, commitPicker?.id, commitPage, settings.historyPageSize]);
 
-  const chooseBaseline = (choice: DiffSelection): void => {
-    onDiffChange({ selection: choice });
-    setBaselineOpen(false);
-    setCommitPicker(false);
+  useEffect(() => {
+    if (!baselineOpen && !commitPicker) return;
+    const close = (event: MouseEvent): void => {
+      if ((event.target as HTMLElement).closest(".git-baseline-select")) return;
+      setBaselineOpen(null);
+      setCommitPicker(null);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setBaselineOpen(null);
+      setCommitPicker(null);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [baselineOpen, commitPicker]);
+
+  const chooseBaseline = (side: BaselineSide, choice: DiffSelection | null): void => {
+    onDiffChange(side === "left" ? { left: choice } : { right: choice });
+    setBaselineOpen(null);
+    setCommitPicker(null);
   };
 
   const flags = docDiff.flags;
@@ -238,6 +306,7 @@ export function GitPane({
   const activeLines = activeRow
     ? { old: activeRow.oldLine ?? null, new: activeRow.newLine ?? null }
     : null;
+  const renderedLine = renderedRevealLine(activeRow, state.diff);
   const currentChange = navIndex >= 0 && navIndex < changeRows.length ? navIndex + 1 : 0;
   const atFirstChange = navIndex <= 0;
   const atLastChange = navIndex >= changeRows.length - 1;
@@ -261,46 +330,83 @@ export function GitPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
-  return (
-    <section className="git-pane" aria-label={t("Git 差异")}>
-      <div className="git-toolbar" role="toolbar" aria-label={t("Git 工具栏")}>
-        <div className="git-baseline-wrap">
-          <button
-            type="button"
-            className="git-tool-button"
-            aria-expanded={baselineOpen}
-            onClick={() => setBaselineOpen((open) => !open)}
-          >
-            <Icon name="git-compare" size={13} />
-            <span>{state.label || t("对比基线")}</span>
-          </button>
-          {baselineOpen && (
-            <div className="git-baseline-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => chooseBaseline({ side: "head", ref: "" })}>
-                HEAD
-              </button>
-              <button type="button" role="menuitem" onClick={() => chooseBaseline({ side: "commit", ref: "HEAD~1" })}>
-                HEAD~1
-              </button>
-              <button type="button" role="menuitem" onClick={() => chooseBaseline({ side: "index", ref: "" })}>
-                {t("暂存区")}
-              </button>
-              <button type="button" role="menuitem" onClick={() => setCommitPicker(true)}>
-                {t("选择提交…")}
-              </button>
+  const renderBaselineSelect = (side: BaselineSide, id: string): ReactNode => {
+    const isRight = side === "right";
+    const label = isRight ? state.newLabel || t("工作区") : state.oldLabel || t("对比基线");
+    const open = baselineOpen === id;
+    const pickerOpen = commitPicker?.id === id;
+    const currentSelection = isRight ? state.rightSelection : state.leftSelection;
+    const isCurrent = (choice: DiffSelection): boolean =>
+      choice.label === "HEAD" || choice.label === "HEAD~1"
+        ? currentSelection.label === choice.label
+        : baselineKey(currentSelection) === baselineKey(choice);
+    const commitSelected =
+      currentSelection.side === "commit" &&
+      !currentSelection.label &&
+      (!fileParent || baselineKey(currentSelection) !== baselineKey(fileParent));
+    const choose = (choice: DiffSelection): void => chooseBaseline(side, choice);
+
+    return (
+      <span className={`git-baseline-select${isRight ? " right" : ""}`}>
+        <button
+          type="button"
+          className="git-baseline-button"
+          aria-expanded={open || pickerOpen}
+          aria-label={`${isRight ? t("改动后") : t("改动前")} ${t("对比基线")}`}
+          title={label}
+          onClick={() => {
+            setBaselineOpen(open ? null : id);
+            setCommitPicker(null);
+          }}
+        >
+          <span>{label}</span>
+          <Icon name="chevron-down" size={11} />
+        </button>
+        {open && (
+          <div className="git-baseline-menu" role="menu">
+            <button
+              type="button"
+              role="menuitem"
+              aria-checked={isCurrent({ side: "worktree", ref: "" })}
+              onClick={() => choose({ side: "worktree", ref: "" })}
+            >
+              {t("工作区")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              aria-checked={isCurrent({ side: "head", ref: "", label: "HEAD" })}
+              onClick={() => choose({ side: "head", ref: "", label: "HEAD" })}
+            >
+              HEAD
+            </button>
+            {fileParent && (
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => {
-                  onDiffChange({ selection: null });
-                  setBaselineOpen(false);
-                }}
+                aria-checked={isCurrent(fileParent)}
+                onClick={() => choose(fileParent)}
               >
-                {t("跟随设置")}
+                HEAD~1
               </button>
-            </div>
-          )}
-          {commitPicker && (
+            )}
+            <span className="git-baseline-menu-separator" aria-hidden="true" />
+            <button
+              type="button"
+              role="menuitem"
+              aria-checked={commitSelected}
+              onClick={() => {
+                setCommitPicker({ id, side });
+                setBaselineOpen(null);
+                setCommitError("");
+                setCommitPage(0);
+              }}
+            >
+              {t("选择提交…")}
+            </button>
+          </div>
+        )}
+        {pickerOpen && (
           <div className="git-commit-picker" role="dialog" aria-label={t("选择提交")}>
             <div className="git-commit-head">
               <span>{t("提交历史")}</span>
@@ -309,7 +415,11 @@ export function GitPane({
             <ul>
               {commits.map((commit) => (
                 <li key={commit.hash}>
-                  <button type="button" onClick={() => chooseBaseline({ side: "commit", ref: commit.hash })}>
+                  <button
+                    type="button"
+                    aria-checked={baselineKey(currentSelection) === `commit\u0000${commit.hash}`}
+                    onClick={() => chooseBaseline(side, { side: "commit", ref: commit.hash })}
+                  >
                     <span className="git-commit-hash">{commit.shortHash}</span>
                     <span className="git-commit-subject">{commit.subject}</span>
                   </button>
@@ -323,14 +433,19 @@ export function GitPane({
               <button type="button" className="git-tool-button" disabled={commits.length < settings.historyPageSize} onClick={() => setCommitPage((page) => page + 1)}>
                 {t("下一页")}
               </button>
-              <button type="button" className="git-tool-button" onClick={() => setCommitPicker(false)}>
+              <button type="button" className="git-tool-button" onClick={() => setCommitPicker(null)}>
                 {t("关闭")}
               </button>
             </div>
           </div>
-          )}
-        </div>
-        <span className="git-toolbar-separator" aria-hidden="true">|</span>
+        )}
+      </span>
+    );
+  };
+
+  return (
+    <section className="git-pane" aria-label={t("Git 差异")}>
+      <div className="git-toolbar" role="toolbar" aria-label={t("Git 工具栏")}>
         <div className="git-view-group" role="group" aria-label={t("对比显示模式")}>
           {viewButtons.map((item) => (
             <button
@@ -386,7 +501,17 @@ export function GitPane({
           <span className="diff-del">−{counts.removed}</span>
         </span>
         <div className="git-nav" role="group" aria-label={t("改动导航")}>
-          <button type="button" className="git-tool-button" aria-label={t("第一个改动")} title={t("第一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(0)}>
+          <button
+            type="button"
+            className="git-nav-count"
+            role="status"
+            title={t("返回当前改动位置")}
+            aria-label={t("当前改动 / 总改动")}
+            onClick={() => jump(navIndex < 0 ? 0 : navIndex)}
+          >
+            {currentChange}/{changeRows.length}
+          </button>
+          <button type="button" className="git-tool-button" aria-label={t("第一个改动")} title={t("第一个改动")} onClick={() => jump(0)}>
             <Icon name="chevrons-up" size={13} />
           </button>
           <button type="button" className="git-tool-button" aria-label={t("上一个改动")} title={t("上一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(navIndex < 0 ? changeRows.length - 1 : navIndex - 1)}>
@@ -395,17 +520,9 @@ export function GitPane({
           <button type="button" className="git-tool-button" aria-label={t("下一个改动")} title={t("下一个改动")} disabled={!ready || atLastChange} onClick={() => jump(navIndex + 1)}>
             <Icon name="arrow-down" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} disabled={!ready || atLastChange} onClick={() => jump(changeRows.length - 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} onClick={() => jump(changeRows.length - 1)}>
             <Icon name="chevrons-down" size={13} />
           </button>
-          <span
-            className="git-nav-count"
-            role="status"
-            title={t("当前改动 / 总改动")}
-            aria-label={t("当前改动 / 总改动")}
-          >
-            {currentChange}/{changeRows.length}
-          </span>
         </div>
         <span className="git-toolbar-spacer" />
         <button type="button" className="git-tool-button" title={t("关闭差异视图")} aria-label={t("关闭差异视图")} onClick={onClose}>
@@ -416,6 +533,15 @@ export function GitPane({
       {selectedView === "rendered" && !renderAvailable && (
         <p className="git-notice">{t("渲染对比仅支持 Markdown，已切换为分栏对比")}</p>
       )}
+      {(view === "unified" || view === "rendered") && (
+        <div className="git-baseline-bar" role="group" aria-label={t("对比基线")}>
+          <span className="git-baseline-bar-label">{t("基线")}</span>
+          {renderBaselineSelect("left", "unified-left")}
+          <span className="git-baseline-bar-arrow" aria-hidden="true">|</span>
+          <span className="git-baseline-bar-label">{t("目标")}</span>
+          {renderBaselineSelect("right", "unified-right")}
+        </div>
+      )}
       {ready && state.diff && mountedViewsRef.current.has("split") && (
         <div className="git-view-pane" hidden={view !== "split"}>
           <SourceDiffPane
@@ -423,9 +549,9 @@ export function GitPane({
             newText={state.newText}
             diff={state.diff}
             language={language}
-            oldLabel={`${state.label || t("对比基线")}${state.oldHash ? ` · ${state.oldHash}` : ""}`}
-            newLabel={`${t("当前缓冲区")}${state.newHash ? ` · HEAD ${state.newHash}` : ""}`}
-            reveal={reveal}
+            oldLabel={renderBaselineSelect("left", "split-left")}
+            newLabel={renderBaselineSelect("right", "split-right")}
+            reveal={reveal ? { ...reveal, token: revealToken } : null}
             activeLines={activeLines}
             active={view === "split"}
           />
@@ -437,9 +563,7 @@ export function GitPane({
             oldText={state.oldText}
             newText={state.newText}
             diff={state.diff}
-            oldLabel={state.label || t("对比基线")}
-            newLabel={t("当前缓冲区")}
-            reveal={reveal ? { line: reveal.newLine ?? 1, token: reveal.token } : null}
+            reveal={renderedLine === null ? null : { line: renderedLine, token: revealToken }}
             active={view === "rendered"}
           />
         </div>
@@ -494,14 +618,62 @@ function parseInlineStyle(css: string): CSSProperties {
   return result as CSSProperties;
 }
 
-function TokenText({ text, tokens }: { text: string; tokens?: LineTokenStyle[] }) {
-  if (!tokens || tokens.length === 0) return <>{text}</>;
-  if (tokens.map((token) => token.text).join("") !== text) return <>{text}</>;
+function TokenText({
+  text,
+  tokens,
+  wordMarks,
+}: {
+  text: string;
+  tokens?: LineTokenStyle[];
+  wordMarks?: WordMark[];
+}) {
+  const hasTokens = Boolean(tokens && tokens.length > 0 && tokens.map((token) => token.text).join("") === text);
+  if (!hasTokens && !wordMarks?.length) return <>{text}</>;
+
+  // Split the line at token and word boundaries, then render each slice with
+  // the matching syntax style and change highlight.
+  const cuts = new Set<number>([0, text.length]);
+  let offset = 0;
+  if (hasTokens) {
+    for (const token of tokens!) {
+      offset += token.text.length;
+      cuts.add(offset);
+    }
+  }
+  for (const mark of wordMarks ?? []) {
+    if (mark.from > 0 && mark.from < text.length) cuts.add(mark.from);
+    if (mark.to > 0 && mark.to < text.length) cuts.add(mark.to);
+  }
+  const boundaries = [...cuts].sort((a, b) => a - b);
+
+  const styleAt = (start: number): CSSProperties | undefined => {
+    if (!hasTokens) return undefined;
+    let cursor = 0;
+    for (const token of tokens!) {
+      const next = cursor + token.text.length;
+      if (start >= cursor && start < next) return parseInlineStyle(token.style);
+      cursor = next;
+    }
+    return undefined;
+  };
+  const markAt = (start: number): WordMark | undefined =>
+    wordMarks?.find((mark) => start >= mark.from && start < mark.to);
+
   return (
     <>
-      {tokens.map((token, index) => (
-        <span key={index} style={parseInlineStyle(token.style)}>{token.text}</span>
-      ))}
+      {boundaries.slice(0, -1).map((start, index) => {
+        const end = boundaries[index + 1]!;
+        const mark = markAt(start);
+        return (
+          <span
+            key={index}
+            className={mark ? `git-word-${mark.kind === "add" ? "add" : "del"}` : undefined}
+            style={styleAt(start)}
+          >
+            {text.slice(start, end)}
+          </span>
+        );
+      })}
     </>
   );
 }
@@ -616,6 +788,7 @@ function UnifiedRow({
   if (row.kind === "change") {
     const oldHidden = isHidden("old", row.oldLine);
     const newHidden = isHidden("new", row.newLine);
+    const words = wordMarksForLine(row.oldText, row.newText);
     if (oldHidden && newHidden) {
       return (
         <div className={`git-row change${active ? " active" : ""}`} data-change-index={changeIndex}>
@@ -640,7 +813,11 @@ function UnifiedRow({
             {numberCell(null, "new", false)}
             <span className="git-sign"> </span>
             <span className="git-text git-removed">
-              <TokenText text={row.oldText} tokens={highlight?.old.get(row.oldLine ?? 0)} />
+              <TokenText
+                text={row.oldText}
+                tokens={highlight?.old.get(row.oldLine ?? 0)}
+                wordMarks={words.old}
+              />
             </span>
             {placeholder("old", row.oldLine)}
           </div>
@@ -651,7 +828,11 @@ function UnifiedRow({
             {numberCell(row.newLine, "new")}
             <span className="git-sign"> </span>
             <span className="git-text git-added">
-              <TokenText text={row.newText} tokens={highlight?.next.get(row.newLine ?? 0)} />
+              <TokenText
+                text={row.newText}
+                tokens={highlight?.next.get(row.newLine ?? 0)}
+                wordMarks={words.new}
+              />
             </span>
             {placeholder("new", row.newLine)}
           </div>

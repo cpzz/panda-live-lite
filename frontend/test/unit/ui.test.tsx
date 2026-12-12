@@ -144,7 +144,6 @@ describe("Lite viewer UI", () => {
 
     clickButton(element, "Git");
     expect(element.textContent).toContain("Git 命令");
-    expect(element.textContent).toContain("默认对比基线");
     expect(element.textContent).toContain("默认忽略空白");
     expect(element.textContent).toContain("Git 命令超时（秒）");
     expect(element.textContent).toContain("提交历史每页条数");
@@ -317,6 +316,31 @@ describe("Lite viewer UI", () => {
     expect(button?.nextElementSibling?.className).toBe("status-pipe");
     act(() => button!.click());
     expect(onToggle).toHaveBeenCalled();
+  });
+
+  it("disables the Git toggle with an unsaved-file tooltip", () => {
+    const onToggle = vi.fn();
+    const element = mount(
+      <StatusBar
+        document={{ path: "C:\\docs\\readme.md", name: "readme.md", locked: false }}
+        fileStat={{ size: 2048, modifiedAt: 0 }}
+        dirty
+        savedOnce={false}
+        lineCount={300}
+        gitControls={{
+          enabled: false,
+          label: "显示差异",
+          tooltip: "readme.md文件未保存",
+          disabled: true,
+          onToggle,
+        }}
+      />,
+    );
+    const button = element.querySelector<HTMLButtonElement>(".statusbar-button.diff-toggle");
+    expect(button?.disabled).toBe(true);
+    expect(button?.title).toBe("readme.md文件未保存");
+    act(() => button!.click());
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
   it("shows saved only after a document has been saved", () => {

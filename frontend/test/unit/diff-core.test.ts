@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAlignedRows,
+  changeHint,
   computeLineDiff,
+  inlineWordSegments,
   normalizeDiffText,
   textsEquivalentForDiff,
+  wordMarksForLine,
   type DiffFlags,
 } from "../../src/shared/diff";
 
@@ -21,12 +24,39 @@ describe("diff core", () => {
     expect(normalizeDiffText("")).toBe("");
   });
 
+  it("computes per-side word marks for a changed line", () => {
+    const marks = wordMarksForLine("the quick brown fox", "the slow brown fox");
+    expect(marks.old.map((mark) => mark.kind)).toEqual(["del"]);
+    expect(marks.new.map((mark) => mark.kind)).toEqual(["add"]);
+    const oldWord = "the quick brown fox".slice(marks.old[0]!.from, marks.old[0]!.to);
+    const newWord = "the slow brown fox".slice(marks.new[0]!.from, marks.new[0]!.to);
+    expect(oldWord).toBe("quick");
+    expect(newWord).toBe("slow");
+  });
+
+  it("keeps removed and added text in ordered inline segments", () => {
+    expect(inlineWordSegments("the quick brown fox", "the slow brown fox")).toEqual([
+      { kind: "same", text: "the " },
+      { kind: "del", text: "quick" },
+      { kind: "ins", text: "slow" },
+      { kind: "same", text: " brown fox" },
+    ]);
+    expect(inlineWordSegments("same", "same")).toEqual([{ kind: "same", text: "same" }]);
+  });
+
   it("classifies add, delete and change hunks with word segments", () => {
     const diff = computeLineDiff("one\ntwo\nthree\n", "one\nTWO\nthree\nfour\n", FLAGS);
     expect(diff.hunks.map((hunk) => hunk.kind)).toEqual(["change", "add"]);
     expect(diff.hunks[0]?.words?.some((part) => part.kind === "del")).toBe(true);
     expect(diff.hunks[0]?.words?.some((part) => part.kind === "ins")).toBe(true);
     expect(diff.stats).toEqual({ added: 1, removed: 1, changed: 1 });
+  });
+
+  it("summarizes changed words as old → new", () => {
+    expect(changeHint("hello world", "hello there")).toBe("world → there");
+    expect(changeHint("old", "new")).toBe("old → new");
+    expect(changeHint("", "added")).toBe("∅ → added");
+    expect(changeHint("removed", "")).toBe("removed → ∅");
   });
 
   it("ignores whitespace and blank lines when requested", () => {

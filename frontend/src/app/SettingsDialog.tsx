@@ -317,33 +317,6 @@ export function SettingsDialog({
                   {gitBrowseError ||
                     t("默认使用系统 PATH 中的 git；可填写带引号的绝对路径，或填写 wsl git。")}
                 </p>
-                <label className="settings-field">
-                  <span>{t("默认对比基线")}</span>
-                  <select
-                    value={settings.git.baseline}
-                    onChange={(event) =>
-                      patchGit({ baseline: event.target.value as Settings["git"]["baseline"] })
-                    }
-                  >
-                    <option value="auto">{t("自动（有改动比 HEAD，无改动比 HEAD~1）")}</option>
-                    <option value="head">HEAD</option>
-                    <option value="previous">HEAD~1</option>
-                    <option value="index">{t("暂存区")}</option>
-                    <option value="commit">{t("指定提交")}</option>
-                  </select>
-                </label>
-                {settings.git.baseline === "commit" && (
-                  <label className="settings-field">
-                    <span>{t("提交引用")}</span>
-                    <input
-                      type="text"
-                      value={settings.git.ref}
-                      spellCheck={false}
-                      placeholder="HEAD~3"
-                      onChange={(event) => patchGit({ ref: event.target.value })}
-                    />
-                  </label>
-                )}
                 <label className="settings-check">
                   <input
                     type="checkbox"
@@ -408,9 +381,6 @@ export function SettingsDialog({
                     }}
                   />
                 </label>
-                <p className="settings-note">
-                  {t("差异对比只读取本地 Git 对象，不执行提交、推送等写操作。")}
-                </p>
               </section>
             )}
 

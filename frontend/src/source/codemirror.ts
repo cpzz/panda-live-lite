@@ -323,6 +323,7 @@ const editorSetup: Extension[] = [
 export interface DiffLineMarker {
   line: number;
   kind: "add" | "change" | "delete";
+  hint?: string;
 }
 
 export interface DiffInlineMark {
@@ -355,7 +356,14 @@ function buildDiffLineDecorations(markers: readonly DiffLineMarker[], doc: Text)
     const line = clampDiffLine(doc, marker.line);
     if (seen.has(line)) continue;
     seen.add(line);
-    ranges.push(Decoration.line({ class: `cm-diff-line-${marker.kind}` }).range(doc.line(line).from));
+    ranges.push(
+      Decoration.line({
+        class: `cm-diff-line-${marker.kind}`,
+        attributes: marker.hint
+          ? { title: marker.hint, "data-change-hint": marker.hint }
+          : undefined,
+      }).range(doc.line(line).from),
+    );
   }
   return Decoration.set(ranges, true);
 }

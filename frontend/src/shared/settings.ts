@@ -24,7 +24,7 @@ export type ThemePreference = "light" | "dark" | GlassTheme;
 /** Save-time line ending policy; `preserve` keeps the document's detected EOL. */
 export type SaveEol = "preserve" | "lf" | "crlf";
 
-/** Baseline selection for the Git diff view. `auto` follows the document dirty state. */
+/** Baseline selection for the Git diff view. `head`/`previous` follow file history. */
 export type GitBaselineMode = "auto" | "head" | "previous" | "index" | "commit";
 
 /** Comparison flags aligned with git diff options. */
@@ -37,7 +37,7 @@ export interface GitDiffFlags {
 export interface GitSettings {
   /** Git executable or command prefix; supports quoted paths and `wsl git`. */
   command: string;
-  /** Default baseline; `auto` uses HEAD when dirty and HEAD~1 when clean. */
+  /** Default baseline; `auto` uses the file's latest commit. */
   baseline: GitBaselineMode;
   /** Commit reference used when `baseline` is `commit`. */
   ref: string;

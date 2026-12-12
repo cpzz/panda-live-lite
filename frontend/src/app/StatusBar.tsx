@@ -32,6 +32,7 @@ interface StatusBarProps {
     enabled: boolean;
     label: string;
     tooltip: string;
+    disabled?: boolean;
     onToggle(): void;
   } | null;
 }
@@ -167,6 +168,7 @@ export function StatusBar({
             aria-label={gitControls.label}
             aria-pressed={gitControls.enabled}
             title={gitControls.tooltip}
+            disabled={gitControls.disabled}
             onClick={gitControls.onToggle}
           >
             <Icon name="split" size={12} />

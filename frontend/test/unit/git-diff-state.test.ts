@@ -3,7 +3,7 @@ import { resolveBaseline } from "../../src/app/useGitDiff";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 
 describe("Git diff baseline resolution", () => {
-  it("auto starts at HEAD and leaves HEAD~1 fallback to the diff effect", () => {
+  it("auto starts at HEAD for the left side", () => {
     expect(resolveBaseline(DEFAULT_SETTINGS.git)).toEqual({ side: "head", ref: "" });
     expect(resolveBaseline({ ...DEFAULT_SETTINGS.git, baseline: "auto" })).toEqual({ side: "head", ref: "" });
   });

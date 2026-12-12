@@ -24,7 +24,8 @@ function Probe({ bridge, flags, path = "C:/repo/note.md" }: { bridge: PandaBridg
     path,
     content: "a\nB\n",
     enabled: true,
-    selection: { side: "head", ref: "" },
+    leftSelection: { side: "head", ref: "" },
+    rightSelection: { side: "head", ref: "" },
     flags,
     settings: DEFAULT_SETTINGS.git,
   });

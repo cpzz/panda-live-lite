@@ -187,6 +187,7 @@ function Main() {
 
   const activeState = activePath ? docStates.get(activePath) : undefined;
   const activeContent = activeState?.content ?? "";
+  const activeDirty = isDirty(activeState);
   // With no document open the empty state still uses the Markdown preview pane.
   const activePreviewTarget = useMemo(
     () => (activePath ? previewTargetForPath(activePath) : null),
@@ -221,18 +222,21 @@ function Main() {
     path: activePath,
     content: activeContent,
     enabled: gitEnabled,
-    selection: activeGitState?.selection ?? null,
+    leftSelection: activeGitState?.left ?? null,
+    rightSelection: activeGitState?.right ?? null,
     flags: gitFlags,
     settings: settings.git,
   });
   const toggleGit = (): void => {
     if (!activePath || isUntitledPath(activePath)) return;
+    if (activeDirty && !gitEnabled) return;
     const key = documentPathKey(activePath);
     setGitStates((previous) => {
       const next = new Map(previous);
       const current = previous.get(key) ?? {
         enabled: false,
-        selection: null,
+        left: null,
+        right: null,
         flags: settings.git.flags,
         view: "split" as const,
       };
@@ -245,7 +249,12 @@ function Main() {
     const key = documentPathKey(activePath);
     setGitStates((previous) => {
       const next = new Map(previous);
-      const current = previous.get(key) ?? { enabled: false, selection: null, flags: settings.git.flags };
+      const current = previous.get(key) ?? {
+        enabled: false,
+        left: null,
+        right: null,
+        flags: settings.git.flags,
+      };
       next.set(key, { ...current, ...patch });
       return next;
     });
@@ -280,6 +289,7 @@ function Main() {
   );
   const dirtyCount = displayDocuments.filter((document) => document.dirty).length;
   const activeDocument = documents.find((document) => document.path === activePath);
+  const gitToggleBlocked = activeDirty && !gitEnabled;
   const wailsWindow = typeof (window as Window & { runtime?: unknown }).runtime !== "undefined";
 
   const workspaceStyle = useMemo(
@@ -1503,7 +1513,8 @@ function Main() {
                 state={gitView}
                 docDiff={{
                   enabled: true,
-                  selection: activeGitState?.selection ?? null,
+                  left: activeGitState?.left ?? null,
+                  right: activeGitState?.right ?? null,
                   flags: gitFlags,
                   view: activeGitState?.view ?? "split",
                 }}
@@ -1573,7 +1584,7 @@ function Main() {
         document={activeDocument}
         fileStat={fileStat}
         fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
-        dirty={isDirty(activeState)}
+        dirty={activeDirty}
         savedOnce={Boolean(activeState?.savedOnce)}
         lineCount={mode === "preview" || activePreviewTarget?.kind === "image" ? null : countLines(activeContent)}
         cursor={mode === "preview" || activePreviewTarget?.kind === "image" ? null : selection}
@@ -1581,7 +1592,12 @@ function Main() {
         gitControls={activeState && !isUntitledPath(activePath) ? {
           enabled: gitEnabled,
           label: gitEnabled ? t("关闭差异") : t("显示差异"),
-          tooltip: gitEnabled ? t("关闭差异（Ctrl+Shift+D）") : t("显示差异（Ctrl+Shift+D）"),
+          tooltip: gitToggleBlocked
+            ? t("{0}文件未保存", activeDocument?.name ?? baseName(activePath ?? ""))
+            : gitEnabled
+              ? t("关闭差异（Ctrl+Shift+D）")
+              : t("显示差异（Ctrl+Shift+D）"),
+          disabled: gitToggleBlocked,
           onToggle: toggleGit,
         } : null}
       />

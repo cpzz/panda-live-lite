@@ -1,9 +1,9 @@
 import { diffWordsWithSpace } from "diff";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../i18n";
 import { tokenizeCode } from "../render/code-highlight";
 import { onThemeChange, resolveTheme } from "../services/theme";
-import type { DiffHunk, LineDiff } from "../shared/diff";
+import { hunkChangeHint, type DiffHunk, type LineDiff } from "../shared/diff";
 import {
   SourceEditor,
   type DiffInlineMark,
@@ -20,7 +20,11 @@ function lineMarkers(hunks: readonly DiffHunk[], side: "old" | "new"): DiffLineM
     if (side === "old") {
       if (hunk.kind === "change" || hunk.kind === "delete") {
         for (let line = 0; line < hunk.oldCount; line += 1) {
-          markers.push({ line: hunk.oldStart + line, kind: hunk.kind });
+          markers.push({
+            line: hunk.oldStart + line,
+            kind: hunk.kind,
+            hint: hunkChangeHint(hunk, "old", line),
+          });
         }
       }
       continue;
@@ -30,6 +34,7 @@ function lineMarkers(hunks: readonly DiffHunk[], side: "old" | "new"): DiffLineM
       markers.push({
         line: hunk.newStart + line,
         kind: hunk.kind === "change" ? "change" : "add",
+        hint: hunkChangeHint(hunk, "new", line),
       });
     }
   }
@@ -110,8 +115,8 @@ export function SourceDiffPane({
   newText: string;
   diff: LineDiff | null;
   language: string | null;
-  oldLabel: string;
-  newLabel: string;
+  oldLabel: ReactNode;
+  newLabel: ReactNode;
   reveal?: { oldLine: number | null; newLine: number | null; token: number } | null;
   activeLines?: { old: number | null; new: number | null } | null;
   active: boolean;
@@ -236,7 +241,7 @@ export function SourceDiffPane({
     } else if (reveal.oldLine !== null) {
       oldEditorRef.current?.revealLineAtRatio(reveal.oldLine, 1 / 3);
     }
-  }, [active, reveal]);
+  }, [active, reveal?.newLine, reveal?.oldLine, reveal?.token]);
 
   return (
     <div className="git-split">

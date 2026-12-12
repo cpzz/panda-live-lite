@@ -19,6 +19,59 @@ export interface WordSegment {
   text: string;
 }
 
+/** Character range inside one line that belongs to an inserted or removed word. */
+export interface WordMark {
+  from: number;
+  to: number;
+  kind: "add" | "del";
+}
+
+/** Word marks for both sides of one changed line, keyed by side's column offsets. */
+export interface LineWordMarks {
+  old: WordMark[];
+  new: WordMark[];
+}
+
+const WORD_MARK_CHAR_LIMIT = 20_000;
+
+/**
+ * Compute word-level marks for a single changed line. Both sides keep their own
+ * column offsets so the marks can be applied to tokenized or rendered text.
+ */
+export function wordMarksForLine(oldLine: string, newLine: string): LineWordMarks {
+  const result: LineWordMarks = { old: [], new: [] };
+  if (oldLine.length + newLine.length > WORD_MARK_CHAR_LIMIT) return result;
+  const parts = diffWordsWithSpace(oldLine, newLine);
+  let oldColumn = 0;
+  let newColumn = 0;
+  for (const part of parts) {
+    const length = part.value.length;
+    if (part.removed) {
+      result.old.push({ from: oldColumn, to: oldColumn + length, kind: "del" });
+      oldColumn += length;
+    } else if (part.added) {
+      result.new.push({ from: newColumn, to: newColumn + length, kind: "add" });
+      newColumn += length;
+    } else {
+      oldColumn += length;
+      newColumn += length;
+    }
+  }
+  return result;
+}
+
+/**
+ * Ordered inline segments that keep both removed and added text, for review
+ * views that render deletions and insertions in the same flow.
+ */
+export function inlineWordSegments(oldText: string, newText: string): WordSegment[] {
+  if (oldText === newText) return [{ kind: "same", text: newText }];
+  if (oldText.length + newText.length > WORD_MARK_CHAR_LIMIT) {
+    return [{ kind: "same", text: newText }];
+  }
+  return toWordSegments(diffWordsWithSpace(oldText, newText));
+}
+
 export type HunkKind = "add" | "change" | "delete";
 
 export interface DiffHunk {
@@ -119,6 +172,40 @@ export function textsEquivalentForDiff(
       .filter((line) => !isBlankText(line))
       .join("\n");
   return meaningful(oldCompare) === meaningful(newCompare);
+}
+
+const CHANGE_HINT_MAX_CHARS = 60;
+
+function clipHint(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length > CHANGE_HINT_MAX_CHARS
+    ? `${trimmed.slice(0, CHANGE_HINT_MAX_CHARS)}…`
+    : trimmed;
+}
+
+/** Short old → new summary for a single changed line. */
+export function changeHint(oldLine: string, newLine: string): string {
+  const parts = diffWordsWithSpace(oldLine, newLine);
+  const removed = parts
+    .filter((part) => part.removed)
+    .map((part) => part.value)
+    .join("");
+  const added = parts
+    .filter((part) => part.added)
+    .map((part) => part.value)
+    .join("");
+  return `${clipHint(removed) || "∅"} → ${clipHint(added) || "∅"}`;
+}
+
+/** Change hint for one line of a hunk on the requested side. */
+export function hunkChangeHint(hunk: DiffHunk, side: "old" | "new", index: number): string {
+  if (hunk.kind === "change") {
+    const oldLines = hunk.oldText.split("\n");
+    const newLines = hunk.newText.split("\n");
+    return changeHint(oldLines[index] ?? "", newLines[index] ?? "");
+  }
+  if (hunk.kind === "add") return changeHint("", hunk.newText.split("\n")[index] ?? "");
+  return changeHint(hunk.oldText.split("\n")[index] ?? "", "");
 }
 
 function stripLineWhitespace(text: string): string {

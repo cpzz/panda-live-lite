@@ -2296,6 +2296,16 @@ button {
   color: var(--accent);
 }
 
+.statusbar-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.statusbar-button:disabled:hover {
+  background: transparent;
+  color: inherit;
+}
+
 .statusbar-button.diff-toggle {
   width: auto;
   gap: 4px;
@@ -2364,30 +2374,76 @@ button {
   cursor: default;
 }
 
-.git-baseline-wrap {
+.git-baseline-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.git-baseline-bar-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.git-baseline-bar-arrow {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  color: var(--border-strong, var(--border));
+  user-select: none;
+}
+
+.git-baseline-select {
   position: relative;
-  flex: 0 0 168px;
-  width: 168px;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 240px;
 }
 
-.git-baseline-wrap > .git-tool-button {
-  width: 100%;
-  justify-content: flex-start;
-  overflow: hidden;
+.git-baseline-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  cursor: pointer;
 }
 
-.git-baseline-wrap > .git-tool-button span {
+.git-baseline-button:hover,
+.git-baseline-button[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.git-baseline-button > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.git-baseline-button > svg {
+  flex: 0 0 auto;
+}
+
 .git-baseline-menu,
 .git-commit-picker {
   position: absolute;
   z-index: 12;
-  top: 30px;
+  top: calc(100% + 2px);
   left: 0;
   padding: 4px;
   border: 1px solid var(--border);
@@ -2396,8 +2452,14 @@ button {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
+.git-baseline-select.right > .git-baseline-menu,
+.git-baseline-select.right > .git-commit-picker {
+  right: 0;
+  left: auto;
+}
+
 .git-baseline-menu {
-  width: 168px;
+  width: 176px;
   overflow: hidden;
 }
 
@@ -2405,6 +2467,13 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.git-baseline-menu-separator {
+  display: block;
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--border);
 }
 
 .git-baseline-menu button,
@@ -2427,8 +2496,19 @@ button {
   color: var(--accent);
 }
 
+.git-baseline-menu button[aria-checked="true"],
+.git-commit-picker li button[aria-checked="true"] {
+  background: var(--surface-hover);
+  box-shadow: inset 2px 0 var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .git-commit-picker {
+  display: flex;
   width: 360px;
+  height: 320px;
+  flex-direction: column;
   padding: 8px;
 }
 
@@ -2444,6 +2524,7 @@ button {
 .git-commit-head,
 .git-commit-nav {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -2451,7 +2532,8 @@ button {
 }
 
 .git-commit-picker ul {
-  max-height: 260px;
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 6px 0;
   padding: 0;
   overflow-y: auto;
@@ -2498,13 +2580,20 @@ button {
 
 .git-nav-count {
   min-width: 40px;
-  padding-left: 4px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  background: transparent;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   text-align: right;
   white-space: nowrap;
+  cursor: pointer;
   user-select: none;
+}
+
+.git-nav-count:hover {
+  color: var(--accent);
 }
 
 .git-toolbar-spacer {
@@ -2638,13 +2727,39 @@ button {
 }
 
 .git-text.git-added {
-  background: rgba(34, 134, 58, 0.18);
+  background: rgba(34, 134, 58, 0.26);
   color: var(--fg);
 }
 
 .git-text.git-removed {
-  background: rgba(207, 34, 46, 0.18);
+  background: rgba(207, 34, 46, 0.24);
   color: var(--fg);
+}
+
+/* Change rows carry word-level marks; keep the row tint subtle so the changed words stand out. */
+.git-change-line .git-text.git-added {
+  background: rgba(34, 134, 58, 0.09);
+}
+
+.git-change-line .git-text.git-removed {
+  background: rgba(207, 34, 46, 0.09);
+}
+
+.git-word-add,
+.git-word-del {
+  border-radius: 2px;
+  font-weight: 600;
+}
+
+.git-word-add {
+  background: rgba(34, 134, 58, 0.48);
+  box-shadow: inset 0 -2px 0 rgba(34, 134, 58, 0.95);
+}
+
+.git-word-del {
+  background: rgba(207, 34, 46, 0.4);
+  box-shadow: inset 0 -2px 0 rgba(207, 34, 46, 0.95);
+  text-decoration: line-through;
 }
 
 .settings-input-row {
@@ -2687,7 +2802,11 @@ button {
 }
 
 .git-split-label {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   padding: 4px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-muted);
@@ -2723,14 +2842,22 @@ button {
 }
 
 .cm-diff-inline-add {
-  background: rgba(34, 134, 58, 0.28);
+  background: rgba(34, 134, 58, 0.48);
   border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(34, 134, 58, 0.95);
+  font-weight: 600;
 }
 
 .cm-diff-inline-del {
-  background: rgba(207, 34, 46, 0.24);
+  background: rgba(207, 34, 46, 0.4);
   border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(207, 34, 46, 0.95);
+  font-weight: 600;
   text-decoration: line-through;
+}
+
+.cm-line[data-change-hint] {
+  position: relative;
 }
 
 .cm-diff-spacer {
@@ -2779,11 +2906,6 @@ button {
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  border-right: 1px solid var(--border);
-}
-
-.git-rendered-side:last-child {
-  border-right: 0;
 }
 
 .git-rendered-body {
@@ -2798,37 +2920,46 @@ button {
 }
 
 .diff-render-add {
-  background: rgba(34, 134, 58, 0.14);
-  box-shadow: inset 3px 0 rgba(34, 134, 58, 0.6);
+  background: rgba(34, 134, 58, 0.22);
+  box-shadow: inset 3px 0 rgba(34, 134, 58, 0.85);
 }
 
 .diff-render-change {
-  background: rgba(180, 120, 20, 0.14);
-  box-shadow: inset 3px 0 rgba(180, 120, 20, 0.6);
+  background: rgba(180, 120, 20, 0.2);
+  box-shadow: inset 3px 0 rgba(180, 120, 20, 0.85);
 }
 
-.diff-render-delete {
-  background: rgba(207, 34, 46, 0.14);
-  box-shadow: inset 3px 0 rgba(207, 34, 46, 0.6);
-  text-decoration: line-through;
+.cm-line[data-change-hint]::after {
+  position: absolute;
+  top: 1px;
+  right: 6px;
+  max-width: 45%;
+  overflow: hidden;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--muted);
+  content: attr(data-change-hint);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  opacity: 0.82;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .git-rendered-content ins {
-  background: rgba(34, 134, 58, 0.28);
+  background: rgba(34, 134, 58, 0.48);
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(34, 134, 58, 0.95);
+  font-weight: 600;
   text-decoration: none;
 }
 
 .git-rendered-content del {
-  background: rgba(207, 34, 46, 0.24);
-}
-
-.diff-render-ghost {
-  margin: 6px 0;
-  padding: 6px 10px;
-  border: 1px dashed rgba(207, 34, 46, 0.5);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  white-space: pre-wrap;
+  background: rgba(207, 34, 46, 0.4);
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(207, 34, 46, 0.95);
+  text-decoration: line-through;
 }
