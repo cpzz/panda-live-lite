@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { isUntitledPath } from "../shared/untitled";
 import { documentPathKey } from "../utils/paths";
 import { Icon, type IconName } from "./icons";
 
@@ -11,6 +12,11 @@ export const DEFAULT_VIEW_MODE: ViewMode = "preview";
 export function viewModeForPath(modes: Map<string, ViewMode>, path: string): ViewMode {
   if (!path) return DEFAULT_VIEW_MODE;
   return modes.get(documentPathKey(path)) ?? DEFAULT_VIEW_MODE;
+}
+
+/** Untitled drafts open in the editor so typing starts immediately; opened files use the default preview. */
+export function initialModeForNewDocument(path: string): ViewMode {
+  return isUntitledPath(path) ? "source" : DEFAULT_VIEW_MODE;
 }
 
 interface ModeBarProps {

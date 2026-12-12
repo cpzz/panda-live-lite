@@ -65,6 +65,8 @@ export interface PandaBridge {
   shell: {
     /** Open a URL with the system default handler (http/https/mailto/tel only). */
     openExternal(url: string): Promise<void>;
+    /** Open a path in the system file manager, selecting the entry when supported. */
+    revealInFileManager(path: string): Promise<void>;
     /** Whether .md and .markdown are associated with this app for the current user. */
     getFileAssociation(): Promise<boolean>;
     /** Associate or disassociate Markdown files for the current user. */
@@ -296,6 +298,9 @@ function createBridge(): PandaBridge {
     shell: {
       async openExternal(url) {
         await goMain.OpenExternal(url);
+      },
+      async revealInFileManager(path) {
+        await goMain.RevealInFileManager(path);
       },
       async getFileAssociation() {
         return goMain.GetFileAssociation();

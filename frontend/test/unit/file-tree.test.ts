@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parentDirectories, refreshPathsForRoot } from "../../src/app/FileTree";
+import {
+  parentDirectories,
+  refreshPathsForRoot,
+  relativePathToRoot,
+} from "../../src/app/FileTree";
 
 describe("parentDirectories", () => {
   it("preserves the original case of directory segments", () => {
@@ -27,6 +31,27 @@ describe("parentDirectories", () => {
 
   it("returns an empty list when the file is outside the root", () => {
     expect(parentDirectories("D:\\Workspace\\MyNotes", "D:\\Other\\doc.md")).toEqual([]);
+  });
+});
+
+describe("relativePathToRoot", () => {
+  it("returns the path inside the owning root with its original separators", () => {
+    const root = "D:\\Workspace\\MyNotes";
+    expect(relativePathToRoot(root, "D:\\Workspace\\MyNotes\\Sub\\doc.md")).toBe("Sub\\doc.md");
+  });
+
+  it("returns a dot for the root itself", () => {
+    expect(relativePathToRoot("/home/Notes/", "/home/Notes")).toBe(".");
+  });
+
+  it("matches the root case-insensitively", () => {
+    expect(relativePathToRoot("D:\\Workspace\\MyNotes", "d:\\workspace\\mynotes\\doc.md")).toBe(
+      "doc.md",
+    );
+  });
+
+  it("keeps the absolute path when the entry is outside the root", () => {
+    expect(relativePathToRoot("/home/Notes", "/home/Other/doc.md")).toBe("/home/Other/doc.md");
   });
 });
 

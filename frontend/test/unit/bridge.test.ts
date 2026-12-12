@@ -71,6 +71,7 @@ describe("window.panda bridge", () => {
       "getFileAssociation",
       "getPendingOpenPaths",
       "openExternal",
+      "revealInFileManager",
       "setFileAssociation",
     ]);
 

@@ -14,6 +14,7 @@ import { Icon, PandaMark } from "./app/icons";
 import { NewDocumentDialog, type NewDocumentRequest } from "./app/NewDocumentDialog";
 import {
   DEFAULT_VIEW_MODE,
+  initialModeForNewDocument,
   ModeBar,
   type ViewMode,
   viewModeForPath,
@@ -590,6 +591,9 @@ function Main() {
         }),
     );
     setActivePath(path);
+    setModeByPath((previous) =>
+      new Map(previous).set(documentPathKey(path), initialModeForNewDocument(path)),
+    );
   }, [documents]);
 
   useEffect(() => {

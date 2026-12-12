@@ -25,6 +25,7 @@ var (
 	openFileDialog      = wailsruntime.OpenFileDialog
 	openDirectoryDialog = wailsruntime.OpenDirectoryDialog
 	systemLanguage      = detectSystemLanguage
+	revealInFileManager = revealInFileManagerOS
 )
 
 // App is the Wails backend for Panda Live Lite (Markdown viewer and editor).
@@ -638,4 +639,12 @@ func (a *App) OpenExternal(url string) error {
 	}
 	wailsruntime.BrowserOpenURL(a.ctx, url)
 	return nil
+}
+
+// RevealInFileManager opens a file or directory in the system file manager.
+func (a *App) RevealInFileManager(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("empty path")
+	}
+	return revealInFileManager(path)
 }

@@ -605,3 +605,25 @@ func TestConfirmChoiceDelegatesToNativeDialog(t *testing.T) {
 		t.Errorf("dialog buttons = %q, default = %q", gotButtons, gotDefault)
 	}
 }
+
+func TestRevealInFileManager(t *testing.T) {
+	original := revealInFileManager
+	t.Cleanup(func() { revealInFileManager = original })
+
+	var got string
+	revealInFileManager = func(path string) error {
+		got = path
+		return nil
+	}
+
+	app := NewApp()
+	if err := app.RevealInFileManager("/notes/doc.md"); err != nil {
+		t.Fatalf("RevealInFileManager() error = %v", err)
+	}
+	if got != "/notes/doc.md" {
+		t.Errorf("revealed path = %q, want /notes/doc.md", got)
+	}
+	if err := app.RevealInFileManager("   "); err == nil {
+		t.Error("RevealInFileManager(blank) expected error")
+	}
+}

@@ -939,6 +939,47 @@ button {
   color: var(--fg);
 }
 
+.tree-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  width: 160px;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.tree-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tree-menu-divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border);
+}
+
+.tree-menu button:hover,
+.tree-menu button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--accent-strong);
+}
+
 .preview-scroll {
   flex: 1;
   min-height: 0;

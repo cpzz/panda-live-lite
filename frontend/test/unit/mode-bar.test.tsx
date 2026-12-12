@@ -3,9 +3,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_VIEW_MODE,
+  initialModeForNewDocument,
   ModeBar,
   viewModeForPath,
 } from "../../src/app/ModeBar";
+import { makeUntitledPath } from "../../src/shared/untitled";
 import { documentPathKey } from "../../src/utils/paths";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -36,6 +38,19 @@ describe("viewModeForPath", () => {
     expect(viewModeForPath(modes, "C:\\docs\\a.md")).toBe("source");
     expect(viewModeForPath(modes, "C:\\docs\\b.md")).toBe(DEFAULT_VIEW_MODE);
     expect(viewModeForPath(modes, "")).toBe(DEFAULT_VIEW_MODE);
+  });
+});
+
+describe("initialModeForNewDocument", () => {
+  it("opens a new untitled document in source mode", () => {
+    const path = makeUntitledPath("untitled.md");
+    expect(initialModeForNewDocument(path)).toBe("source");
+    const modes = new Map([[documentPathKey(path), initialModeForNewDocument(path)]]);
+    expect(viewModeForPath(modes, path)).toBe("source");
+  });
+
+  it("keeps the default preview mode for regular documents", () => {
+    expect(initialModeForNewDocument("C:/docs/a.md")).toBe(DEFAULT_VIEW_MODE);
   });
 });
 

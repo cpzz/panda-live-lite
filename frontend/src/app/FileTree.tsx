@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import type { DirectoryEntry, PandaBridge } from "../shared/bridge";
 import { FileTypeIcon, Icon } from "./icons";
@@ -62,6 +63,80 @@ export function parentDirectories(root: string, filePath: string): string[] {
   return dirs;
 }
 
+/** Entry path relative to its owning root; "." for the root itself. */
+export function relativePathToRoot(root: string, path: string): string {
+  const rootKey = normalizePath(root);
+  const pathKey = normalizePath(path);
+  if (pathKey === rootKey) return ".";
+  if (!pathKey.startsWith(`${rootKey}/`)) return path;
+  const trimmedRoot = root.replace(/[\\/]+$/, "");
+  return path.slice(trimmedRoot.length).replace(/^[\\/]+/, "") || ".";
+}
+
+interface PathMenu {
+  path: string;
+  root: string;
+  anchorLeft: number;
+  anchorRight: number;
+  anchorBottom: number;
+}
+
+/** Portal popup: keeps the menu outside the sidebar's layout and clipping. */
+function PathMenuPopup({
+  menu,
+  onCopy,
+  onReveal,
+}: {
+  menu: PathMenu;
+  onCopy(absolute: boolean): void;
+  onReveal(): void;
+}) {
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const popup = popupRef.current;
+    if (!popup) return;
+    const width = popup.offsetWidth;
+    const height = popup.offsetHeight;
+    const margin = 8;
+    const left =
+      menu.anchorLeft + width > window.innerWidth - margin
+        ? Math.max(margin, menu.anchorRight - width)
+        : Math.max(margin, menu.anchorLeft);
+    const below = menu.anchorBottom + 2;
+    const top =
+      below + height > window.innerHeight - margin
+        ? Math.max(margin, below - height - 4)
+        : below;
+    setPosition({ left, top });
+  }, [menu]);
+
+  return createPortal(
+    <div
+      ref={popupRef}
+      className="tree-menu"
+      role="menu"
+      style={position ? { left: position.left, top: position.top } : { left: -9999, top: -9999 }}
+    >
+      <button type="button" role="menuitem" onClick={onReveal}>
+        <Icon name="folder-open" size={14} />
+        <span>{t("在文件浏览器中打开")}</span>
+      </button>
+      <div className="tree-menu-divider" role="separator" />
+      <button type="button" role="menuitem" onClick={() => onCopy(true)}>
+        <Icon name="copy" size={14} />
+        <span>{t("复制路径")}</span>
+      </button>
+      <button type="button" role="menuitem" onClick={() => onCopy(false)}>
+        <Icon name="copy" size={14} />
+        <span>{t("复制相对路径")}</span>
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
 /** Multi-root file tree for editable text files with active-file highlight and reveal. */
 export function FileTree({
   bridge,
@@ -81,6 +156,10 @@ export function FileTree({
   const loadedRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(refreshToken);
+  const [menu, setMenu] = useState<PathMenu | null>(null);
+  const rootPathsRef = useRef(rootPaths);
+  rootPathsRef.current = rootPaths;
+  const previousRootsRef = useRef<string[]>([]);
 
   const loadDirectory = useCallback(
     async (path: string, force = false): Promise<void> => {
@@ -105,6 +184,66 @@ export function FileTree({
     [bridge],
   );
 
+  const closeMenu = useCallback((): void => {
+    setMenu(null);
+  }, []);
+
+  const openMenu = useCallback(
+    (path: string, root: string, anchor: HTMLButtonElement): void => {
+      const rect = anchor.getBoundingClientRect();
+      closeMenu();
+      setMenu({
+        path,
+        root,
+        anchorLeft: rect.left,
+        anchorRight: rect.right,
+        anchorBottom: rect.bottom,
+      });
+    },
+    [closeMenu],
+  );
+
+  const copyPath = useCallback(
+    async (absolute: boolean): Promise<void> => {
+      if (!menu) return;
+      const value = absolute ? menu.path : relativePathToRoot(menu.root, menu.path);
+      closeMenu();
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [menu, closeMenu],
+  );
+
+  const revealPath = useCallback((): void => {
+    if (!menu) return;
+    const path = menu.path;
+    closeMenu();
+    void bridge.shell.revealInFileManager(path).catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : String(err));
+    });
+  }, [menu, closeMenu, bridge]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".tree-menu, .tree-more")) return;
+      closeMenu();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menu, closeMenu]);
+
   const scrollToRow = useCallback((match: (row: HTMLElement) => boolean): void => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -118,12 +257,38 @@ export function FileTree({
 
   const rootKey = rootPaths.join("\n");
   useEffect(() => {
-    setExpanded((previous) => {
-      const next = new Set(previous);
-      for (const root of rootPaths) next.add(root);
-      return next;
-    });
-    for (const root of rootPaths) void loadDirectory(root);
+    const previous = previousRootsRef.current;
+    const currentKeys = new Set(rootPaths.map(normalizePath));
+    const previousKeys = new Set(previous.map(normalizePath));
+    const added = rootPaths.filter((root) => !previousKeys.has(normalizePath(root)));
+    const removed = previous.filter((root) => !currentKeys.has(normalizePath(root)));
+    previousRootsRef.current = rootPaths;
+
+    if (removed.length > 0) {
+      const removedKeys = removed.map(normalizePath);
+      const isOwned = (key: string): boolean =>
+        removedKeys.some((prefix) => key === prefix || key.startsWith(`${prefix}/`));
+      setChildren((old) => {
+        const next = new Map(old);
+        for (const key of [...next.keys()]) {
+          if (isOwned(normalizePath(key))) next.delete(key);
+        }
+        return next;
+      });
+      for (const key of [...loadedRef.current]) {
+        if (isOwned(normalizePath(key))) loadedRef.current.delete(key);
+      }
+    }
+    if (added.length > 0 || removed.length > 0) {
+      setExpanded((old) => {
+        const next = new Set(old);
+        for (const root of added) next.add(root);
+        for (const root of removed) next.delete(root);
+        return next;
+      });
+    }
+    // Force-reload added roots so a re-added folder never shows stale entries.
+    for (const root of added) void loadDirectory(root, true);
     // rootKey changes only when the workspace folder set changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rootKey, loadDirectory]);
@@ -133,7 +298,7 @@ export function FileTree({
   useEffect(() => {
     if (!activePath) return;
     let cancelled = false;
-    const owner = rootPaths.find((root) =>
+    const owner = rootPathsRef.current.find((root) =>
       normalizePath(activePath).startsWith(`${normalizePath(root)}/`),
     );
     if (!owner) return;
@@ -153,7 +318,7 @@ export function FileTree({
     return () => {
       cancelled = true;
     };
-  }, [activePath, rootPaths, loadDirectory, scrollToRow]);
+  }, [activePath, loadDirectory, scrollToRow]);
 
   const locateRoot = (rootPath: string): void => {
     setExpanded((previous) => new Set(previous).add(rootPath));
@@ -191,7 +356,7 @@ export function FileTree({
     setExpanded(next);
   };
 
-  const renderNode = (entry: DirectoryEntry, depth: number): ReactNode => {
+  const renderNode = (entry: DirectoryEntry, depth: number, root: string): ReactNode => {
     const isOpen = expanded.has(entry.path);
     const entryChildren = children.get(entry.path) ?? [];
     return (
@@ -227,8 +392,17 @@ export function FileTree({
             )}
             <span className="tree-name">{entry.name}</span>
           </button>
+          <button
+            type="button"
+            className="tree-action tree-more"
+            aria-label={t("更多")}
+            title={t("更多")}
+            onClick={(event) => openMenu(entry.path, root, event.currentTarget)}
+          >
+            <Icon name="more-vertical" size={12} />
+          </button>
         </div>
-        {entry.isDir && isOpen && entryChildren.map((child) => renderNode(child, depth + 1))}
+        {entry.isDir && isOpen && entryChildren.map((child) => renderNode(child, depth + 1, root))}
       </div>
     );
   };
@@ -286,7 +460,7 @@ export function FileTree({
         </div>
       </div>
       {error && <div className="sidebar-error">{error}</div>}
-      <div className="sidebar-scroll" ref={scrollRef}>
+      <div className="sidebar-scroll" ref={scrollRef} onScroll={closeMenu}>
         {rootPaths.map((root) => {
           const isOpen = expanded.has(root);
           return (
@@ -329,12 +503,28 @@ export function FileTree({
                 >
                   <Icon name="close" size={12} />
                 </button>
+                <button
+                  type="button"
+                  className="tree-action tree-more"
+                  aria-label={t("更多")}
+                  title={t("更多")}
+                  onClick={(event) => openMenu(root, root, event.currentTarget)}
+                >
+                  <Icon name="more-vertical" size={12} />
+                </button>
               </div>
-              {isOpen && (children.get(root) ?? []).map((entry) => renderNode(entry, 1))}
+              {isOpen && (children.get(root) ?? []).map((entry) => renderNode(entry, 1, root))}
             </div>
           );
         })}
       </div>
+      {menu && (
+        <PathMenuPopup
+          menu={menu}
+          onCopy={(absolute) => void copyPath(absolute)}
+          onReveal={revealPath}
+        />
+      )}
     </div>
   );
 }
