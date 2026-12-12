@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GitPane, renderedRevealLine } from "../../src/app/GitPane";
+import { GitPane, groupChangeRows, renderedRevealLine } from "../../src/app/GitPane";
 import type { DocDiffState, GitDiffViewState } from "../../src/app/useGitDiff";
 import type { PandaBridge } from "../../src/shared/bridge";
 import { buildAlignedRows, computeLineDiff } from "../../src/shared/diff";
@@ -316,6 +316,34 @@ describe("GitPane unified diff", () => {
     expect(buttons.map((button) => button.title)).toEqual(["单页对比", "分栏对比", "渲染对比"]);
     act(() => buttons[1]!.click());
     expect(onDiffChange).toHaveBeenCalledWith({ view: "split" });
+  });
+});
+
+describe("GitPane change grouping", () => {
+  it("merges consecutive changed rows into one group", () => {
+    const oldText = "a\nb\nc\nd\ne\n";
+    const newText = "a\nb\ne\n";
+    const diff = computeLineDiff(oldText, newText, DEFAULT_SETTINGS.git.flags);
+    expect(groupChangeRows(buildAlignedRows(oldText, newText, diff))).toEqual([[2, 3]]);
+
+    const oldMixed = "a\nb\nc\n";
+    const newMixed = "a\nB\nC\nd\n";
+    const mixedDiff = computeLineDiff(oldMixed, newMixed, DEFAULT_SETTINGS.git.flags);
+    expect(groupChangeRows(buildAlignedRows(oldMixed, newMixed, mixedDiff))).toEqual([[1, 2, 3]]);
+  });
+
+  it("counts a consecutive deletion block as one navigation change", () => {
+    const oldText = "a\nb\nc\nd\ne\n";
+    const newText = "a\nb\ne\n";
+    const diff = computeLineDiff(oldText, newText, DEFAULT_SETTINGS.git.flags);
+    mount(
+      { enabled: true, left: null, right: null, flags: DEFAULT_SETTINGS.git.flags, view: "unified" },
+      vi.fn(),
+      vi.fn(),
+      { ...state(), oldText, newText, diff, rows: buildAlignedRows(oldText, newText, diff) },
+    );
+    expect(host!.querySelector(".git-nav-count")?.textContent).toBe("1/1");
+    expect(host!.querySelectorAll(".git-row.active")).toHaveLength(2);
   });
 });
 

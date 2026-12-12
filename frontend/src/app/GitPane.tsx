@@ -42,6 +42,24 @@ export function renderedRevealLine(row: AlignedRow | undefined, diff: LineDiff |
   return hunk?.newStart ?? 1;
 }
 
+/** Consecutive non-context rows form a single navigation change. */
+export function groupChangeRows(rows: readonly AlignedRow[]): number[][] {
+  const groups: number[][] = [];
+  let current: number[] = [];
+  rows.forEach((row, index) => {
+    if (row.kind === "context") {
+      if (current.length > 0) {
+        groups.push(current);
+        current = [];
+      }
+      return;
+    }
+    current.push(index);
+  });
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
+
 function foldMap(ranges: SideFoldRanges, side: DiffSide): Map<number, TextFoldRange> {
   return side === "old" ? ranges.old : ranges.next;
 }
@@ -191,19 +209,16 @@ export function GitPane({
     });
   };
 
-  const changeRows = useMemo(
-    () => state.rows.map((row, index) => ({ row, index })).filter((item) => item.row.kind !== "context"),
-    [state.rows],
-  );
-  const changeIndexByRow = useMemo(() => {
+  const changeGroups = useMemo(() => groupChangeRows(state.rows), [state.rows]);
+  const changeGroupByRow = useMemo(() => {
     const map = new Map<number, number>();
-    changeRows.forEach((item, index) => map.set(item.index, index));
+    changeGroups.forEach((group, index) => group.forEach((row) => map.set(row, index)));
     return map;
-  }, [changeRows]);
+  }, [changeGroups]);
 
   const jump = (index: number): void => {
-    if (changeRows.length === 0) return;
-    const bounded = Math.max(0, Math.min(index, changeRows.length - 1));
+    if (changeGroups.length === 0) return;
+    const bounded = Math.max(0, Math.min(index, changeGroups.length - 1));
     setNavIndex(bounded);
     setRevealToken((token) => token + 1);
     const host = bodyRef.current;
@@ -294,12 +309,12 @@ export function GitPane({
     { id: "split", label: t("分栏对比"), icon: "columns" },
     { id: "rendered", label: t("渲染对比"), icon: "eye" },
   ];
-  const activeChange = navIndex >= 0 ? changeRows[navIndex] : undefined;
-  const activeRow = activeChange ? state.rows[activeChange.index] : undefined;
-  const reveal = activeChange
+  const activeGroup = navIndex >= 0 ? changeGroups[navIndex] : undefined;
+  const activeRow = activeGroup ? state.rows[activeGroup[0]!] : undefined;
+  const reveal = activeRow
     ? {
-        oldLine: activeRow?.oldLine ?? null,
-        newLine: activeRow?.newLine ?? null,
+        oldLine: activeRow.oldLine ?? null,
+        newLine: activeRow.newLine ?? null,
         token: navIndex,
       }
     : null;
@@ -307,19 +322,19 @@ export function GitPane({
     ? { old: activeRow.oldLine ?? null, new: activeRow.newLine ?? null }
     : null;
   const renderedLine = renderedRevealLine(activeRow, state.diff);
-  const currentChange = navIndex >= 0 && navIndex < changeRows.length ? navIndex + 1 : 0;
+  const currentChange = navIndex >= 0 && navIndex < changeGroups.length ? navIndex + 1 : 0;
   const atFirstChange = navIndex <= 0;
-  const atLastChange = navIndex >= changeRows.length - 1;
+  const atLastChange = navIndex >= changeGroups.length - 1;
 
   // Entering a document or baseline starts at the first change. Waiting for a
   // ready transition avoids jumping with the previous document's stale rows.
   useEffect(() => {
     const justReady = ready && !wasReadyRef.current;
     wasReadyRef.current = ready;
-    if (!justReady || changeRows.length === 0 || initialJumpRef.current === navigationKey) return;
+    if (!justReady || changeGroups.length === 0 || initialJumpRef.current === navigationKey) return;
     initialJumpRef.current = navigationKey;
     jump(0);
-  }, [ready, changeRows.length, navigationKey]);
+  }, [ready, changeGroups.length, navigationKey]);
 
   // Split and rendered panes reveal on mount; unified needs an explicit scroll
   // when it becomes visible so the same change stays in view.
@@ -509,18 +524,18 @@ export function GitPane({
             aria-label={t("当前改动 / 总改动")}
             onClick={() => jump(navIndex < 0 ? 0 : navIndex)}
           >
-            {currentChange}/{changeRows.length}
+            {currentChange}/{changeGroups.length}
           </button>
           <button type="button" className="git-tool-button" aria-label={t("第一个改动")} title={t("第一个改动")} onClick={() => jump(0)}>
             <Icon name="chevrons-up" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("上一个改动")} title={t("上一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(navIndex < 0 ? changeRows.length - 1 : navIndex - 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("上一个改动")} title={t("上一个改动")} disabled={!ready || atFirstChange} onClick={() => jump(navIndex < 0 ? changeGroups.length - 1 : navIndex - 1)}>
             <Icon name="arrow-up" size={13} />
           </button>
           <button type="button" className="git-tool-button" aria-label={t("下一个改动")} title={t("下一个改动")} disabled={!ready || atLastChange} onClick={() => jump(navIndex + 1)}>
             <Icon name="arrow-down" size={13} />
           </button>
-          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} onClick={() => jump(changeRows.length - 1)}>
+          <button type="button" className="git-tool-button" aria-label={t("最后一个改动")} title={t("最后一个改动")} onClick={() => jump(changeGroups.length - 1)}>
             <Icon name="chevrons-down" size={13} />
           </button>
         </div>
@@ -576,19 +591,19 @@ export function GitPane({
         >
           {state.status === "loading" && <p className="git-status">{t("对比中…")}</p>}
           {state.status === "error" && <p className="git-status error">{state.message}</p>}
-          {ready && changeRows.length === 0 && (
+          {ready && changeGroups.length === 0 && (
             <p className="git-status">{t("与 {0} 相比无改动", state.label || t("对比基线"))}</p>
           )}
-          {ready && changeRows.length > 0 && (
+          {ready && changeGroups.length > 0 && (
             <div className="git-unified">
               {state.rows.map((row, index) => {
-                const changeIndex = changeIndexByRow.get(index) ?? -1;
+                const changeIndex = changeGroupByRow.get(index) ?? -1;
                 return (
                   <UnifiedRow
                     key={index}
                     row={row}
                     changeIndex={changeIndex}
-                    active={navIndex >= 0 && changeRows[navIndex]?.index === index}
+                    active={navIndex >= 0 && changeIndex === navIndex}
                     highlight={highlight}
                     foldRanges={foldRanges}
                     isFolded={isFolded}

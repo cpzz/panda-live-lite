@@ -340,7 +340,7 @@ func (a *App) GitResolveRef(path, ref string) (string, error) {
 
 // GitFileLog lists commits that touched a file, following renames.
 func (a *App) GitFileLog(path string, limit, skip int) ([]GitCommit, error) {
-	directory, _, relative, command, timeout, err := gitSide(context.Background(), path)
+	_, root, relative, command, timeout, err := gitSide(context.Background(), path)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func (a *App) GitFileLog(path string, limit, skip int) ([]GitCommit, error) {
 		fetch = 1000
 	}
 	format := `--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%B%x1e`
-	output, err := runGit(context.Background(), directory, command, timeout,
+	output, err := runGit(context.Background(), root, command, timeout,
 		"log", "--follow", "--full-history", "-n", fmt.Sprint(fetch), format,
 		"--", filepath.ToSlash(relative))
 	if err != nil {
