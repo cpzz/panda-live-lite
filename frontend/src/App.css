@@ -209,9 +209,9 @@ button {
 .sidebar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 250px;
-  min-width: 180px;
-  max-width: 40%;
+  flex: 0 0 var(--sidebar-width, 250px);
+  min-width: 0;
+  max-width: max(60%, 480px);
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
 }
@@ -575,6 +575,18 @@ button {
 .resizer:hover,
 .resizer.dragging {
   background: var(--accent);
+}
+
+/* Sidebar separator: 5px hit area, keeps the pointer stable while dragging. */
+.sidebar-resizer {
+  z-index: 5;
+  touch-action: none;
+}
+
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 .source-pane[hidden],

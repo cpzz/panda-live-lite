@@ -214,6 +214,8 @@ const EN: Record<string, string> = {
   工作区: "Workspace",
   折叠边栏: "Collapse sidebar",
   展开边栏: "Expand sidebar",
+  "调整边栏宽度": "Resize sidebar",
+  "拖拽调整边栏宽度": "Drag to resize sidebar",
   "Panda Live Lite": "Panda Live Lite",
   "锁定 {0}": "Lock {0}",
   "解锁 {0}": "Unlock {0}",

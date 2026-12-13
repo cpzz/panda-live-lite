@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
   EventsOn,
@@ -67,6 +75,12 @@ import {
 } from "./shared/untitled";
 import type { SelectionInfo } from "./source/codemirror";
 import { documentPathKey, joinDocumentPath, normalizeDocumentPath } from "./utils/paths";
+import {
+  clampSidebarWidth,
+  parseStoredSidebarWidth,
+  sidebarMaxWidth,
+  SIDEBAR_WIDTH_KEY,
+} from "./utils/sidebar-width";
 import { activePathAfterClose } from "./utils/tabs";
 import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
@@ -147,6 +161,13 @@ function Main() {
   const [rootPaths, setRootPaths] = useState<string[]>([]);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      return parseStoredSidebarWidth(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    } catch {
+      return parseStoredSidebarWidth(null);
+    }
+  });
   const [error, setError] = useState("");
   const [restored, setRestored] = useState(false);
   const [maximised, setMaximised] = useState(false);
@@ -178,12 +199,15 @@ function Main() {
   const restoredRef = useRef(false);
   const settingsRef = useRef(settings);
   const docStatesRef = useRef(docStates);
+  const appRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
   const sourcePaneRef = useRef<SourcePaneHandle>(null);
   const pendingFocusPathRef = useRef<string | null>(null);
+  const sidebarWidthRef = useRef(sidebarWidth);
 
   settingsRef.current = settings;
   docStatesRef.current = docStates;
+  sidebarWidthRef.current = sidebarWidth;
 
   const activeState = activePath ? docStates.get(activePath) : undefined;
   const activeContent = activeState?.content ?? "";
@@ -330,6 +354,22 @@ function Main() {
     () => ({ "--split-ratio": `${splitRatio}%` }) as CSSProperties,
     [splitRatio],
   );
+
+  // Write through a CSS variable instead of inline style so drag updates do not
+  // get overwritten by unrelated re-renders. Clamp against the live container
+  // width so a width persisted on a wider window is reduced when the window shrinks.
+  useLayoutEffect(() => {
+    const app = appRef.current;
+    if (!app) return;
+    const container = app.querySelector<HTMLElement>(".app-main");
+    const limit = sidebarMaxWidth(container?.clientWidth ?? 0);
+    const clamped = clampSidebarWidth(sidebarWidth, limit);
+    if (clamped !== sidebarWidth) {
+      setSidebarWidth(clamped);
+      return;
+    }
+    app.style.setProperty("--sidebar-width", `${clamped}px`);
+  }, [sidebarWidth]);
 
   const startWatchingDocument = useCallback((path: string): void => {
     const key = documentPathKey(path);
@@ -1372,10 +1412,39 @@ function Main() {
     setResizing(true);
   };
 
+  const beginSidebarResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidthRef.current;
+    const app = appRef.current;
+    const container = app?.querySelector<HTMLElement>(".app-main");
+    const limit = sidebarMaxWidth(container?.clientWidth ?? 0);
+    const onMove = (move: PointerEvent): void => {
+      const next = clampSidebarWidth(startWidth + move.clientX - startX, limit);
+      sidebarWidthRef.current = next;
+      app?.style.setProperty("--sidebar-width", `${next}px`);
+    };
+    const onUp = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("resizing");
+      setSidebarWidth(sidebarWidthRef.current);
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidthRef.current));
+      } catch {
+        // Persistence is best-effort; in-memory width stays authoritative.
+      }
+    };
+    document.body.classList.add("resizing");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   if (!settings) return <div className="app-loading">{t("加载中")}…</div>;
 
   return (
-    <div className="app" style={shellDropTarget}>
+    <div ref={appRef} className="app" style={shellDropTarget}>
       <header className="app-header" style={titleBarDrag}>
         <div className="toolbar-start">
           <button
@@ -1497,21 +1566,31 @@ function Main() {
           </div>
         )}
         {sidebarVisible && (
-          <Sidebar
-            bridge={bridge}
-            tab={sidebarTab}
-            onTabChange={setSidebarTab}
-            rootPaths={rootPaths}
-            activePath={activePath}
-            outline={outline}
-            onOpenFile={(path) => void openPath(path)}
-            onOpenFileDialog={() => void openFile()}
-            onNewDocument={openNewDocument}
-            onAddRoot={() => void pickRoot()}
-            onRemoveRoot={(path) => void removeRoot(path)}
-            onSelectHeading={jumpToOutline}
-            refreshToken={treeRefreshToken}
-          />
+          <>
+            <Sidebar
+              bridge={bridge}
+              tab={sidebarTab}
+              onTabChange={setSidebarTab}
+              rootPaths={rootPaths}
+              activePath={activePath}
+              outline={outline}
+              onOpenFile={(path) => void openPath(path)}
+              onOpenFileDialog={() => void openFile()}
+              onNewDocument={openNewDocument}
+              onAddRoot={() => void pickRoot()}
+              onRemoveRoot={(path) => void removeRoot(path)}
+              onSelectHeading={jumpToOutline}
+              refreshToken={treeRefreshToken}
+            />
+            <div
+              className="resizer sidebar-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("调整边栏宽度")}
+              title={t("拖拽调整边栏宽度")}
+              onPointerDown={beginSidebarResize}
+            />
+          </>
         )}
         <main ref={workspaceRef} className={`workspace mode-${mode}`} style={workspaceStyle}>
           {displayDocuments.length > 0 && (
