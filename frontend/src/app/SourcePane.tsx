@@ -5,6 +5,9 @@ import {
   SourceEditor,
   type SelectionInfo,
 } from "../source/codemirror";
+import { useFontZoomWheel } from "./useFontZoomWheel";
+
+const FONT_ZOOM_SELECTORS = [".source-editor"];
 
 /** Imperative source-editor access for split scrolling, find and focus. */
 export interface SourcePaneHandle {
@@ -32,6 +35,8 @@ interface SourcePaneProps {
   openPaths: string[];
   onChange(content: string): void;
   onSelection(info: SelectionInfo): void;
+  /** Ctrl/Cmd+wheel over the editor steps the appearance font size. */
+  onFontZoom(deltaY: number): void;
 }
 
 /**
@@ -50,6 +55,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     openPaths,
     onChange,
     onSelection,
+    onFontZoom,
   },
   ref,
 ) {
@@ -134,6 +140,8 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     editor.applySettings(tabSize, insertSpaces, showLineNumbers);
     statesRef.current.set(activePath, editor.state);
   }, [settings.editor.tabSize, settings.editor.insertSpaces, settings.editor.showLineNumbers, activePath]);
+
+  useFontZoomWheel(hostRef, !hidden, FONT_ZOOM_SELECTORS, onFontZoom);
 
   useImperativeHandle(
     ref,

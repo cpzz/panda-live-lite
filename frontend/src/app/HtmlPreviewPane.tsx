@@ -20,10 +20,12 @@ interface HtmlPreviewPaneProps {
   /** In-memory editor content, including unsaved edits. */
   content: string;
   zoom: PageZoomController;
+  /** False while the preview pane is hidden; suspends global wheel/shortcut zoom. */
+  active: boolean;
 }
 
 /** Render a full HTML document in a sandboxed iframe served by a local HTTP session. */
-export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
+export function HtmlPreviewPane({ path, content, zoom, active }: HtmlPreviewPaneProps) {
   const bridge = installBridge();
   const [session, setSession] = useState<{ id: string; url: string } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -158,7 +160,9 @@ export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
   }, [applyZoom, postToFrame, bridge]);
 
   // Parent-side shortcuts and Ctrl+wheel mirror the iframe's own gestures.
+  // Suspended while hidden so source/diff wheel zoom is not double-handled.
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!event.ctrlKey && !event.metaKey) return;
       const controller = zoomRef.current;
@@ -186,7 +190,7 @@ export function HtmlPreviewPane({ path, content, zoom }: HtmlPreviewPaneProps) {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("wheel", onWheel);
     };
-  }, []);
+  }, [active]);
 
   return (
     <div className="html-preview-host">

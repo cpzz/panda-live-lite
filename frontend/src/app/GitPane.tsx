@@ -9,6 +9,9 @@ import { tokenizeLineStyles, type LineTokenStyle } from "../source/shiki-highlig
 import { Icon } from "./icons";
 import { RenderedDiffPane } from "./RenderedDiffPane";
 import { SourceDiffPane } from "./SourceDiffPane";
+import { useFontZoomWheel } from "./useFontZoomWheel";
+
+const FONT_ZOOM_SELECTORS = [".git-diff-body", ".git-view-pane"];
 import {
   baselineKey,
   resolveFilePrevious,
@@ -74,6 +77,7 @@ export function GitPane({
   language,
   onDiffChange,
   onClose,
+  onFontZoom,
 }: {
   bridge: PandaBridge;
   path: string;
@@ -83,6 +87,8 @@ export function GitPane({
   language: string | null;
   onDiffChange(patch: Partial<DocDiffState>): void;
   onClose(): void;
+  /** Ctrl/Cmd+wheel over a diff view steps the appearance font size. */
+  onFontZoom(deltaY: number): void;
 }) {
   const [baselineOpen, setBaselineOpen] = useState<string | null>(null);
   const [commitPicker, setCommitPicker] = useState<{ id: string; side: BaselineSide } | null>(null);
@@ -98,6 +104,7 @@ export function GitPane({
   const [foldKeys, setFoldKeys] = useState<Set<string>>(() => new Set());
   const highlightRef = useRef(highlight);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLElement>(null);
   const initialJumpRef = useRef("");
   const wasReadyRef = useRef(false);
   const navigationKey = [
@@ -458,8 +465,10 @@ export function GitPane({
     );
   };
 
+  useFontZoomWheel(paneRef, true, FONT_ZOOM_SELECTORS, onFontZoom);
+
   return (
-    <section className="git-pane" aria-label={t("Git 差异")}>
+    <section ref={paneRef} className="git-pane" aria-label={t("Git 差异")}>
       <div className="git-toolbar" role="toolbar" aria-label={t("Git 工具栏")}>
         <div className="git-view-group" role="group" aria-label={t("对比显示模式")}>
           {viewButtons.map((item) => (

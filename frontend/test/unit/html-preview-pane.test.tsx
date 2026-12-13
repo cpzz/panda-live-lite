@@ -122,7 +122,7 @@ afterEach(() => {
 
 describe("HtmlPreviewPane", () => {
   it("opens a loopback session and closes it on unmount", async () => {
-    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={zoom()} />);
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={zoom()} active />);
     await flush();
     expect(openSession).toHaveBeenCalledWith("C:/docs/page.html", "<p>hi</p>");
     const frame = container?.querySelector("iframe");
@@ -135,7 +135,7 @@ describe("HtmlPreviewPane", () => {
 
   it("replays zoom on READY and reports iframe fit results", async () => {
     const controller = zoom();
-    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} />);
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} active />);
     await flush();
     const frame = container!.querySelector("iframe")!;
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
@@ -153,7 +153,7 @@ describe("HtmlPreviewPane", () => {
   it("forwards gestures and delegates fit-width requests", async () => {
     const controller = zoom();
     const register = controller.registerFitRequester as ReturnType<typeof vi.fn>;
-    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} />);
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} active />);
     await flush();
     expect(register).toHaveBeenCalled();
     const request = register.mock.calls.at(-1)?.[0] as (() => void) | null;
@@ -173,7 +173,7 @@ describe("HtmlPreviewPane", () => {
 
   it("forwards theme changes to the iframe", async () => {
     themeMocks.resolveTheme.mockReturnValue("dark");
-    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={zoom()} />);
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={zoom()} active />);
     await flush();
     const frame = container!.querySelector("iframe")!;
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
@@ -192,11 +192,26 @@ describe("HtmlPreviewPane", () => {
 
   it("ignores messages from other sources", async () => {
     const controller = zoom();
-    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} />);
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={controller} active />);
     await flush();
     act(() => {
       window.dispatchEvent(new MessageEvent("message", { data: { type: MSG_HTML_FIT_RESULT, zoom: 50 } }));
     });
     expect(controller.reportFitResult).not.toHaveBeenCalled();
+  });
+
+  it("suspends the global wheel zoom while inactive", async () => {
+    const activeController = zoom();
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={activeController} active />);
+    await flush();
+    act(() => window.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100 })));
+    expect(activeController.changeZoom).toHaveBeenCalledWith(110);
+
+    act(() => root!.unmount());
+    const hiddenController = zoom();
+    mount(<HtmlPreviewPane path="C:/docs/page.html" content="<p>hi</p>" zoom={hiddenController} active={false} />);
+    await flush();
+    act(() => window.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100 })));
+    expect(hiddenController.changeZoom).not.toHaveBeenCalled();
   });
 });

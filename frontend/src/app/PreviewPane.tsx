@@ -304,7 +304,7 @@ export function PreviewPane({
         {activePath ? (
           isHtml ? (
             pageZoom ? (
-              <HtmlPreviewPane path={activePath} content={content} zoom={pageZoom} />
+              <HtmlPreviewPane path={activePath} content={content} zoom={pageZoom} active={!hidden} />
             ) : null
           ) : isImage ? (
             pageZoom ? <ImagePreviewPane path={activePath} zoom={pageZoom} /> : null

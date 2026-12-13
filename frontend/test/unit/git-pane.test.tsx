@@ -120,6 +120,7 @@ function mount(
       language="markdown"
       onDiffChange={onDiffChange}
       onClose={onClose}
+      onFontZoom={vi.fn()}
     />,
   ));
   return { onDiffChange, onClose };
@@ -441,6 +442,7 @@ describe("GitPane defaults", () => {
         language="markdown"
         onDiffChange={vi.fn()}
         onClose={vi.fn()}
+        onFontZoom={vi.fn()}
       />,
     ));
     const unifiedNode = host!.querySelector(".git-unified");
@@ -460,6 +462,7 @@ describe("GitPane defaults", () => {
         language="markdown"
         onDiffChange={vi.fn()}
         onClose={vi.fn()}
+        onFontZoom={vi.fn()}
       />,
     ));
     expect(host!.querySelector(".git-unified")).toBe(unifiedNode);

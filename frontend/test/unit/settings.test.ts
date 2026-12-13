@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SETTINGS,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
   mergeSettings,
   patchSettings,
+  stepFontSize,
 } from "../../src/shared/settings";
 
 describe("Lite settings schema", () => {
@@ -99,5 +102,23 @@ describe("Lite settings schema", () => {
     expect(next.math.singleDollar).toBe(false);
     expect(next.appearance.theme).toBe(DEFAULT_SETTINGS.appearance.theme);
     expect(next.privacy.logLevel).toBe(DEFAULT_SETTINGS.privacy.logLevel);
+  });
+});
+
+describe("stepFontSize", () => {
+  it("enlarges on wheel up and shrinks on wheel down", () => {
+    expect(stepFontSize(15, -100)).toBe(16);
+    expect(stepFontSize(15, 100)).toBe(14);
+  });
+
+  it("clamps to the validated font-size range", () => {
+    expect(stepFontSize(FONT_SIZE_MAX, -100)).toBe(FONT_SIZE_MAX);
+    expect(stepFontSize(FONT_SIZE_MIN, 100)).toBe(FONT_SIZE_MIN);
+  });
+
+  it("ignores neutral and invalid input", () => {
+    expect(stepFontSize(15, 0)).toBe(15);
+    expect(stepFontSize(Number.NaN, -100)).toBe(Number.NaN);
+    expect(stepFontSize(15, Number.NaN)).toBe(15);
   });
 });

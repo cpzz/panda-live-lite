@@ -21,6 +21,11 @@ export const GLASS_THEMES = [
 export type GlassTheme = (typeof GLASS_THEMES)[number];
 export type ThemePreference = "light" | "dark" | GlassTheme;
 
+/** Appearance font-size bounds (px) shared by settings validation and wheel zoom. */
+export const FONT_SIZE_MIN = 12;
+export const FONT_SIZE_MAX = 28;
+export const FONT_SIZE_STEP = 1;
+
 /** Save-time line ending policy; `preserve` keeps the document's detected EOL. */
 export type SaveEol = "preserve" | "lf" | "crlf";
 
@@ -165,7 +170,12 @@ export function mergeSettings(raw: unknown): Settings {
     appearance: {
       ...appearance,
       theme: pickEnum(appearance.theme, ["light", "dark", ...GLASS_THEMES] as const, "light"),
-      fontSize: pickNumber(appearance.fontSize, DEFAULT_SETTINGS.appearance.fontSize, 12, 28),
+      fontSize: pickNumber(
+        appearance.fontSize,
+        DEFAULT_SETTINGS.appearance.fontSize,
+        FONT_SIZE_MIN,
+        FONT_SIZE_MAX,
+      ),
       markdownImageMaxWidth: pickNumber(
         appearance.markdownImageMaxWidth,
         DEFAULT_SETTINGS.appearance.markdownImageMaxWidth,
@@ -247,4 +257,15 @@ export function patchSettings(base: Settings, patch: unknown): Settings {
     merged[key] = isRecord(value) && isRecord(current) ? { ...current, ...value } : value;
   }
   return mergeSettings(merged);
+}
+
+/**
+ * Advance the appearance font size by one wheel step, clamped to the allowed
+ * range. A negative delta (wheel up) enlarges the text; invalid input is ignored.
+ */
+export function stepFontSize(current: number, deltaY: number): number {
+  if (!Number.isFinite(current) || !Number.isFinite(deltaY)) return current;
+  const direction = deltaY < 0 ? 1 : deltaY > 0 ? -1 : 0;
+  if (direction === 0) return current;
+  return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, current + direction * FONT_SIZE_STEP));
 }

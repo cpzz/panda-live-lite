@@ -64,7 +64,7 @@ import {
   scrollTopForRatio,
 } from "./shared/scroll";
 import { addRecent, buildSession, maxLockOrder, type RecentEntry } from "./shared/session";
-import { DEFAULT_SETTINGS, type Settings } from "./shared/settings";
+import { DEFAULT_SETTINGS, stepFontSize, type Settings } from "./shared/settings";
 import {
   DEFAULT_UNTITLED_NAME,
   isUntitledPath,
@@ -1366,6 +1366,12 @@ function Main() {
   const patchAppearance = (patch: Partial<Settings["appearance"]>): void => {
     void settingsStore.update({ appearance: patch }, bridge);
   };
+  // Ctrl/Cmd+wheel over source or diff surfaces steps the shared font size.
+  // Read the store directly so consecutive wheel ticks compound without waiting
+  // for React to re-render and refresh the settings snapshot.
+  const handleFontZoom = (deltaY: number): void => {
+    patchAppearance({ fontSize: stepFontSize(settingsStore.getState().appearance.fontSize, deltaY) });
+  };
   const patchEditor = (patch: Partial<Settings["editor"]>): void => {
     void settingsStore.update({ editor: patch }, bridge);
   };
@@ -1635,6 +1641,7 @@ function Main() {
                 language={activeLanguage}
                 onDiffChange={patchGitDiff}
                 onClose={toggleGit}
+                onFontZoom={handleFontZoom}
               />
             )}
             <SourcePane
@@ -1657,6 +1664,7 @@ function Main() {
                 });
               }}
               onSelection={setSelection}
+              onFontZoom={handleFontZoom}
             />
             <div
               className={resizing ? "resizer dragging" : "resizer"}
