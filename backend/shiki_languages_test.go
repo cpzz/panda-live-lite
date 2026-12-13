@@ -17,6 +17,7 @@ func TestShikiLanguageForPath(t *testing.T) {
 		"flow.puml":      "text",
 		"flow.uml":       "text",
 		"flow.plantuml":  "text",
+		"model.yang":     "yang",
 		"notes.txt":      "text",
 	}
 	for path, want := range cases {

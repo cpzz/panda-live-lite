@@ -24,6 +24,8 @@ describe("Shiki language mapping", () => {
     expect(shikiLanguageForPath("flow.puml")).toBe("text");
     expect(shikiLanguageForPath("flow.uml")).toBe("text");
     expect(shikiLanguageForPath("flow.plantuml")).toBe("text");
+    expect(shikiLanguageForPath("ietf-yang-types.yang")).toBe("yang");
+    expect(resolveShikiLanguage("yang")).toBe("yang");
     expect(shikiLanguageForPath("no-extension")).toBeNull();
   });
 
@@ -35,6 +37,8 @@ describe("Shiki language mapping", () => {
     expect(isEditablePath("notes.txt")).toBe(true);
     expect(isEditablePath("payload.exe")).toBe(false);
     expect(editorLanguageForPath("main.ts")).toBe("typescript");
+    expect(editorLanguageForPath("model.yang")).toBe("yang");
+    expect(isEditablePath("model.yang")).toBe(true);
     expect(editorLanguageForPath("notes")).toBe("text");
     expect(editorLanguageForPath("notes.custom")).toBe("text");
   });
@@ -66,6 +70,11 @@ describe("Shiki language mapping", () => {
       isDefault: false,
       isOther: false,
     });
+    expect(newDocumentTypeInfo("model.yang")).toEqual({
+      language: "yang",
+      isDefault: false,
+      isOther: false,
+    });
     expect(newDocumentTypeInfo("snippet.unknown")).toEqual({
       language: null,
       isDefault: false,
@@ -75,6 +84,7 @@ describe("Shiki language mapping", () => {
     expect(shikiLanguageName("json")).toBe("JSON");
     expect(shikiLanguageName("text")).toBe("Plain text");
     expect(shikiLanguageName("shellscript")).toBe("Shell");
+    expect(shikiLanguageName("yang")).toBe("YANG");
 
     expect(newDocumentFileName("notes")).toBe("notes.md");
     expect(newDocumentFileName("notes.md")).toBe("notes.md");

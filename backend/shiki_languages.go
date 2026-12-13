@@ -380,6 +380,7 @@ var shikiExtensionLanguages = map[string]string{
 	"xsl":                "xsl",
 	"xslt":               "xml",
 	"yaml":               "yaml",
+	"yang":               "yang",
 	"yml":                "yaml",
 	"zenscript":          "zenscript",
 	"zig":                "zig",

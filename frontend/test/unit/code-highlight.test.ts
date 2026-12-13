@@ -37,6 +37,29 @@ describe("Shiki highlighter", () => {
     expect(tokens![0][0].variants.dark).toBeDefined();
   }, 20_000);
 
+  it("highlights YANG with the local custom grammar", async () => {
+    const source = [
+      "module example {",
+      '  namespace "urn:example";',
+      "  // a leaf",
+      "  leaf count {",
+      "    type uint32;",
+      "  }",
+      "}",
+    ].join("\n");
+    const tokens = await tokenizeCode(source, "yang");
+    expect(tokens).not.toBeNull();
+    const flat = tokens!.flat();
+    expect(flat.length).toBeGreaterThan(0);
+    const styled = flat.filter((token) => token.variants.light?.color);
+    expect(styled.length).toBeGreaterThan(0);
+
+    const html = await highlightCodeToHtml(source, "yang", "light");
+    expect(html).not.toBeNull();
+    expect(html).toContain("shiki");
+    expect(html).toContain("<span");
+  }, 20_000);
+
   it("keeps plaintext without a grammar module", async () => {
     expect(await tokenizeCode("hello\n", "text")).not.toBeNull();
   }, 20_000);

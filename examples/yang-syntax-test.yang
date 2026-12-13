@@ -1,0 +1,160 @@
+// 本文件用于 Panda Live Lite 的 YANG 语法高亮验收（RFC 7950）。
+// 覆盖语句关键字、内置类型、注释、字符串、数字与标点。
+// 期望：关键字/类型/字符串/注释/数字呈现不同颜色，长关键字优先匹配。
+
+module example-syntax-test {
+  yang-version 1.1;
+  namespace "urn:example:syntax-test";
+  prefix ex;
+
+  // 导入与包含：import / include / revision-date 关键字
+  import ietf-yang-types {
+    prefix yang;
+    revision-date 2013-07-15;
+  }
+
+  organization "Example Organization";
+  contact "Editor <editor@example.com>";
+  description
+    "一个用于语法高亮验收的示例模块。
+     说明文字中的 leaf、type 等词不应被误判为代码关键字之外的含义。";
+  reference "RFC 7950 - The YANG 1.1 Data Modeling Language";
+
+  revision 2026-12-13 {
+    description "初始版本";
+    reference "内部验收";
+  }
+
+  /* 块注释：应整体着色为注释色。
+     typedef / grouping / identity / feature 等语句关键字在下方逐一覆盖。 */
+
+  typedef percentage {
+    type uint8 {
+      range "0..100";
+    }
+    units "percent";
+    description "0 到 100 的整数百分比。";
+  }
+
+  identity protocol {
+    description "协议基标识。";
+  }
+
+  identity http {
+    base protocol;
+  }
+
+  feature status-report {
+    description "状态上报特性。";
+  }
+
+  grouping endpoint {
+    leaf host {
+      type string;
+      mandatory true;
+    }
+    leaf port {
+      type uint16 {
+        range "1..65535";
+      }
+      default 8080;
+    }
+  }
+
+  container server {
+    description "服务配置容器。";
+    presence "启用服务配置";
+    config true;
+
+    uses endpoint;
+
+    leaf-list tags {
+      type string;
+      min-elements 1;
+      max-elements 10;
+      ordered-by user;
+      description "标签列表，验证 leaf-list 优先于 leaf 匹配。";
+    }
+
+    list user {
+      key "name";
+      unique "email";
+      leaf name {
+        type string;
+      }
+      leaf email {
+        type string;
+        pattern '[^@]+@[^@]+\.[a-z]+';
+      }
+      leaf enabled {
+        type boolean;
+        default true;
+        if-feature status-report;
+      }
+      leaf ratio {
+        type decimal64 {
+          fraction-digits 2;
+        }
+        when "../enabled = 'true'";
+        must ". >= 0 and . <= 1";
+      }
+    }
+
+    choice transport {
+      case tcp {
+        leaf tcp-keepalive {
+          type uint32;
+        }
+      }
+      case udp {
+        leaf udp-timeout {
+          type uint32;
+        }
+      }
+    }
+
+    leaf last-seen {
+      type yang:date-and-time;
+      config false;
+      status deprecated;
+    }
+  }
+
+  rpc reset {
+    input {
+      leaf force {
+        type boolean;
+        default false;
+      }
+    }
+    output {
+      leaf result {
+        type string;
+      }
+    }
+  }
+
+  notification alarm {
+    leaf severity {
+      type enumeration {
+        enum minor;
+        enum major;
+        enum critical;
+      }
+    }
+    leaf message {
+      type union {
+        type string;
+        type empty;
+      }
+    }
+  }
+
+  augment "/server" {
+    when "/server/host = 'localhost'";
+    leaf extra {
+      type binary;
+      description "二进制类型与 augment 语句。";
+    }
+  }
+}

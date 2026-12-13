@@ -1,14 +1,18 @@
-import type { ThemedTokenWithVariants } from "@shikijs/types";
+import type { LanguageRegistration, ThemedTokenWithVariants } from "@shikijs/types";
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import githubLight from "shiki/themes/github-light.mjs";
 import githubDark from "shiki/themes/github-dark.mjs";
 import { resolveShikiLanguage } from "../shared/languages";
+import { yangGrammar } from "./yang-grammar";
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
 
 /** All bundled Shiki languages, loaded on demand (JS regex engine, no WASM). */
 const languageLoaders = import.meta.glob("/node_modules/shiki/dist/langs/*.mjs");
+
+/** Languages provided by local grammars instead of Shiki's bundled set. */
+const customGrammars: Record<string, LanguageRegistration> = { yang: yangGrammar };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadedLanguages = new Set<string>();
@@ -39,6 +43,15 @@ async function ensureHighlighter(): Promise<HighlighterCore> {
 async function loadLanguage(highlighter: HighlighterCore, language: string): Promise<boolean> {
   // Shiki handles plaintext as a special language without a grammar module.
   if (language === "text") return true;
+  const custom = customGrammars[language];
+  if (custom) {
+    try {
+      await highlighter.loadLanguage(custom);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const loader =
     languageLoaders[`/node_modules/shiki/dist/langs/${language}.mjs`] ??
     languageLoaders[`/node_modules/shiki/langs/${language}.mjs`];
