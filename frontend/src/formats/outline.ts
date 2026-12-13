@@ -195,6 +195,8 @@ interface CodeSpec {
   /** Block openers that do not use braces (e.g. Objective-C @implementation). */
   scopeOpener?: RegExp;
   scopeCloser?: RegExp;
+  /** Overrides CONTROL_KEYWORDS when a language reuses a control word as a declaration. */
+  controlKeywords?: RegExp;
 }
 
 const CONTROL_KEYWORDS =
@@ -235,7 +237,7 @@ function symbolByKeyword(keyword: string | undefined, fallback: OutlineSymbol): 
 /** Languages whose declarations nest through braces rather than indentation. */
 const BRACE_SCOPED_CODE = new Set([
   "cpp", "java", "csharp", "javascript", "go", "rust", "php",
-  "kotlin", "swift", "scala", "dart", "objectivec",
+  "kotlin", "swift", "scala", "dart", "objectivec", "yang",
 ]);
 
 /** Net brace change on a line, ignoring braces inside strings and comments. */
@@ -298,7 +300,8 @@ function codeOutline(source: string, spec: CodeSpec, format: string): OutlineIte
     const itemDepth = scopes.length;
     const insideType = scopes.some((kind) => kind !== null && TYPE_SCOPES.has(kind));
     let declared: OutlineSymbol | null = null;
-    if (!CONTROL_KEYWORDS.test(line)) {
+    const controlKeywords = spec.controlKeywords ?? CONTROL_KEYWORDS;
+    if (!controlKeywords.test(line)) {
       for (const rule of spec.rules) {
         const match = rule.pattern.exec(line);
         if (!match) continue;
@@ -664,6 +667,32 @@ const CODE_SPECS: Record<string, CodeSpec> = {
         pattern: /^DROP\s+(?:TABLE|VIEW)\s+(?:IF\s+EXISTS\s+)?["`[]?([\w.]+)/i,
         level: 1,
         symbol: (m) => (/^DROP\s+VIEW/i.test(m[0]) ? "视图" : "表"),
+      },
+    ],
+  },
+  yang: {
+    lineComment: ["//"],
+    blockComment: ["/*", "*/"],
+    // YANG reuses "case" as a named data node, so the generic control-word
+    // filter must not swallow it.
+    controlKeywords:
+      /^(?:when|must|if-feature|config|mandatory|status|description|reference|ordered-by|min-elements|max-elements|require-instance)\b/,
+    rules: [
+      { pattern: /^(?:module|submodule)\s+([\w.-]+)/, level: 1, symbol: "模块" },
+      { pattern: /^container\s+([\w.-]+)/, level: 1, symbol: "命名空间" },
+      { pattern: /^list\s+([\w.-]+)/, level: 1, symbol: "类" },
+      { pattern: /^leaf-list\s+([\w.-]+)/, level: 1, symbol: "键" },
+      { pattern: /^leaf\s+([\w.-]+)/, level: 1, symbol: "键" },
+      { pattern: /^grouping\s+([\w.-]+)/, level: 1, symbol: "混入" },
+      { pattern: /^typedef\s+([\w.-]+)/, level: 1, symbol: "类型别名" },
+      { pattern: /^(?:rpc|action|notification)\s+([\w.-]+)/, level: 1, symbol: "函数" },
+      { pattern: /^(?:choice|case)\s+([\w.-]+)/, level: 1, symbol: "枚举" },
+      { pattern: /^identity\s+([\w.-]+)/, level: 1, symbol: "接口" },
+      { pattern: /^feature\s+([\w.-]+)/, level: 1, symbol: "特质" },
+      {
+        pattern: /^(?:extension|augment|deviation)\s+["']?([^\s{;"']+)["']?/,
+        level: 1,
+        symbol: "扩展",
       },
     ],
   },

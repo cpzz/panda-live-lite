@@ -22,6 +22,7 @@ describe("outline format detection", () => {
     expect(outlineFormatForPath("page.mdx")).toBe("markdown");
     expect(outlineFormatForPath("a.ts")).toBe("javascript");
     expect(outlineFormatForPath("a.tsx")).toBe("javascript");
+    expect(outlineFormatForPath("model.yang")).toBe("yang");
   });
 
   it("rejects formats without a structural extractor", () => {
@@ -121,6 +122,94 @@ describe("source outline extraction", () => {
     const mermaid = buildOutline("flowchart TD\n subgraph A\n B-->C\n end", "mermaid");
     expect(mermaid[0]?.symbol).toBe("图");
     expect(mermaid[1]?.symbol).toBe("子图");
+  });
+
+  it("derives YANG nesting from brace scopes and keeps named case nodes", () => {
+    const items = buildOutline(
+      [
+        "module example {",
+        "  namespace \"urn:example\";",
+        "  container server {",
+        "    list user {",
+        "      leaf name { type string; }",
+        "    }",
+        "    leaf enabled { type boolean; }",
+        "  }",
+        "  choice mode {",
+        "    case fast {",
+        "      leaf rate { type uint32; }",
+        "    }",
+        "    case slow {",
+        "      leaf retries { type uint8; }",
+        "    }",
+        "  }",
+        "  grouping common {",
+        "    leaf-list tags { type string; }",
+        "  }",
+        "  typedef percent { type uint8; }",
+        "  rpc reset {",
+        "    input {",
+        "      leaf force { type boolean; }",
+        "    }",
+        "  }",
+        "  notification alarm {",
+        "    leaf severity { type string; }",
+        "  }",
+        "  augment \"/server\" {",
+        "    leaf extra { type string; }",
+        "  }",
+        "}",
+      ].join("\n"),
+      "yang",
+    );
+    expect(items.map((item) => item.text)).toEqual([
+      "example",
+      "server",
+      "user",
+      "name",
+      "enabled",
+      "mode",
+      "fast",
+      "rate",
+      "slow",
+      "retries",
+      "common",
+      "tags",
+      "percent",
+      "reset",
+      "force",
+      "alarm",
+      "severity",
+      "/server",
+      "extra",
+    ]);
+    expect(items.map((item) => item.level)).toEqual([
+      1, 2, 3, 4, 3, 2, 3, 4, 3, 4, 2, 3, 2, 2, 4, 2, 3, 2, 3,
+    ]);
+    expect(items.map((item) => item.symbol)).toEqual([
+      "模块",
+      "命名空间",
+      "类",
+      "键",
+      "键",
+      "枚举",
+      "枚举",
+      "键",
+      "枚举",
+      "键",
+      "混入",
+      "键",
+      "类型别名",
+      "函数",
+      "键",
+      "函数",
+      "键",
+      "扩展",
+      "键",
+    ]);
+    expect(items.map((item) => item.line)).toEqual([
+      1, 3, 4, 5, 7, 9, 10, 11, 13, 14, 17, 18, 20, 21, 23, 26, 27, 29, 30,
+    ]);
   });
 
   it("returns an empty outline for unsupported formats", () => {
