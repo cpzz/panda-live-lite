@@ -192,6 +192,9 @@ interface CodeSpec {
   rules: LineRule[];
   lineComment?: string[];
   blockComment?: readonly [string, string];
+  /** Block openers that do not use braces (e.g. Objective-C @implementation). */
+  scopeOpener?: RegExp;
+  scopeCloser?: RegExp;
 }
 
 const CONTROL_KEYWORDS =
@@ -229,8 +232,52 @@ function symbolByKeyword(keyword: string | undefined, fallback: OutlineSymbol): 
   return (keyword && map[keyword]) || fallback;
 }
 
-function codeOutline(source: string, spec: CodeSpec): OutlineItem[] {
+/** Languages whose declarations nest through braces rather than indentation. */
+const BRACE_SCOPED_CODE = new Set([
+  "cpp", "java", "csharp", "javascript", "go", "rust", "php",
+  "kotlin", "swift", "scala", "dart", "objectivec",
+]);
+
+/** Net brace change on a line, ignoring braces inside strings and comments. */
+function braceDelta(line: string): number {
+  let delta = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    const next = line[index + 1];
+    if (quote) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      const close = line.indexOf("*/", index + 2);
+      if (close < 0) break;
+      index = close + 1;
+      continue;
+    }
+    if (char === "/" && next === "/") break;
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "{") delta += 1;
+    else if (char === "}") delta -= 1;
+  }
+  return delta;
+}
+
+/** Symbols whose body turns a nested function into a method. */
+const TYPE_SCOPES = new Set<OutlineSymbol>([
+  "类", "结构体", "接口", "枚举", "特质", "实现", "协议", "单例对象", "记录", "注解",
+]);
+
+function codeOutline(source: string, spec: CodeSpec, format: string): OutlineItem[] {
   const items: OutlineItem[] = [];
+  const braceScoped = BRACE_SCOPED_CODE.has(format);
+  // One entry per open block, recording the syntax kind that opened it.
+  // Null marks anonymous scopes (control flow, initializers, lambdas).
+  const scopes: Array<OutlineSymbol | null> = [];
   let inBlock = false;
   for (const [lineIndex, raw] of source.split(/\r?\n/).entries()) {
     const line = raw.trim();
@@ -247,26 +294,50 @@ function codeOutline(source: string, spec: CodeSpec): OutlineItem[] {
       }
     }
     if (spec.lineComment?.some((prefix) => line.startsWith(prefix))) continue;
-    if (CONTROL_KEYWORDS.test(line)) continue;
-    for (const rule of spec.rules) {
-      const match = rule.pattern.exec(line);
-      if (!match) continue;
-      const indent = indentOf(raw.replace(/\t/g, "    "));
-      const level = typeof rule.level === "function" ? rule.level(match, indent) : rule.level;
-      const symbol =
-        typeof rule.symbol === "function" ? rule.symbol(match, indent) : rule.symbol;
-      const text = (rule.name ? rule.name(match) : (match[1] ?? match[0])).trim();
-      if (text) {
-        items.push({
-          index: items.length,
-          level,
-          text,
-          line: lineIndex + 1,
-          kind: kindForSymbol(symbol),
-          symbol,
-        });
+
+    const itemDepth = scopes.length;
+    const insideType = scopes.some((kind) => kind !== null && TYPE_SCOPES.has(kind));
+    let declared: OutlineSymbol | null = null;
+    if (!CONTROL_KEYWORDS.test(line)) {
+      for (const rule of spec.rules) {
+        const match = rule.pattern.exec(line);
+        if (!match) continue;
+        const indent = indentOf(raw.replace(/\t/g, "    "));
+        const declLevel = typeof rule.level === "function" ? rule.level(match, indent) : rule.level;
+        const level = braceScoped ? Math.min(6, itemDepth + 1) : declLevel;
+        // In brace-scoped languages the enclosing syntax kind, not visual
+        // indentation, decides whether a function is a method.
+        const symbolIndent = braceScoped ? (insideType ? 1 : 0) : indent;
+        const symbol =
+          typeof rule.symbol === "function" ? rule.symbol(match, symbolIndent) : rule.symbol;
+        const text = (rule.name ? rule.name(match) : (match[1] ?? match[0])).trim();
+        if (text) {
+          items.push({
+            index: items.length,
+            level,
+            text,
+            line: lineIndex + 1,
+            kind: kindForSymbol(symbol),
+            symbol,
+          });
+          declared = symbol;
+        }
+        break;
       }
-      break;
+    }
+
+    // Apply scopes after emitting the declaration: the item belongs to the
+    // current level, while its braces open the child level.
+    const delta = braceDelta(line);
+    if (braceScoped && delta === 0 && spec.scopeOpener?.test(line)) scopes.push(declared);
+    else if (braceScoped && spec.scopeCloser?.test(line)) {
+      for (let count = 0; count < 1 + delta && scopes.length > 0; count += 1) scopes.pop();
+    } else if (braceScoped) {
+      if (delta < 0) {
+        for (let count = 0; count < -delta && scopes.length > 0; count += 1) scopes.pop();
+      } else if (delta > 0) {
+        for (let count = 0; count < delta; count += 1) scopes.push(declared);
+      }
     }
   }
   return items;
@@ -551,6 +622,8 @@ const CODE_SPECS: Record<string, CodeSpec> = {
   objectivec: {
     lineComment: ["//"],
     blockComment: ["/*", "*/"],
+    scopeOpener: /^@(?:interface|implementation|protocol)\b/,
+    scopeCloser: /^@end\b/,
     rules: [
       {
         pattern: /^@(interface|implementation|protocol)\s+([\w]+)/,
@@ -941,5 +1014,5 @@ export function buildOutline(source: string, format: string): OutlineItem[] {
   if (format === "mermaid") return mermaidOutline(source);
   if (format === "plantuml") return plantumlOutline(source);
   const spec = CODE_SPECS[format];
-  return spec ? codeOutline(source, spec) : [];
+  return spec ? codeOutline(source, spec, format) : [];
 }

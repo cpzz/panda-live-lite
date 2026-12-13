@@ -67,6 +67,39 @@ describe("source outline extraction", () => {
     );
     expect(items.map((item) => item.text)).toEqual(["Main", "run", "boot"]);
     expect(items.map((item) => item.symbol)).toEqual(["类", "方法", "函数"]);
+    expect(items.map((item) => item.level)).toEqual([1, 2, 1]);
+  });
+
+  it("derives C++ nesting from brace scopes, not declaration order", () => {
+    const items = buildOutline(
+      [
+        "namespace app {",
+        "class Service {",
+        "  void run();",
+        "};",
+        "void freeFn();",
+        "}",
+      ].join("\n"),
+      "cpp",
+    );
+    expect(items.map((item) => item.text)).toEqual(["app", "Service", "run", "freeFn"]);
+    expect(items.map((item) => item.level)).toEqual([1, 2, 3, 2]);
+    expect(items.map((item) => item.symbol)).toEqual(["命名空间", "类", "方法", "函数"]);
+  });
+
+  it("uses block scopes for Objective-C declarations without braces", () => {
+    const items = buildOutline(
+      [
+        "@interface Foo : NSObject",
+        "- (void)setup;",
+        "@end",
+        "@implementation Foo",
+        "- (void)setup {}",
+        "@end",
+      ].join("\n"),
+      "objectivec",
+    );
+    expect(items.map((item) => item.level)).toEqual([1, 2, 1, 2]);
   });
 
   it("extracts JSON keys, TOML sections and CSS selectors", () => {

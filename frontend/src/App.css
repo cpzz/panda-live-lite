@@ -371,62 +371,45 @@ button {
   min-height: 0;
 }
 
-.outline-list,
-.outline-groups {
+.outline-list {
   flex: 1;
   min-width: 0;
   min-height: 0;
   margin: 0;
   padding: 3px 0 8px;
   overflow: auto;
+}
+
+.outline-tree {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
-.outline-group + .outline-group {
-  margin-top: 8px;
-}
-
-.outline-group-header {
+.outline-node-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  width: 100%;
-  min-height: 24px;
-  padding: 3px 8px 3px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
+  min-width: 0;
 }
 
-.outline-group-header:hover {
-  background: var(--surface-hover);
-  color: var(--fg);
-}
-
-.outline-group-chevron {
-  flex: 0 0 auto;
+.outline-node-toggle,
+.outline-node-spacer {
+  flex: 0 0 18px;
   box-sizing: border-box;
   width: 18px;
   height: 18px;
   padding: 2px;
 }
 
-.outline-group-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.outline-node-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-.outline-group-count {
-  flex: 0 0 auto;
-  opacity: 0.7;
+.outline-node-toggle:hover {
+  color: var(--fg);
 }
 
 .outline-toolbar {
@@ -461,11 +444,10 @@ button {
 
 .outline-item {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 5px;
-  width: 100%;
   min-width: 0;
-  max-width: 100%;
   min-height: 24px;
   padding: 2px 8px;
   overflow: hidden;
