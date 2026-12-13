@@ -37,9 +37,9 @@ import {
   type TabDropPosition,
 } from "./app/TabBar";
 import { ViewerDialog } from "./app/ViewerDialog";
+import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
-import type { OutlineItem } from "./services/outline";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
@@ -282,9 +282,40 @@ function Main() {
     },
     [previewAvailable, activePath],
   );
+
+  const jumpToOutline = (item: OutlineItem): void => {
+    if (!activePath) return;
+    if (mode === "source" || mode === "split") {
+      sourcePaneRef.current?.revealLineAtRatio(item.line, 1 / 3);
+      return;
+    }
+    // Preview: rendered headings can be located by their outline ordinal.
+    // Formats without a heading DOM (code, data, diagrams) fall back to source.
+    const headings = workspaceRef.current?.querySelectorAll<HTMLElement>(
+      ".preview-pane:not([hidden]) .markdown-body :is(h1, h2, h3, h4, h5, h6)",
+    );
+    if (headings && headings[item.index]) {
+      jumpToActiveHeading(item.index);
+      return;
+    }
+    changeMode("source");
+    window.setTimeout(() => sourcePaneRef.current?.revealLineAtRatio(item.line, 1 / 3), 0);
+  };
+
+  // Rebuild the outline from source text, debounced. Any format with a declared
+  // extractor gets an outline; unsupported or binary formats clear it.
+  const outlineFormat = useMemo(
+    () => (activePath ? outlineFormatForPath(activePath) : null),
+    [activePath],
+  );
   useEffect(() => {
-    if (!previewAvailable || activePreviewTarget?.kind !== "markdown") setOutline([]);
-  }, [previewAvailable, activePreviewTarget, activePath]);
+    if (!activePath || !outlineFormat || gitEnabled) {
+      setOutline([]);
+      return;
+    }
+    const timer = setTimeout(() => setOutline(buildOutline(activeContent, outlineFormat)), 200);
+    return () => clearTimeout(timer);
+  }, [activePath, activeContent, outlineFormat, gitEnabled]);
 
   const displayDocuments = useMemo(
     () => documents.map((document) => ({ ...document, dirty: isDirty(docStates.get(document.path)) })),
@@ -1478,7 +1509,7 @@ function Main() {
             onNewDocument={openNewDocument}
             onAddRoot={() => void pickRoot()}
             onRemoveRoot={(path) => void removeRoot(path)}
-            onSelectHeading={jumpToActiveHeading}
+            onSelectHeading={jumpToOutline}
             refreshToken={treeRefreshToken}
           />
         )}
@@ -1564,7 +1595,6 @@ function Main() {
               hidden={mode === "source" || gitEnabled}
               onFindDismiss={() => {}}
               onOpenLocalFile={onOpenLocalFile}
-              onOutlineChange={setOutline}
               zoom={standaloneZoom}
               pageZoom={pageZoom}
               recent={recent}

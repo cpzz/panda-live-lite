@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { renderMarkdownToHtml } from "../../src/formats/markdown/preview";
-import { extractOutline } from "../../src/services/outline";
 
 describe("Markdown preview pipeline", () => {
   it("renders headings with slug anchors", async () => {
     const html = await renderMarkdownToHtml("# Lite Title\n\n## Math & Symbols\n");
 
     expect(html).toContain('id="lite-title"');
-    expect(extractOutline(html)).toEqual([
-      { id: "lite-title", title: "Lite Title", level: 1 },
-      { id: "math-symbols", title: "Math & Symbols", level: 2 },
-    ]);
+    expect(html).toContain("<h1");
+    expect(html).toContain('id="math-symbols"');
+    expect(html).toContain("<h2");
   });
 
   it("renders KaTeX math and GFM tables", async () => {

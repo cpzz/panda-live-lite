@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import type { OutlineItem } from "../services/outline";
+import type { OutlineItem } from "../formats/outline";
 import type { PandaBridge } from "../shared/bridge";
 import { FileTree } from "./FileTree";
 import { Icon } from "./icons";
@@ -19,7 +19,7 @@ interface SidebarProps {
   onNewDocument(): void;
   onAddRoot(): void;
   onRemoveRoot(path: string): void;
-  onSelectHeading(id: string): void;
+  onSelectHeading(item: OutlineItem): void;
   refreshToken: number;
 }
 

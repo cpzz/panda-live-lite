@@ -22,7 +22,6 @@ import { renderMarkdownToHtml } from "../../src/formats/markdown/preview";
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
-let outlineCalls = 0;
 
 const documents = [
   { path: "C:\\docs\\a.md", name: "a.md" },
@@ -41,9 +40,6 @@ function props(activePath: string, content: string, openDocuments = documents) {
     hidden: false,
     onFindDismiss: () => {},
     onOpenLocalFile: () => {},
-    onOutlineChange: () => {
-      outlineCalls += 1;
-    },
   };
 }
 
@@ -79,7 +75,6 @@ function scrollTo(element: HTMLElement, top: number): void {
 }
 
 beforeEach(() => {
-  outlineCalls = 0;
   Element.prototype.scrollIntoView = vi.fn();
 });
 

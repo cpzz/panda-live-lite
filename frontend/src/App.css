@@ -363,31 +363,137 @@ button {
   flex: 0 0 auto;
 }
 
+.outline-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.outline-list,
+.outline-groups {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 3px 0 8px;
+  overflow: auto;
+  list-style: none;
+}
+
+.outline-group + .outline-group {
+  margin-top: 8px;
+}
+
+.outline-group-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 24px;
+  padding: 3px 8px 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.outline-group-header:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.outline-group-chevron {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+}
+
+.outline-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-group-count {
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.outline-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.outline-group-select {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.outline-group-select:hover,
+.outline-group-select:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
 .outline-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  min-height: 26px;
-  padding-right: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
   overflow: hidden;
   border: 0;
   background: none;
+  color: var(--fg);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.outline-item-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.outline-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .outline-item:hover {
   background: var(--surface-hover);
-}
-
-.outline-level {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  font-family: var(--font-mono);
+  color: var(--accent);
 }
 
 /* Workspace: one shared tab strip and mode bar above the source/preview panes. */

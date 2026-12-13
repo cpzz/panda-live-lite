@@ -378,6 +378,97 @@ export function FileTypeIcon({
   );
 }
 
+/** Concrete outline syntax type → icon letter, e.g. class → C, function → F. */
+const OUTLINE_SYMBOL_LETTERS: Record<string, string> = {
+  标题: "H",
+  类: "C",
+  结构体: "S",
+  接口: "I",
+  枚举: "E",
+  命名空间: "N",
+  模块: "M",
+  包: "P",
+  特质: "T",
+  实现: "I",
+  类型别名: "T",
+  记录: "R",
+  混入: "X",
+  协议: "P",
+  扩展: "X",
+  注解: "A",
+  单例对象: "O",
+  函数: "F",
+  方法: "M",
+  构造函数: "C",
+  子程序: "S",
+  键: "K",
+  节: "S",
+  标签: "T",
+  选择器: "S",
+  "@ 规则": "R",
+  表: "T",
+  视图: "V",
+  索引: "I",
+  存储过程: "P",
+  触发器: "T",
+  数据库: "D",
+  序列: "Q",
+  图: "G",
+  子图: "G",
+  参与者: "A",
+  图标题: "T",
+};
+
+/**
+ * Lucide document icon with a syntax-type letter, matching FileTypeIcon's
+ * outline and stroke convention so outline rows read as part of the same set.
+ */
+export function OutlineSymbolIcon({
+  symbol,
+  size = 14,
+  className,
+}: {
+  symbol: string;
+  size?: number;
+  className?: string;
+}) {
+  const letter = OUTLINE_SYMBOL_LETTERS[symbol] ?? "";
+  const classes = ["file-type-icon"];
+  if (className) classes.push(className);
+  return (
+    <svg
+      className={classes.join(" ")}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      {letter && (
+        <text
+          x={11.5}
+          y={16.5}
+          textAnchor="middle"
+          fontFamily="system-ui, sans-serif"
+          fontSize={6}
+          fontWeight={700}
+          stroke="none"
+          fill="currentColor"
+        >
+          {letter}
+        </text>
+      )}
+    </svg>
+  );
+}
+
 /** Panda mark based on panda-live's build/icon.svg with a Lite badge. */
 export function PandaMark({ size = 18, className }: { size?: number; className?: string }) {
   return (

@@ -3,7 +3,6 @@ import { renderMarkdownToHtml } from "../formats/markdown/preview";
 import { t } from "../i18n";
 import { renderStandalonePreview } from "../render/standalone-preview";
 import { createTexRenderOptions } from "../render/tex/resources";
-import { extractOutline, type OutlineItem } from "../services/outline";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import type { PreviewTarget } from "../shared/preview-kind";
 import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
@@ -29,7 +28,6 @@ interface PreviewPaneProps {
   hidden: boolean;
   onFindDismiss(): void;
   onOpenLocalFile(href: string, fromPath: string): void;
-  onOutlineChange(items: OutlineItem[]): void;
   /** Supplied by App for non-Markdown standalone previews. */
   zoom?: StandaloneZoomController;
   /** Supplied by App for Markdown/HTML/image page-wide zoom. */
@@ -56,7 +54,6 @@ export function PreviewPane({
   hidden,
   onFindDismiss,
   onOpenLocalFile,
-  onOutlineChange,
   zoom,
   pageZoom,
   recent = [],
@@ -108,7 +105,6 @@ export function PreviewPane({
       setHtml("");
       setRendering(false);
       setRenderError("");
-      onOutlineChange([]);
       return;
     }
     // Clear the previous document's output immediately so a new file never
@@ -137,9 +133,6 @@ export function PreviewPane({
         setHtml(output);
         setRendering(false);
         setRenderError("");
-        onOutlineChange(
-          previewTarget?.kind === "markdown" || !previewTarget ? extractOutline(output) : [],
-        );
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -158,7 +151,6 @@ export function PreviewPane({
     renderTheme,
     isHtml,
     isImage,
-    onOutlineChange,
   ]);
 
   useEffect(() => {
@@ -257,10 +249,13 @@ export function PreviewPane({
     }
   }, [documents]);
 
-  const jumpToHeading = (id: string): void => {
+  const jumpToHeading = (index: number): void => {
     const host = previewRef.current;
     if (!host) return;
-    const target = [...host.querySelectorAll<HTMLElement>("[id]")].find((element) => element.id === id);
+    const headings = host.querySelectorAll<HTMLElement>(
+      ".markdown-body :is(h1, h2, h3, h4, h5, h6)",
+    );
+    const target = headings[index];
     if (!target) return;
     target.scrollIntoView({ block: "start", behavior: "smooth" });
     target.classList.add("anchor-target");
@@ -270,8 +265,8 @@ export function PreviewPane({
   // Expose heading navigation to the outline tab through a small custom event.
   useEffect(() => {
     const listener = (event: Event): void => {
-      const id = (event as CustomEvent<string>).detail;
-      if (id) jumpToHeading(id);
+      const index = (event as CustomEvent<number>).detail;
+      if (typeof index === "number" && index >= 0) jumpToHeading(index);
     };
     window.addEventListener("panda:jump-heading", listener);
     return () => window.removeEventListener("panda:jump-heading", listener);
@@ -374,7 +369,7 @@ export function PreviewPane({
   );
 }
 
-/** Helper used by the sidebar outline to jump in the preview pane. */
-export function jumpToActiveHeading(id: string): void {
-  window.dispatchEvent(new CustomEvent("panda:jump-heading", { detail: id }));
+/** Helper used by the sidebar outline to jump to the nth heading in the preview. */
+export function jumpToActiveHeading(index: number): void {
+  window.dispatchEvent(new CustomEvent("panda:jump-heading", { detail: index }));
 }

@@ -48,7 +48,6 @@ function props(zoom: StandaloneZoomController) {
     hidden: false,
     onFindDismiss: () => {},
     onOpenLocalFile: () => {},
-    onOutlineChange: () => {},
     zoom,
   };
 }

@@ -45,7 +45,6 @@ function props(activePath: string, content: string) {
     hidden: false,
     onFindDismiss: () => {},
     onOpenLocalFile: () => {},
-    onOutlineChange: () => {},
   };
 }
 
