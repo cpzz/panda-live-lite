@@ -72,6 +72,14 @@
   --cm-tag: #800000;
   --cm-attr: #0451a5;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e7781' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* WYSIWYG diff decorations. */
+  --diff-add-bg: rgba(46, 160, 67, 0.15);
+  --diff-add-border: #2ea043;
+  --diff-del-bg: rgba(207, 34, 46, 0.12);
+  --diff-del-border: #cf222e;
+  --diff-del-fg: #cf222e;
+  --diff-change-border: #bf8700;
 }
 
 :root[data-theme="dark"] {
@@ -127,6 +135,14 @@
   --cm-tag: #569cd6;
   --cm-attr: #9cdcfe;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* WYSIWYG diff decorations. */
+  --diff-add-bg: rgba(63, 185, 80, 0.18);
+  --diff-add-border: #3fb950;
+  --diff-del-bg: rgba(248, 81, 73, 0.16);
+  --diff-del-border: #f85149;
+  --diff-del-fg: #f85149;
+  --diff-change-border: #d29922;
 }
 
 :root[data-theme^="glass"] {
@@ -184,6 +200,14 @@
   --cm-tag: #fb7185;
   --cm-attr: #93c5fd;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* WYSIWYG diff decorations. */
+  --diff-add-bg: rgba(63, 185, 80, 0.18);
+  --diff-add-border: #3fb950;
+  --diff-del-bg: rgba(248, 81, 73, 0.16);
+  --diff-del-border: #f85149;
+  --diff-del-fg: #f85149;
+  --diff-change-border: #d29922;
 }
 
 :root:is([data-theme="glass-light-blue"], [data-theme="glass-mint"], [data-theme="glass-wheat"]) {

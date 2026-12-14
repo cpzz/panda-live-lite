@@ -75,12 +75,13 @@ describe("ModeBar", () => {
     const element = mount(<ModeBar mode="preview" onModeChange={onModeChange} />);
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "所见即所得",
       "预览模式",
       "编辑模式",
       "分栏模式",
     ]);
-    expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
-    act(() => buttons[2]!.click());
+    expect(buttons[1]?.getAttribute("aria-pressed")).toBe("true");
+    act(() => buttons[3]!.click());
     expect(onModeChange).toHaveBeenCalledWith("split");
   });
 
@@ -90,15 +91,15 @@ describe("ModeBar", () => {
       <ModeBar mode="source" onModeChange={onModeChange} previewAvailable={false} />,
     );
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
-    expect(buttons.map((button) => button.disabled)).toEqual([true, false, true]);
-    expect(buttons[0]?.getAttribute("title")).toBe("此文件类型不支持预览");
-    act(() => buttons[0]!.click());
+    expect(buttons.map((button) => button.disabled)).toEqual([false, true, false, true]);
+    expect(buttons[1]?.getAttribute("title")).toBe("此文件类型不支持预览");
+    act(() => buttons[1]!.click());
     expect(onModeChange).not.toHaveBeenCalled();
   });
 
   it("contains only the view mode group", () => {
     const element = mount(<ModeBar mode="source" onModeChange={() => {}} />);
-    expect(element.querySelectorAll("button")).toHaveLength(3);
+    expect(element.querySelectorAll("button")).toHaveLength(4);
     expect(element.querySelector(".mode-save")).toBeNull();
     expect(element.querySelector(".mode-bar-divider")).toBeNull();
   });

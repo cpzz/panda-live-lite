@@ -22,6 +22,13 @@ function bridgeWith(overrides: Partial<PandaBridge> = {}): PandaBridge {
       openDirectory: vi.fn(async () => ""),
       selectGitExecutable: vi.fn(async () => ""),
       readText: vi.fn(async () => ""),
+      readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
+      readBase64: vi.fn(async () => ({ mime: "image/png", data: "" })),
+      saveImage: vi.fn(async () => ({ path: "assets/pic.png" })),
+      readDocument: vi.fn(async () => ({
+        content: "", hash: "", eol: "lf", bom: false, encoding: "utf8",
+        readOnly: false, size: 0, modifiedAt: 0,
+      })),
       stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
       listDirectory: vi.fn(async () => []),
       classifyDroppedPaths: vi.fn(async () => []),
@@ -233,6 +240,8 @@ describe("Lite session store", () => {
           return `# ${path}`;
         }),
         readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
+        readBase64: vi.fn(async () => ({ mime: "image/png", data: "" })),
+        saveImage: vi.fn(async () => ({ path: "assets/pic.png" })),
         stat: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
         listDirectory: vi.fn(async (path: string) => {
           if (path === "D:\\gone") throw new Error("missing");
@@ -281,6 +290,8 @@ describe("Lite session store", () => {
       selectGitExecutable: vi.fn(async () => ""),
         readText,
         readImage: vi.fn(async () => ({ mime: "image/png", data: "" })),
+        readBase64: vi.fn(async () => ({ mime: "image/png", data: "" })),
+        saveImage: vi.fn(async () => ({ path: "assets/pic.png" })),
         readDocument: vi.fn(async () => ({
           content: "",
           hash: "hash",

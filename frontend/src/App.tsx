@@ -33,6 +33,7 @@ import { PreviewPane, jumpToActiveHeading } from "./app/PreviewPane";
 import { SettingsDialog } from "./app/SettingsDialog";
 import { Sidebar, type SidebarTab } from "./app/Sidebar";
 import { SourcePane, type SourcePaneHandle } from "./app/SourcePane";
+import { WysiwygPane } from "./app/WysiwygPane";
 import { StatusBar } from "./app/StatusBar";
 import { initialDiffViewForPath, useGitDiff, type DocDiffState } from "./app/useGitDiff";
 import { usePageZoom } from "./app/usePageZoom";
@@ -48,6 +49,7 @@ import { ViewerDialog } from "./app/ViewerDialog";
 import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
 import { t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
+import type { SearchMode } from "./services/search";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
@@ -180,6 +182,8 @@ function Main() {
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [reloadTokens, setReloadTokens] = useState<Map<string, number>>(new Map());
   const [findToken, setFindToken] = useState(0);
+  const [findMode, setFindMode] = useState<SearchMode>("find");
+  const [wysiwygJump, setWysiwygJump] = useState<{ index: number; token: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newDocRequest, setNewDocRequest] = useState<NewDocumentRequest | null>(null);
   const [treeRefreshToken, setTreeRefreshToken] = useState(0);
@@ -218,9 +222,14 @@ function Main() {
     [activePath],
   );
   const previewAvailable = !activePath || activePreviewTarget !== null;
+  const wysiwygAvailable = activePreviewTarget?.kind === "markdown";
   const activeLanguage = useMemo(() => editorLanguageForPath(activePath), [activePath]);
   const storedMode = viewModeForPath(modeByPath, activePath);
-  const mode = previewAvailable ? storedMode : "source";
+  const mode = !previewAvailable
+    ? "source"
+    : storedMode === "wysiwyg" && !wysiwygAvailable
+      ? "preview"
+      : storedMode;
   const standaloneZoomKey = activePath
     ? `${documentPathKey(activePath)}:${activePreviewTarget?.kind ?? "none"}:${
         activePreviewTarget?.kind === "diagram" ? activePreviewTarget.diagram : ""
@@ -234,10 +243,10 @@ function Main() {
   );
   const standaloneZoom = useStandaloneZoom(
     standaloneZoomKey,
-    standalonePreviewActive && mode !== "source",
+    standalonePreviewActive && mode !== "source" && mode !== "wysiwyg",
   );
   const pageZoomKey = activePath ? `${documentPathKey(activePath)}:${activePreviewTarget?.kind ?? "none"}` : "none";
-  const pageZoom = usePageZoom(pageZoomKey, Boolean(pageKind) && mode !== "source");
+  const pageZoom = usePageZoom(pageZoomKey, Boolean(pageKind) && mode !== "source" && mode !== "wysiwyg");
   const activeGitState = activePath ? gitStates.get(documentPathKey(activePath)) : undefined;
   const gitEnabled = Boolean(activeGitState?.enabled && activePath && !isUntitledPath(activePath));
   const gitFlags = activeGitState?.flags ?? settings.git.flags;
@@ -288,7 +297,9 @@ function Main() {
   };
   const changeMode = useCallback(
     (next: ViewMode): void => {
-      if (!activePath || (!previewAvailable && next !== "source")) return;
+      if (!activePath) return;
+      if (!previewAvailable && next !== "source") return;
+      if (next === "wysiwyg" && !wysiwygAvailable) return;
       const key = documentPathKey(activePath);
       setGitStates((previous) => {
         const current = previous.get(key);
@@ -304,11 +315,15 @@ function Main() {
         return updated;
       });
     },
-    [previewAvailable, activePath],
+    [previewAvailable, wysiwygAvailable, activePath],
   );
 
   const jumpToOutline = (item: OutlineItem): void => {
     if (!activePath) return;
+    if (mode === "wysiwyg") {
+      setWysiwygJump({ index: item.index, token: Date.now() });
+      return;
+    }
     if (mode === "source" || mode === "split") {
       sourcePaneRef.current?.revealLineAtRatio(item.line, 1 / 3);
       return;
@@ -1030,12 +1045,18 @@ function Main() {
       if (key === "f" && !event.defaultPrevented) {
         event.preventDefault();
         if (mode === "preview") setFindToken((previous) => previous + 1);
-        else sourcePaneRef.current?.openSearch();
+        else if (mode === "wysiwyg") {
+          setFindMode("find");
+          setFindToken((previous) => previous + 1);
+        } else sourcePaneRef.current?.openSearch();
       }
       if (key === "h" && !event.defaultPrevented) {
         event.preventDefault();
         if (mode === "preview") setFindToken((previous) => previous + 1);
-        else sourcePaneRef.current?.openSearch(true);
+        else if (mode === "wysiwyg") {
+          setFindMode("replace");
+          setFindToken((previous) => previous + 1);
+        } else sourcePaneRef.current?.openSearch(true);
       }
       if (key === "d" && event.shiftKey) {
         event.preventDefault();
@@ -1617,6 +1638,7 @@ function Main() {
                         mode={mode}
                         onModeChange={changeMode}
                         previewAvailable={previewAvailable}
+                        wysiwygAvailable={wysiwygAvailable}
                       />
                     </>
                   ) : null
@@ -1644,6 +1666,42 @@ function Main() {
                 onFontZoom={handleFontZoom}
               />
             )}
+            {activeState && wysiwygAvailable && (
+              <WysiwygPane
+                key={`wysiwyg:${reloadTokens.get(activePath) ?? 0}`}
+                bridge={bridge}
+                document={{
+                  id: documentPathKey(activePath),
+                  revision: 0,
+                  path: activePath,
+                  content: activeContent,
+                  readOnly: activeState.readOnly,
+                  format: "markdown",
+                }}
+                hidden={mode !== "wysiwyg" || gitEnabled}
+                searchRequest={
+                  findToken > 0
+                    ? { mode: findMode, token: findToken, editorMode: "wysiwyg" }
+                    : null
+                }
+                jump={wysiwygJump}
+                onChange={(content) => {
+                  setDocStates((previous) => {
+                    const current = previous.get(activePath);
+                    if (!current || current.content === content) return previous;
+                    const next = new Map(previous);
+                    next.set(activePath, { ...current, content });
+                    return next;
+                  });
+                }}
+                onNotice={(message) => setError(message)}
+                onRequestDocumentPath={async () => {
+                  if (!isUntitledPath(activePath)) return activePath;
+                  const saved = await saveUntitledDocument(activePath);
+                  return saved ?? null;
+                }}
+              />
+            )}
             <SourcePane
               ref={sourcePaneRef}
               activePath={activePath}
@@ -1652,7 +1710,7 @@ function Main() {
               readOnly={activeState?.readOnly ?? true}
               settings={settings}
               reloadToken={reloadTokens.get(activePath) ?? 0}
-              hidden={mode === "preview" || gitEnabled}
+              hidden={mode === "preview" || mode === "wysiwyg" || gitEnabled}
               openPaths={documents.map((document) => document.path)}
               onChange={(content) => {
                 setDocStates((previous) => {
@@ -1679,7 +1737,7 @@ function Main() {
               mathSignature={mathSignature}
               findToken={findToken}
               annotateSource={mode === "split"}
-              hidden={mode === "source" || gitEnabled}
+              hidden={mode === "source" || mode === "wysiwyg" || gitEnabled}
               onFindDismiss={() => {}}
               onOpenLocalFile={onOpenLocalFile}
               zoom={standaloneZoom}

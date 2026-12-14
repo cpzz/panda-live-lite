@@ -591,8 +591,50 @@ body.resizing * {
 
 .source-pane[hidden],
 .preview-pane[hidden],
+.wysiwyg-wrap[hidden],
 .resizer[hidden] {
   display: none;
+}
+
+/* WYSIWYG editing surface: toolbar row plus the ProseMirror host. */
+.wysiwyg-wrap {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  position: relative;
+  min-width: 280px;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.wysiwyg-toolbar-slot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wysiwyg-toolbar {
+  position: relative;
+  z-index: 13;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wysiwyg-toolbar .block-toolbar {
+  position: static;
+  z-index: auto;
+  min-width: 100%;
+}
+
+.wysiwyg-host {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
 }
 
 .tab-dirty-dot {

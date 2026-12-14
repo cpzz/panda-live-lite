@@ -1,10 +1,24 @@
 import type { LanguagePreference } from "../shared/settings";
+import APP_EN from "./en/app.json";
+import COMMON_EN from "./en/common.json";
+import DIALOG_EN from "./en/dialogs.json";
+import ELECTRON_EN from "./en/electron.json";
+import PANEL_EN from "./en/panels.json";
+import SERVICE_EN from "./en/services.json";
 
 export type Locale = "zh" | "en";
 export type { LanguagePreference };
 
 /** Minimal English table for preview and workbench UI strings. */
 const EN: Record<string, string> = {
+  // Ported editor/toolbar strings from panda-live; Lite's own translations
+  // below take precedence where the two products use different wording.
+  ...COMMON_EN,
+  ...APP_EN,
+  ...PANEL_EN,
+  ...DIALOG_EN,
+  ...SERVICE_EN,
+  ...ELECTRON_EN,
   "页签 {0}": "Tab {0}",
   文档标签: "Document tabs",
   "向左滚动标签": "Scroll tabs left",
@@ -312,6 +326,7 @@ const EN: Record<string, string> = {
 
 /** Chinese is the source language; missing English falls back to Chinese. */
 let currentLocale: Locale = "zh";
+const localeListeners = new Set<() => void>();
 
 /** Preference → concrete locale; `system` follows the OS language (non-Chinese → English). */
 export function resolveLocale(
@@ -324,7 +339,15 @@ export function resolveLocale(
 }
 
 export function setLocale(locale: Locale): void {
+  if (currentLocale === locale) return;
   currentLocale = locale;
+  for (const listener of localeListeners) listener();
+}
+
+/** Subscribe to locale changes; returns an unsubscribe function. */
+export function onLocaleChange(listener: () => void): () => void {
+  localeListeners.add(listener);
+  return () => localeListeners.delete(listener);
 }
 
 export function getLocale(): Locale {

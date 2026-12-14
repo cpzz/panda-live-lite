@@ -30,7 +30,7 @@ describe("Lite settings schema", () => {
       "showLineNumbers",
       "tabSize",
     ]);
-    expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["singleDollar"]);
+    expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["macros", "singleDollar"]);
     expect(Object.keys(DEFAULT_SETTINGS.git).sort()).toEqual([
       "baseline",
       "command",
@@ -91,7 +91,7 @@ describe("Lite settings schema", () => {
     expect(merged.editor.tabSize).toBe(8);
     expect(merged.editor.insertSpaces).toBe(true);
     expect(merged.editor.eol).toBe("preserve");
-    expect("macros" in merged.math).toBe(false);
+    expect(merged.math.macros).toBe("legacy macro");
     expect(merged.math.singleDollar).toBe(true);
     expect(merged.privacy.logLevel).toBe("info");
   });

@@ -1,0 +1,322 @@
+/* WYSIWYG editor overlay styles ported from panda-live. */
+
+/* Custom tooltip with delayed reveal; also triggered by keyboard focus, replacing native title. */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  z-index: 80;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 120ms ease;
+}
+
+[data-tip].tip-left::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after,
+[data-tip]:active::after {
+  opacity: 1;
+  transition-delay: 150ms;
+}
+
+/* Themed select: custom dropdown replacing the native select, fixing arrow and menu positioning. */
+.native-themed-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The trigger inherits the native select background chevron; remove it so only the inner chevron shows. */
+.native-themed-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  background-image: none !important;
+}
+
+.native-themed-select > select[hidden] {
+  display: none;
+}
+
+.themed-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pin the chevron to the right edge instead of relying on flex spacing, which
+   is defeated by the inherited select padding-right. */
+.themed-select-chevron {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.themed-select-menu {
+  position: fixed;
+  z-index: 1000;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+}
+
+.themed-select-option {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.themed-select-option:hover,
+.themed-select-option.active {
+  background: var(--accent-soft);
+}
+
+.themed-select-option.selected {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* Block toolbar: one grouped row, matching the workbench control style. */
+.block-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 100%;
+}
+
+.block-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.block-toolbar-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  margin: 0 7px;
+  background: var(--border-strong);
+}
+
+.block-toolbar-select {
+  height: 26px;
+  min-width: 104px;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background-color: var(--surface);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.block-toolbar-select:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.block-toolbar-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.block-toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.block-toolbar-button:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+
+.block-toolbar-button:active:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.block-toolbar-button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.block-toolbar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.block-toolbar-button:focus-visible,
+.block-toolbar-select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.input-popover {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.input-popover[hidden] {
+  display: none;
+}
+
+.input-popover-label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.input-popover-input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.input-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.slash-menu {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  max-height: 280px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.slash-menu[hidden] {
+  display: none;
+}
+
+.slash-menu-item {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash-menu-item:hover,
+.slash-menu-item.active {
+  background: var(--surface-hover);
+}
+
+.table-toolbar[hidden] {
+  display: none;
+}
+
+.table-toolbar-button {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.table-toolbar-button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* WYSIWYG diff decorations. */
+.prose-editor .pm-diff-add {
+  border-radius: 3px;
+  background: var(--diff-add-bg);
+  box-shadow: inset 3px 0 var(--diff-add-border);
+}
+
+.prose-editor .pm-diff-change {
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 3px 0 var(--diff-change-border);
+}
+
+.prose-editor .pm-diff-code-add {
+  border-radius: 2px;
+  background: var(--diff-add-bg);
+  box-shadow: inset 2px 0 var(--diff-add-border);
+}
+
+.prose-editor .pm-diff-code-del {
+  display: block;
+  background: var(--diff-del-bg);
+  box-shadow: inset 2px 0 var(--diff-del-border);
+  color: var(--diff-del-fg);
+  text-decoration: line-through;
+}

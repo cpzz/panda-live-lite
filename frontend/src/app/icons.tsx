@@ -288,6 +288,29 @@ const ICONS = {
       <path d="m9 14-4 4 4 4" />
     </>
   ),
+  replace: (
+    <>
+      <path d="M14 4h6v6" />
+      <path d="m20 4-7.5 7.5a2.12 2.12 0 0 0 0 3" />
+      <path d="m14 14-3 3H4" />
+      <path d="m7 14-3 3 3 3" />
+    </>
+  ),
+  "replace-all": (
+    <>
+      <path d="M14 4h6v6" />
+      <path d="m20 4-7.5 7.5a2.12 2.12 0 0 0 0 3" />
+      <path d="m14 14-3 3H4" />
+      <path d="m7 14-3 3 3 3" />
+      <path d="M14 20h6" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      <path d="m15 5 4 4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

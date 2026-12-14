@@ -107,6 +107,8 @@ export interface Settings {
     eol: SaveEol;
   };
   math: {
+    /** KaTeX macros, one `\command = definition` per line. */
+    macros: string;
     /** Parse `$...$` single-dollar inline math; off means only `$$...$$` and `\(...\)`. */
     singleDollar: boolean;
   };
@@ -123,7 +125,7 @@ export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   appearance: { theme: "light", fontSize: 15, markdownImageMaxWidth: 50, language: "zh" },
   editor: { tabSize: 2, insertSpaces: true, showLineNumbers: true, eol: "preserve" },
-  math: { singleDollar: true },
+  math: { macros: "\\Pr = \\operatorname{Pr}", singleDollar: true },
   git: {
     command: "git",
     baseline: "auto",
@@ -201,6 +203,8 @@ export function mergeSettings(raw: unknown): Settings {
       eol: pickEnum(editor.eol, ["preserve", "lf", "crlf"] as const, DEFAULT_SETTINGS.editor.eol),
     },
     math: {
+      macros:
+        typeof math.macros === "string" ? math.macros : DEFAULT_SETTINGS.math.macros,
       singleDollar:
         typeof math.singleDollar === "boolean"
           ? math.singleDollar

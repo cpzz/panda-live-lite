@@ -24,6 +24,10 @@ export interface PandaBridge {
     readText(path: string): Promise<string>;
     /** Read an image as base64 for inline display; rejects non-image paths. */
     readImage(path: string): Promise<ImageFile>;
+    /** Read any file as base64 with extension-derived MIME (WYSIWYG image nodes). */
+    readBase64(path: string): Promise<ImageFile>;
+    /** Store a pasted/dropped image in the document's assets/ dir; returns a relative path. */
+    saveImage(request: SaveImageRequest): Promise<SaveImageResult>;
     /** Read a supported text file with the metadata needed to write it back unchanged. */
     readDocument(path: string): Promise<MarkdownDocument>;
     /** Write text back to disk; rejects with an E_FILE_CHANGED error on conflict. */
@@ -132,6 +136,29 @@ export interface ImageFile {
   data: string;
 }
 
+/** Image import request; data is encoded as base64 for the Wails binding. */
+export interface SaveImageRequest {
+  documentPath: string;
+  data: Uint8Array;
+  mime: string;
+  fileName?: string;
+}
+
+/** Document-relative path of a stored image, with POSIX separators. */
+export interface SaveImageResult {
+  path: string;
+}
+
+/** Encode bytes to base64 without relying on Node buffers. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 /** Loopback HTTP session for an HTML preview iframe. */
 export interface HtmlPreviewSession {
   id: string;
@@ -235,6 +262,16 @@ function createBridge(): PandaBridge {
       },
       readImage(path) {
         return goMain.ReadImageFile(path);
+      },
+      readBase64(path) {
+        return goMain.ReadBase64(path);
+      },
+      saveImage(request) {
+        return goMain.SaveImage(
+          request.documentPath,
+          request.mime,
+          bytesToBase64(request.data),
+        );
       },
       async stat(path) {
         try {

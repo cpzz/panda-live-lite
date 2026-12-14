@@ -1,7 +1,7 @@
 import { IframeSandboxPool } from "./pool";
 import { DiagramRenderService } from "./service";
 import type { DiagramTheme } from "./types";
-import { resolveTheme } from "../../services/theme";
+import { onThemeChange, resolveTheme } from "../../services/theme";
 
 let service: DiagramRenderService | null = null;
 let pool: IframeSandboxPool | null = null;
@@ -23,6 +23,11 @@ export function getDiagramService(): DiagramRenderService {
 /** Diagram theme follows the application theme. */
 export function currentDiagramTheme(): DiagramTheme {
   return resolveTheme();
+}
+
+/** Notify subscribers when the application theme changes so diagrams re-render. */
+export function onDiagramThemeChange(listener: (theme: DiagramTheme) => void): () => void {
+  return onThemeChange(listener);
 }
 
 /** Release sandbox iframes on app teardown. */
