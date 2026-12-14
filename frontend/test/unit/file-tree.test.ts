@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  detachedDocuments,
   parentDirectories,
   refreshPathsForRoot,
   relativePathToRoot,
+  type TreeDocument,
 } from "../../src/app/FileTree";
 
 describe("parentDirectories", () => {
@@ -52,6 +54,33 @@ describe("relativePathToRoot", () => {
 
   it("keeps the absolute path when the entry is outside the root", () => {
     expect(relativePathToRoot("/home/Notes", "/home/Other/doc.md")).toBe("/home/Other/doc.md");
+  });
+});
+
+describe("detachedDocuments", () => {
+  const documents: TreeDocument[] = [
+    { path: "D:\\ws\\in-root.md", name: "in-root.md" },
+    { path: "D:\\outside\\loose.md", name: "loose.md" },
+    { path: "untitled:/draft.md", name: "draft.md" },
+  ];
+
+  it("keeps untitled drafts and files outside every workspace root", () => {
+    expect(detachedDocuments(documents, ["D:\\ws"])).toEqual([
+      documents[1],
+      documents[2],
+    ]);
+  });
+
+  it("drops entries once their directory joins the workspace", () => {
+    expect(detachedDocuments(documents, ["D:\\ws", "D:\\outside"])).toEqual([documents[2]]);
+  });
+
+  it("returns all documents for an empty workspace", () => {
+    expect(detachedDocuments(documents, [])).toEqual(documents);
+  });
+
+  it("matches roots case-insensitively", () => {
+    expect(detachedDocuments(documents, ["d:/WS"])).toEqual([documents[1], documents[2]]);
   });
 });
 

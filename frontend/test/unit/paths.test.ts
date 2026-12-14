@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   documentPathKey,
   isExternalResource,
+  isPathUnderRoot,
   normalizeDocumentPath,
   rebasePath,
   resolveRelativePath,
@@ -73,6 +74,28 @@ describe("isExternalResource", () => {
   it("leaves relative paths to local resolution", () => {
     expect(isExternalResource("./pic.png")).toBe(false);
     expect(isExternalResource("pic.jpg")).toBe(false);
+  });
+});
+
+describe("isPathUnderRoot", () => {
+  it("accepts the root itself and its descendants", () => {
+    expect(isPathUnderRoot("D:\\notes", "D:\\notes")).toBe(true);
+    expect(isPathUnderRoot("D:\\notes\\sub\\a.md", "D:\\notes")).toBe(true);
+    expect(isPathUnderRoot("/home/notes/a.md", "/home/notes/")).toBe(true);
+  });
+
+  it("matches case-insensitively and across separators", () => {
+    expect(isPathUnderRoot("d:/NOTES/./a.md", "D:\\notes")).toBe(true);
+  });
+
+  it("rejects sibling-prefix and unrelated paths", () => {
+    expect(isPathUnderRoot("D:\\notes2\\a.md", "D:\\notes")).toBe(false);
+    expect(isPathUnderRoot("D:\\other\\a.md", "D:\\notes")).toBe(false);
+    expect(isPathUnderRoot("untitled:/a.md", "D:\\notes")).toBe(false);
+  });
+
+  it("rejects untitled paths for an empty root list", () => {
+    expect(isPathUnderRoot("untitled:/a.md", "")).toBe(false);
   });
 });
 

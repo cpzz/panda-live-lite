@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import type { OutlineItem } from "../formats/outline";
 import type { PandaBridge } from "../shared/bridge";
-import { FileTree } from "./FileTree";
+import { FileTree, type TreeDocument } from "./FileTree";
 import { Icon } from "./icons";
 import { OutlinePanel } from "./OutlinePanel";
 
@@ -23,6 +23,8 @@ interface SidebarProps {
   onSelectHeading(item: OutlineItem): void;
   refreshToken: number;
   renamedNode: { from: string; to: string; token: number } | null;
+  documents: TreeDocument[];
+  onActivateDocument(path: string): void;
 }
 
 /** Left sidebar with workspace and outline tabs. */
@@ -42,6 +44,8 @@ export function Sidebar({
   onSelectHeading,
   refreshToken,
   renamedNode,
+  documents,
+  onActivateDocument,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label={t("边栏")}>
@@ -84,6 +88,8 @@ export function Sidebar({
           onRemoveRoot={onRemoveRoot}
           refreshToken={refreshToken}
           renamedNode={renamedNode}
+          documents={documents}
+          onActivateDocument={onActivateDocument}
         />
       ) : (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />

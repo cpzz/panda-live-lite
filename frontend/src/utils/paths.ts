@@ -80,6 +80,15 @@ export function joinDocumentPath(directory: string, name: string): string {
   return `${base}${separator}${name}`;
 }
 
+/** Whether a path is a workspace root itself or lives beneath it. */
+export function isPathUnderRoot(path: string, root: string): boolean {
+  const normalizedRoot = documentPathKey(root).replace(/\\/g, "/");
+  const rootKey = normalizedRoot === "/" ? "/" : normalizedRoot.replace(/\/+$/, "");
+  if (!rootKey) return false;
+  const pathKey = documentPathKey(path).replace(/\\/g, "/");
+  return pathKey === rootKey || pathKey.startsWith(rootKey === "/" ? "/" : `${rootKey}/`);
+}
+
 /**
  * Rebase a path from oldBase to newBase when it is oldBase itself or lives
  * beneath it. Returns null for unrelated paths. Both bases use the original

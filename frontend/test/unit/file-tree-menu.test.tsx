@@ -53,6 +53,10 @@ function renderTree(
   activePath = "",
   onRemoveRoot = vi.fn(),
   onRename = vi.fn(),
+  options: {
+    documents?: Array<{ path: string; name: string }>;
+    onActivateDocument?: (path: string) => void;
+  } = {},
 ): void {
   act(() => {
     reactRoot.render(
@@ -68,6 +72,8 @@ function renderTree(
         onRemoveRoot={onRemoveRoot}
         refreshToken={0}
         renamedNode={null}
+        documents={options.documents}
+        onActivateDocument={options.onActivateDocument}
       />,
     );
   });
@@ -204,6 +210,142 @@ describe("FileTree path menu", () => {
     await flush();
     await clickMore('[data-root="/notes"]');
     expect(menuItems().map((item) => item.textContent)).not.toContain("重命名");
+  });
+});
+
+describe("FileTree default folder", () => {
+  const documents = [
+    { path: "/notes/doc.md", name: "doc.md" },
+    { path: "/outside/loose.md", name: "loose.md" },
+    { path: "untitled:/draft.md", name: "draft.md" },
+  ];
+
+  it("is hidden when no untitled or detached documents exist", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents: [documents[0]!] });
+    await flush();
+    expect(host.querySelector("[data-default-root]")).toBeNull();
+  });
+
+  it("lists detached and untitled documents before the workspace roots", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    const defaultRoot = host.querySelector("[data-default-root]");
+    expect(defaultRoot).not.toBeNull();
+    expect(defaultRoot!.querySelector(".tree-name")!.textContent).toBe("默认");
+    expect([...defaultRoot!.querySelectorAll("[data-virtual]")].map((row) =>
+      row.getAttribute("data-path"),
+    )).toEqual(["/outside/loose.md", "untitled:/draft.md"]);
+    const roots = [...host.querySelectorAll(".tree-root")];
+    expect(roots[0]).toBe(defaultRoot);
+  });
+
+  it("activates an existing tab without re-opening the file", async () => {
+    const onActivate = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), {
+      documents,
+      onActivateDocument: onActivate,
+    });
+    await flush();
+    const row = host.querySelector<HTMLButtonElement>('[data-path="untitled:/draft.md"] .tree-label');
+    await act(async () => row!.click());
+    expect(onActivate).toHaveBeenCalledWith("untitled:/draft.md");
+  });
+
+  it("does not offer a menu on the default folder or untitled drafts", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    const defaultRoot = host.querySelector("[data-default-root]");
+    expect(defaultRoot!.querySelector(".root-row .tree-more")).toBeNull();
+    expect(host.querySelector('[data-path="untitled:/draft.md"] .tree-more')).toBeNull();
+  });
+
+  it("offers the full path menu on a detached real file", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename, { documents });
+    await flush();
+    await clickMore('[data-path="/outside/loose.md"]');
+    expect(menuItems().map((item) => item.textContent)).toEqual([
+      "在文件浏览器中打开",
+      "重命名",
+      "复制路径",
+      "复制相对路径",
+    ]);
+    await act(async () => menuItems()[2].click());
+    expect(writeText).toHaveBeenCalledWith("/outside/loose.md");
+  });
+
+  it("uses the file name as the relative path of a detached file", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    await clickMore('[data-path="/outside/loose.md"]');
+    await act(async () => menuItems()[3].click());
+    expect(writeText).toHaveBeenCalledWith("loose.md");
+  });
+
+  it("renames a detached file through the menu", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename, { documents });
+    await flush();
+    await clickMore('[data-path="/outside/loose.md"]');
+    await act(async () => menuItems()[1].click());
+    expect(onRename).toHaveBeenCalledWith("/outside/loose.md", false);
+  });
+
+  it("reveals a detached file in the file manager through the menu", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    await clickMore('[data-path="/outside/loose.md"]');
+    await act(async () => menuItems()[0].click());
+    expect(bridge.shell.revealInFileManager).toHaveBeenCalledWith("/outside/loose.md");
+  });
+
+  it("lists the default folder in the folder selector only when visible", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents: [documents[0]!] });
+    await flush();
+    const options = () => [...host.querySelectorAll(".folder-select option")].map((option) => option.textContent);
+    expect(options()).toEqual(["文件夹 (1)", "notes"]);
+    expect(host.querySelector<HTMLSelectElement>(".folder-select")!.disabled).toBe(false);
+
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    expect(options()).toEqual(["文件夹 (1)", "默认", "notes"]);
+  });
+
+  it("locates the default folder from the folder selector", async () => {
+    const scrollTo = vi.fn();
+    const originalScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scrollTo;
+    try {
+      renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+      await flush();
+      await settle();
+      scrollTo.mockClear();
+      const toggle = host.querySelector<HTMLButtonElement>("[data-default-root] .tree-toggle")!;
+      await act(async () => toggle.click());
+      expect(host.querySelectorAll("[data-virtual]")).toHaveLength(0);
+      scrollTo.mockClear();
+      const select = host.querySelector<HTMLSelectElement>(".folder-select")!;
+      await act(async () => {
+        select.value = "virtual:default";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await settle();
+      expect(host.querySelectorAll("[data-virtual]")).toHaveLength(2);
+      expect(scrollTo).toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollTo = originalScrollTo;
+    }
+  });
+
+  it("collapses and expands on the folder arrow", async () => {
+    renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    const root = host.querySelector<HTMLButtonElement>("[data-default-root] .tree-toggle")!;
+    expect(root.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => root.click());
+    expect(host.querySelectorAll("[data-virtual]")).toHaveLength(0);
+    await act(async () => root.click());
+    expect(host.querySelectorAll("[data-virtual]")).toHaveLength(2);
   });
 });
 

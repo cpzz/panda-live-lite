@@ -1717,6 +1717,8 @@ function Main() {
               onSelectHeading={jumpToOutline}
               refreshToken={treeRefreshToken}
               renamedNode={renamedNode}
+              documents={documents}
+              onActivateDocument={(path) => setActivePath(path)}
             />
             <div
               className="resizer sidebar-resizer"

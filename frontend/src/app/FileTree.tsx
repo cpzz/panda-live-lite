@@ -2,8 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import type { DirectoryEntry, PandaBridge } from "../shared/bridge";
-import { rebasePath } from "../utils/paths";
+import { isUntitledPath } from "../shared/untitled";
+import { documentPathKey, isPathUnderRoot, rebasePath } from "../utils/paths";
 import { FileTypeIcon, Icon } from "./icons";
+
+/** Minimal document identity needed by the virtual "default" folder. */
+export interface TreeDocument {
+  path: string;
+  name: string;
+}
 
 interface FileTreeProps {
   bridge: PandaBridge;
@@ -19,6 +26,10 @@ interface FileTreeProps {
   refreshToken: number;
   /** Last completed rename, used to migrate cached directory state. */
   renamedNode: { from: string; to: string; token: number } | null;
+  /** Open documents; untitled and paths outside every root show under "default". */
+  documents?: TreeDocument[];
+  /** Activate an already-open document without re-reading it from disk. */
+  onActivateDocument?(path: string): void;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -33,6 +44,18 @@ function baseName(path: string): string {
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+/**
+ * Documents shown in the virtual "default" folder: untitled drafts plus files
+ * outside every workspace root. Purely derived from open documents, so closing
+ * a tab or saving into a workspace root removes the entry automatically.
+ */
+export function detachedDocuments(documents: TreeDocument[], rootPaths: string[]): TreeDocument[] {
+  return documents.filter(
+    (document) =>
+      isUntitledPath(document.path) || !rootPaths.some((root) => isPathUnderRoot(document.path, root)),
+  );
 }
 
 /** Root plus its expanded descendants, used to refresh one workspace folder. */
@@ -82,10 +105,15 @@ interface PathMenu {
   root: string;
   isRoot: boolean;
   isDir: boolean;
+  /** Explicit relative label for virtual entries that have no owning root. */
+  relativePath?: string;
   anchorLeft: number;
   anchorRight: number;
   anchorBottom: number;
 }
+
+/** Sentinel select value for the virtual "default" folder; never a real path. */
+const DEFAULT_ROOT_VALUE = "virtual:default";
 
 /** Portal popup: keeps the menu outside the sidebar's layout and clipping. */
 function PathMenuPopup({
@@ -175,9 +203,13 @@ export function FileTree({
   onRemoveRoot,
   refreshToken,
   renamedNode,
+  documents = [],
+  onActivateDocument,
 }: FileTreeProps) {
   const [children, setChildren] = useState<Map<string, DirectoryEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [defaultExpanded, setDefaultExpanded] = useState(true);
+  const virtualDocuments = detachedDocuments(documents, rootPaths);
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const loadedRef = useRef<Set<string>>(new Set());
@@ -216,7 +248,14 @@ export function FileTree({
   }, []);
 
   const openMenu = useCallback(
-    (path: string, root: string, isRoot: boolean, isDir: boolean, anchor: HTMLButtonElement): void => {
+    (
+      path: string,
+      root: string,
+      isRoot: boolean,
+      isDir: boolean,
+      anchor: HTMLButtonElement,
+      relativePath?: string,
+    ): void => {
       const rect = anchor.getBoundingClientRect();
       closeMenu();
       setMenu({
@@ -224,6 +263,7 @@ export function FileTree({
         root,
         isRoot,
         isDir,
+        relativePath,
         anchorLeft: rect.left,
         anchorRight: rect.right,
         anchorBottom: rect.bottom,
@@ -235,7 +275,9 @@ export function FileTree({
   const copyPath = useCallback(
     async (absolute: boolean): Promise<void> => {
       if (!menu) return;
-      const value = absolute ? menu.path : relativePathToRoot(menu.root, menu.path);
+      const value = absolute
+        ? menu.path
+        : menu.relativePath ?? relativePathToRoot(menu.root, menu.path);
       closeMenu();
       try {
         await navigator.clipboard.writeText(value);
@@ -372,6 +414,13 @@ export function FileTree({
     });
   };
 
+  const locateDefault = (): void => {
+    setDefaultExpanded(true);
+    requestAnimationFrame(() => {
+      scrollToRow((row) => row.dataset["defaultRoot"] === "true");
+    });
+  };
+
   const refreshRoot = useCallback(
     async (rootPath: string): Promise<void> => {
       setError("");
@@ -474,16 +523,24 @@ export function FileTree({
         <select
           className="folder-select"
           aria-label={t("定位文件夹")}
-          title={rootPaths.length === 0 ? t("未选择文件夹") : rootPaths.join("\n")}
+          title={
+            rootPaths.length === 0 && virtualDocuments.length === 0
+              ? t("未选择文件夹")
+              : [...rootPaths, ...(virtualDocuments.length > 0 ? [t("默认")] : [])].join("\n")
+          }
           value=""
-          disabled={rootPaths.length === 0}
+          disabled={rootPaths.length === 0 && virtualDocuments.length === 0}
           onChange={(event) => {
             const rootPath = event.target.value;
-            if (rootPath) locateRoot(rootPath);
+            if (rootPath === DEFAULT_ROOT_VALUE) locateDefault();
+            else if (rootPath) locateRoot(rootPath);
             event.target.value = "";
           }}
         >
           <option value="">{`${t("文件夹")} (${rootPaths.length})`}</option>
+          {virtualDocuments.length > 0 && (
+            <option value={DEFAULT_ROOT_VALUE}>{t("默认")}</option>
+          )}
           {rootPaths.map((root) => (
             <option key={root} value={root}>
               {baseName(root)}
@@ -522,6 +579,78 @@ export function FileTree({
       </div>
       {error && <div className="sidebar-error">{error}</div>}
       <div className="sidebar-scroll" ref={scrollRef} onScroll={closeMenu}>
+        {virtualDocuments.length > 0 && (
+          <div className="tree-root virtual-root" data-default-root="true">
+            <div className="tree-row root-row" data-default-root="true">
+              <button
+                type="button"
+                className="tree-toggle"
+                aria-label={defaultExpanded ? t("折叠") : t("展开")}
+                aria-expanded={defaultExpanded}
+                onClick={() => setDefaultExpanded((previous) => !previous)}
+              >
+                <Icon name={defaultExpanded ? "chevron-down" : "chevron-right"} size={13} />
+              </button>
+              <button
+                type="button"
+                className="tree-label"
+                title={t("默认")}
+                onClick={() => setDefaultExpanded((previous) => !previous)}
+              >
+                <Icon name={defaultExpanded ? "folder-open" : "folder"} size={14} />
+                <span className="tree-name">{t("默认")}</span>
+              </button>
+            </div>
+            {defaultExpanded &&
+              virtualDocuments.map((document) => {
+                const isDraft = isUntitledPath(document.path);
+                return (
+                  <div
+                    key={document.path}
+                    className={
+                      documentPathKey(document.path) === documentPathKey(activePath)
+                        ? "tree-row active"
+                        : "tree-row"
+                    }
+                    data-path={document.path}
+                    data-virtual="true"
+                    style={{ paddingLeft: 8 + 14 }}
+                  >
+                    <span className="tree-toggle placeholder" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="tree-label"
+                      title={document.path}
+                      onClick={() => onActivateDocument?.(document.path)}
+                    >
+                      <FileTypeIcon path={document.path} size={14} />
+                      <span className="tree-name">{document.name}</span>
+                    </button>
+                    {!isDraft && (
+                      <button
+                        type="button"
+                        className="tree-action tree-more"
+                        aria-label={t("更多")}
+                        title={t("更多")}
+                        onClick={(event) =>
+                          openMenu(
+                            document.path,
+                            document.path,
+                            false,
+                            false,
+                            event.currentTarget,
+                            document.name,
+                          )
+                        }
+                      >
+                        <Icon name="more-vertical" size={12} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
         {rootPaths.map((root) => {
           const isOpen = expanded.has(root);
           return (

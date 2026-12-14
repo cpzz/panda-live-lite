@@ -271,6 +271,7 @@ const EN: Record<string, string> = {
   按Esc键返回: "Press Esc to return",
   缩小: "Zoom out",
   放大: "Zoom in",
+  默认: "Default",
   默认显示: "Default view",
   页宽显示: "Fit to width",
   图片: "Image",
