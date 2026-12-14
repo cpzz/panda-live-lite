@@ -716,8 +716,10 @@ describe("Lite viewer UI", () => {
         onOpenFileDialog={() => {}}
         onNewDocument={() => {}}
         onAddRoot={() => {}}
+        onRename={() => {}}
         onRemoveRoot={() => {}}
         refreshToken={0}
+        renamedNode={null}
       />,
     );
     await act(async () => {
@@ -753,8 +755,10 @@ describe("Lite viewer UI", () => {
         onOpenFileDialog={() => {}}
         onNewDocument={() => {}}
         onAddRoot={() => {}}
+        onRename={() => {}}
         onRemoveRoot={() => {}}
         refreshToken={0}
+        renamedNode={null}
       />,
     );
 
@@ -776,10 +780,12 @@ describe("Lite viewer UI", () => {
         onOpenFileDialog={() => {}}
         onNewDocument={() => {}}
         onAddRoot={() => {}}
+        onRename={() => {}}
         onRemoveRoot={(path) => {
           removed = path;
         }}
         refreshToken={0}
+        renamedNode={null}
       />,
     );
     await act(async () => {

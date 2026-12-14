@@ -3,6 +3,7 @@ import {
   documentPathKey,
   isExternalResource,
   normalizeDocumentPath,
+  rebasePath,
   resolveRelativePath,
 } from "../../src/utils/paths";
 
@@ -72,5 +73,29 @@ describe("isExternalResource", () => {
   it("leaves relative paths to local resolution", () => {
     expect(isExternalResource("./pic.png")).toBe(false);
     expect(isExternalResource("pic.jpg")).toBe(false);
+  });
+});
+
+describe("rebasePath", () => {
+  it("maps a directory itself to the new path", () => {
+    expect(rebasePath("/ws/docs", "/ws/docs", "/ws/notes")).toBe("/ws/notes");
+  });
+
+  it("rebase children while preserving the original separator and case", () => {
+    expect(rebasePath("/ws/docs/sub/a.md", "/ws/docs", "/ws/notes")).toBe("/ws/notes/sub/a.md");
+    expect(rebasePath("D://Ws//Docs//sub//a.md", "d://ws//docs", "D://Ws//Notes")).toBe(
+      "D://Ws//Notes//sub//a.md",
+    );
+  });
+
+  it("returns null for unrelated or sibling-prefix paths", () => {
+    expect(rebasePath("/ws/docs2/a.md", "/ws/docs", "/ws/notes")).toBeNull();
+    expect(rebasePath("/other/a.md", "/ws/docs", "/ws/notes")).toBeNull();
+  });
+
+  it("handles case-only renames via documentPathKey comparison", () => {
+    expect(rebasePath("D://ws//docs//a.md", "D://ws//docs", "D://ws//DOCS")).toBe(
+      "D://ws//DOCS//a.md",
+    );
   });
 });

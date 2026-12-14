@@ -20,6 +20,7 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   })),
   WriteMarkdownDocument: vi.fn(async () => ({ hash: "hash-2", size: 3, modifiedAt: 1 })),
   CreateDocument: vi.fn(async () => ({ hash: "empty-hash", size: 0, modifiedAt: 2 })),
+  RenamePath: vi.fn(async () => "D:\\notes\\renamed.md"),
   StatFile: vi.fn(async () => ({ size: 0, modifiedAt: 0 })),
   ListMarkdownDirectory: vi.fn(async () => []),
   ClassifyDroppedPaths: vi.fn(async () => []),
@@ -50,7 +51,7 @@ describe("window.panda bridge", () => {
     expect(Object.keys(first).sort()).toEqual(["fs", "git", "html", "session", "settings", "shell", "ui"]);
   });
 
-  it("exposes document read/write and watch capabilities without file management", () => {
+  it("exposes document read/write, rename and watch capabilities without destructive file management", () => {
     const bridge = installBridge();
     expect(Object.keys(bridge.fs).sort()).toEqual([
       "classifyDroppedPaths",
@@ -62,6 +63,7 @@ describe("window.panda bridge", () => {
       "readDocument",
       "readImage",
       "readText",
+      "rename",
       "saveImage",
       "selectGitExecutable",
       "stat",
@@ -78,7 +80,7 @@ describe("window.panda bridge", () => {
     ]);
 
     const fs = bridge.fs as unknown as Record<string, unknown>;
-    for (const forbidden of ["writeFile", "save", "saveAs", "create", "delete", "rename"]) {
+    for (const forbidden of ["writeFile", "save", "saveAs", "create", "delete"]) {
       expect(fs[forbidden]).toBeUndefined();
     }
   });
@@ -120,6 +122,16 @@ describe("window.panda bridge", () => {
       modifiedAt: 2,
     });
     expect(CreateDocument).toHaveBeenCalledWith("D:\\notes\\new.md");
+  });
+
+  it("delegates rename to the native binding", async () => {
+    const { RenamePath } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+
+    await expect(bridge.fs.rename("D:\\notes\\old.md", "new.md")).resolves.toBe(
+      "D:\\notes\\renamed.md",
+    );
+    expect(RenamePath).toHaveBeenCalledWith("D:\\notes\\old.md", "new.md");
   });
 
   it("routes custom-button confirmations through the in-app dialog", async () => {

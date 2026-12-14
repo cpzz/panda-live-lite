@@ -48,7 +48,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderTree(rootPaths: string[], activePath = "", onRemoveRoot = vi.fn()): void {
+function renderTree(
+  rootPaths: string[],
+  activePath = "",
+  onRemoveRoot = vi.fn(),
+  onRename = vi.fn(),
+): void {
   act(() => {
     reactRoot.render(
       <FileTree
@@ -59,8 +64,10 @@ function renderTree(rootPaths: string[], activePath = "", onRemoveRoot = vi.fn()
         onOpenFileDialog={vi.fn()}
         onNewDocument={vi.fn()}
         onAddRoot={vi.fn()}
+        onRename={onRename}
         onRemoveRoot={onRemoveRoot}
         refreshToken={0}
+        renamedNode={null}
       />,
     );
   });
@@ -98,6 +105,7 @@ describe("FileTree path menu", () => {
     await clickMore('[data-path="/notes/doc.md"]');
     expect(menuItems().map((item) => item.textContent)).toEqual([
       "在文件浏览器中打开",
+      "重命名",
       "复制路径",
       "复制相对路径",
     ]);
@@ -108,7 +116,7 @@ describe("FileTree path menu", () => {
     renderTree(["/notes"]);
     await flush();
     await clickMore('[data-path="/notes/doc.md"]');
-    await act(async () => menuItems()[1].click());
+    await act(async () => menuItems()[2].click());
     expect(writeText).toHaveBeenCalledWith("/notes/doc.md");
     expect(document.querySelector(".tree-menu")).toBeNull();
   });
@@ -120,7 +128,7 @@ describe("FileTree path menu", () => {
     await act(async () => toggle.click());
     await flush();
     await clickMore('[data-path="/notes/Sub/deep.md"]');
-    await act(async () => menuItems()[2].click());
+    await act(async () => menuItems()[3].click());
     expect(writeText).toHaveBeenCalledWith("Sub/deep.md");
   });
 
@@ -169,6 +177,33 @@ describe("FileTree path menu", () => {
     await act(async () => menuItems()[3].click());
     expect(onRemoveRoot).toHaveBeenCalledWith("/notes");
     expect(document.querySelector(".tree-menu")).toBeNull();
+  });
+
+  it("requests a rename for a file with its isDir flag", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    await clickMore('[data-path="/notes/doc.md"]');
+    await act(async () => menuItems()[1].click());
+    expect(onRename).toHaveBeenCalledWith("/notes/doc.md", false);
+    expect(document.querySelector(".tree-menu")).toBeNull();
+  });
+
+  it("requests a rename for a directory with its isDir flag", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    await clickMore('[data-path="/notes/Sub"]');
+    await act(async () => menuItems()[1].click());
+    expect(onRename).toHaveBeenCalledWith("/notes/Sub", true);
+  });
+
+  it("does not offer rename on the workspace root", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    await clickMore('[data-root="/notes"]');
+    expect(menuItems().map((item) => item.textContent)).not.toContain("重命名");
   });
 });
 

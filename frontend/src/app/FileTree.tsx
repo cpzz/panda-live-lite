@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import type { DirectoryEntry, PandaBridge } from "../shared/bridge";
+import { rebasePath } from "../utils/paths";
 import { FileTypeIcon, Icon } from "./icons";
 
 interface FileTreeProps {
@@ -12,9 +13,12 @@ interface FileTreeProps {
   onOpenFileDialog(): void;
   onNewDocument(): void;
   onAddRoot(): void;
+  onRename(path: string, isDir: boolean): void;
   onRemoveRoot(path: string): void;
   /** Increment to reload all workspace directories after an external change. */
   refreshToken: number;
+  /** Last completed rename, used to migrate cached directory state. */
+  renamedNode: { from: string; to: string; token: number } | null;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -77,6 +81,7 @@ interface PathMenu {
   path: string;
   root: string;
   isRoot: boolean;
+  isDir: boolean;
   anchorLeft: number;
   anchorRight: number;
   anchorBottom: number;
@@ -87,11 +92,13 @@ function PathMenuPopup({
   menu,
   onCopy,
   onReveal,
+  onRename,
   onRemoveRoot,
 }: {
   menu: PathMenu;
   onCopy(absolute: boolean): void;
   onReveal(): void;
+  onRename(): void;
   onRemoveRoot(): void;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
@@ -126,6 +133,12 @@ function PathMenuPopup({
         <Icon name="folder-open" size={14} />
         <span>{t("在文件浏览器中打开")}</span>
       </button>
+      {!menu.isRoot && (
+        <button type="button" role="menuitem" onClick={onRename}>
+          <Icon name="pencil" size={14} />
+          <span>{t("重命名")}</span>
+        </button>
+      )}
       <div className="tree-menu-divider" role="separator" />
       <button type="button" role="menuitem" onClick={() => onCopy(true)}>
         <Icon name="copy" size={14} />
@@ -158,8 +171,10 @@ export function FileTree({
   onOpenFileDialog,
   onNewDocument,
   onAddRoot,
+  onRename,
   onRemoveRoot,
   refreshToken,
+  renamedNode,
 }: FileTreeProps) {
   const [children, setChildren] = useState<Map<string, DirectoryEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -201,13 +216,14 @@ export function FileTree({
   }, []);
 
   const openMenu = useCallback(
-    (path: string, root: string, isRoot: boolean, anchor: HTMLButtonElement): void => {
+    (path: string, root: string, isRoot: boolean, isDir: boolean, anchor: HTMLButtonElement): void => {
       const rect = anchor.getBoundingClientRect();
       closeMenu();
       setMenu({
         path,
         root,
         isRoot,
+        isDir,
         anchorLeft: rect.left,
         anchorRight: rect.right,
         anchorBottom: rect.bottom,
@@ -238,6 +254,14 @@ export function FileTree({
       setError(err instanceof Error ? err.message : String(err));
     });
   }, [menu, closeMenu, bridge]);
+
+  const renameFromMenu = useCallback((): void => {
+    if (!menu || menu.isRoot) return;
+    const path = menu.path;
+    const isDir = menu.isDir;
+    closeMenu();
+    onRename(path, isDir);
+  }, [menu, closeMenu, onRename]);
 
   const removeRootFromMenu = useCallback((): void => {
     if (!menu) return;
@@ -360,6 +384,23 @@ export function FileTree({
     [loadDirectory],
   );
 
+  // Re-key cached directory state after a rename so the renamed node keeps its
+  // expanded children and loaded entries instead of showing a stale empty tree.
+  // Declared before the refresh effect so a concurrent token bump sees new keys.
+  useEffect(() => {
+    if (!renamedNode) return;
+    const { from, to } = renamedNode;
+    const rebase = (path: string): string => rebasePath(path, from, to) ?? path;
+    setChildren((previous) => {
+      const next = new Map<string, DirectoryEntry[]>();
+      for (const [path, entries] of previous) next.set(rebase(path), entries);
+      return next;
+    });
+    setExpanded((previous) => new Set([...previous].map(rebase)));
+    setLoading((previous) => new Set([...previous].map(rebase)));
+    loadedRef.current = new Set([...loadedRef.current].map(rebase));
+  }, [renamedNode]);
+
   useEffect(() => {
     if (lastRefreshRef.current === refreshToken) return;
     lastRefreshRef.current = refreshToken;
@@ -417,7 +458,7 @@ export function FileTree({
             className="tree-action tree-more"
             aria-label={t("更多")}
             title={t("更多")}
-            onClick={(event) => openMenu(entry.path, root, false, event.currentTarget)}
+            onClick={(event) => openMenu(entry.path, root, false, entry.isDir, event.currentTarget)}
           >
             <Icon name="more-vertical" size={12} />
           </button>
@@ -519,7 +560,7 @@ export function FileTree({
                   className="tree-action tree-more"
                   aria-label={t("更多")}
                   title={t("更多")}
-                  onClick={(event) => openMenu(root, root, true, event.currentTarget)}
+                  onClick={(event) => openMenu(root, root, true, true, event.currentTarget)}
                 >
                   <Icon name="more-vertical" size={12} />
                 </button>
@@ -534,6 +575,7 @@ export function FileTree({
           menu={menu}
           onCopy={(absolute) => void copyPath(absolute)}
           onReveal={revealPath}
+          onRename={renameFromMenu}
           onRemoveRoot={removeRootFromMenu}
         />
       )}

@@ -79,3 +79,19 @@ export function joinDocumentPath(directory: string, name: string): string {
   const separator = base.includes("\\") && !base.includes("/") ? "\\" : "/";
   return `${base}${separator}${name}`;
 }
+
+/**
+ * Rebase a path from oldBase to newBase when it is oldBase itself or lives
+ * beneath it. Returns null for unrelated paths. Both bases use the original
+ * path's separator so Windows and POSIX paths keep their own style.
+ */
+export function rebasePath(path: string, oldBase: string, newBase: string): string | null {
+  const pathKey = documentPathKey(path).replace(/\\/g, "/");
+  const baseKey = documentPathKey(oldBase).replace(/\\/g, "/").replace(/\/+$/, "");
+  if (pathKey === baseKey) return newBase;
+  if (!pathKey.startsWith(`${baseKey}/`)) return null;
+  // Slice the original strings to preserve case and separator style.
+  const trimmedBase = oldBase.replace(/[\\/]+$/, "");
+  const suffix = path.slice(trimmedBase.length);
+  return `${newBase.replace(/[\\/]+$/, "")}${suffix}`;
+}

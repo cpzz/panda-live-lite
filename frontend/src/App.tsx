@@ -20,6 +20,7 @@ import {
 import { ConfirmDialog } from "./app/ConfirmDialog";
 import { Icon, PandaMark } from "./app/icons";
 import { NewDocumentDialog, type NewDocumentRequest } from "./app/NewDocumentDialog";
+import { PromptDialog } from "./app/PromptDialog";
 import {
   DEFAULT_VIEW_MODE,
   initialModeForNewDocument,
@@ -76,7 +77,8 @@ import {
   withNameOrdinal,
 } from "./shared/untitled";
 import type { SelectionInfo } from "./source/codemirror";
-import { documentPathKey, joinDocumentPath, normalizeDocumentPath } from "./utils/paths";
+import { documentPathKey, joinDocumentPath, normalizeDocumentPath, rebasePath } from "./utils/paths";
+import { promptStore } from "./services/prompt";
 import {
   clampSidebarWidth,
   parseStoredSidebarWidth,
@@ -190,6 +192,9 @@ function Main() {
   const [dropActive, setDropActive] = useState(false);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
   const [gitStates, setGitStates] = useState<Map<string, DocDiffState>>(new Map());
+  const [renamedNode, setRenamedNode] = useState<{ from: string; to: string; token: number } | null>(
+    null,
+  );
 
   const dropDepthRef = useRef(0);
   const documentPathsRef = useRef(new Map<string, string>());
@@ -1256,6 +1261,108 @@ function Main() {
     [stopWatchingDocument],
   );
 
+  /** Migrate every path-keyed state from an old path to its renamed path. */
+  const migrateRenamedPaths = useCallback(
+    (pairs: Array<{ from: string; to: string }>): void => {
+      if (pairs.length === 0) return;
+      const remapKey = <T,>(map: Map<string, T>): Map<string, T> => {
+        const next = new Map(map);
+        for (const { from, to } of pairs) {
+          const oldKey = documentPathKey(from);
+          const newKey = documentPathKey(to);
+          if (!next.has(oldKey)) continue;
+          next.set(newKey, next.get(oldKey)!);
+          next.delete(oldKey);
+        }
+        return next;
+      };
+      const remapPathMap = <T,>(map: Map<string, T>): Map<string, T> => {
+        const next = new Map(map);
+        for (const { from, to } of pairs) {
+          if (!next.has(from)) continue;
+          next.set(to, next.get(from)!);
+          next.delete(from);
+        }
+        return next;
+      };
+      const remapSet = (set: Set<string>): Set<string> => {
+        const next = new Set(set);
+        for (const { from, to } of pairs) {
+          const oldKey = documentPathKey(from);
+          const newKey = documentPathKey(to);
+          if (next.has(oldKey)) {
+            next.add(newKey);
+            next.delete(oldKey);
+          }
+        }
+        return next;
+      };
+
+      for (const { from, to } of pairs) {
+        stopWatchingDocument(from);
+        sourcePaneRef.current?.forget(from);
+        documentPathsRef.current.delete(documentPathKey(from));
+        documentPathsRef.current.set(documentPathKey(to), to);
+        reloadSequenceRef.current.delete(documentPathKey(from));
+        conflictPromptRef.current.delete(documentPathKey(from));
+      }
+      setModeByPath(remapKey);
+      setGitStates(remapKey);
+      setUnavailableKeys(remapSet);
+      setReloadTokens(remapPathMap);
+      setDocStates(remapPathMap);
+      setDocuments((previous) =>
+        previous.map((document) => {
+          const hit = pairs.find((pair) => pair.from === document.path);
+          return hit ? { ...document, path: hit.to, name: baseName(hit.to) } : document;
+        }),
+      );
+      setRecent((previous) =>
+        previous.map((entry) => {
+          const hit = pairs.find((pair) => pair.from === entry.path);
+          return hit ? { ...entry, path: hit.to, name: baseName(hit.to) } : entry;
+        }),
+      );
+      const activeHit = pairs.find((pair) => pair.from === activePath);
+      if (activeHit) setActivePath(activeHit.to);
+      for (const { to } of pairs) startWatchingDocument(to);
+    },
+    [activePath, startWatchingDocument, stopWatchingDocument],
+  );
+
+  const renameWorkspaceNode = useCallback(
+    async (path: string, isDir: boolean): Promise<void> => {
+      const currentName = baseName(path);
+      const nextName = await promptStore.ask({
+        title: t("重命名"),
+        label: t("新名称"),
+        initial: currentName,
+        confirmText: t("重命名"),
+      });
+      if (!nextName || nextName === currentName) return;
+      let newPath: string;
+      try {
+        newPath = await bridge.fs.rename(path, nextName);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return;
+      }
+      const pairs = [...docStatesRef.current.keys()]
+        .map((openPath) => ({ from: openPath, to: rebasePath(openPath, path, newPath) }))
+        .filter((pair): pair is { from: string; to: string } => pair.to !== null);
+      if (isDir) {
+        setRootPaths((previous) =>
+          previous.map((root) => rebasePath(root, path, newPath) ?? root),
+        );
+      }
+      setRenamedNode({ from: path, to: newPath, token: Date.now() });
+      migrateRenamedPaths(pairs);
+      setTreeRefreshToken((previous) => previous + 1);
+      setError("");
+    },
+    [bridge, migrateRenamedPaths],
+  );
+
   const closeTab = async (path: string): Promise<void> => {
     const closedIndex = documents.findIndex((item) => item.path === path);
     const document = documents[closedIndex];
@@ -1605,9 +1712,11 @@ function Main() {
               onOpenFileDialog={() => void openFile()}
               onNewDocument={openNewDocument}
               onAddRoot={() => void pickRoot()}
+              onRename={(path, isDir) => void renameWorkspaceNode(path, isDir)}
               onRemoveRoot={(path) => void removeRoot(path)}
               onSelectHeading={jumpToOutline}
               refreshToken={treeRefreshToken}
+              renamedNode={renamedNode}
             />
             <div
               className="resizer sidebar-resizer"
@@ -1781,6 +1890,7 @@ function Main() {
       />
 
       <ConfirmDialog />
+      <PromptDialog />
 
       <NewDocumentDialog
         bridge={bridge}

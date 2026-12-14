@@ -34,6 +34,8 @@ export interface PandaBridge {
     writeText(request: WriteTextRequest): Promise<WriteResult>;
     /** Create a new empty document; rejects with E_FILE_EXISTS if the path is taken. */
     createDocument(path: string): Promise<WriteResult>;
+    /** Rename a file or directory in place; returns the new path. */
+    rename(path: string, newName: string): Promise<string>;
     /** File size and modification time; null when the path is unavailable. */
     stat(path: string): Promise<FileStat | null>;
     listDirectory(path: string): Promise<DirectoryEntry[]>;
@@ -259,6 +261,9 @@ function createBridge(): PandaBridge {
       },
       createDocument(path) {
         return goMain.CreateDocument(path);
+      },
+      rename(path, newName) {
+        return goMain.RenamePath(path, newName);
       },
       readImage(path) {
         return goMain.ReadImageFile(path);
