@@ -75,12 +75,12 @@ describe("ModeBar", () => {
     const element = mount(<ModeBar mode="preview" onModeChange={onModeChange} />);
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
-      "所见即所得",
       "预览模式",
+      "所见即所得",
       "编辑模式",
       "分栏模式",
     ]);
-    expect(buttons[1]?.getAttribute("aria-pressed")).toBe("true");
+    expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
     act(() => buttons[3]!.click());
     expect(onModeChange).toHaveBeenCalledWith("split");
   });
@@ -88,13 +88,39 @@ describe("ModeBar", () => {
   it("disables preview and split for text-only documents", () => {
     const onModeChange = vi.fn();
     const element = mount(
-      <ModeBar mode="source" onModeChange={onModeChange} previewAvailable={false} />,
+      <ModeBar
+        mode="source"
+        onModeChange={onModeChange}
+        previewAvailable={false}
+        wysiwygAvailable={false}
+      />,
     );
     const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
-    expect(buttons.map((button) => button.disabled)).toEqual([false, true, false, true]);
-    expect(buttons[1]?.getAttribute("title")).toBe("此文件类型不支持预览");
-    act(() => buttons[1]!.click());
+    expect(buttons.map((button) => button.disabled)).toEqual([true, false, true]);
+    expect(buttons[0]?.getAttribute("title")).toBe("此文件类型不支持预览");
+    act(() => buttons[0]!.click());
     expect(onModeChange).not.toHaveBeenCalled();
+  });
+
+  it("hides WYSIWYG for non-Markdown files", () => {
+    const element = mount(
+      <ModeBar mode="preview" onModeChange={() => {}} wysiwygAvailable={false} />,
+    );
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>(".mode-button")];
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "预览模式",
+      "编辑模式",
+      "分栏模式",
+    ]);
+  });
+
+  it("uses distinct icons for preview and WYSIWYG", () => {
+    const element = mount(<ModeBar mode="source" onModeChange={() => {}} />);
+    const glyphs = [...element.querySelectorAll<SVGElement>(".mode-button svg")].map((svg) =>
+      svg.querySelector("path")?.getAttribute("d"),
+    );
+    expect(glyphs[0]).not.toBe(glyphs[1]);
+    expect(element.querySelectorAll(".mode-edit-badge")).toHaveLength(0);
   });
 
   it("contains only the view mode group", () => {

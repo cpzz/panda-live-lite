@@ -38,20 +38,14 @@ interface ModeBarProps {
 }
 
 const MODES: Array<{ id: ViewMode; icon: IconName; label: string }> = [
-  { id: "wysiwyg", icon: "pencil", label: "所见即所得" },
   { id: "preview", icon: "eye", label: "预览模式" },
+  { id: "wysiwyg", icon: "palette", label: "所见即所得" },
   { id: "source", icon: "code", label: "编辑模式" },
   { id: "split", icon: "columns", label: "分栏模式" },
 ];
 
-function modeDisabled(
-  id: ViewMode,
-  previewAvailable: boolean,
-  wysiwygAvailable: boolean,
-): boolean {
-  if (id === "wysiwyg") return !wysiwygAvailable;
-  if (id !== "source") return !previewAvailable;
-  return false;
+function modeDisabled(id: ViewMode, previewAvailable: boolean): boolean {
+  return id !== "source" && !previewAvailable;
 }
 
 /** Right-aligned view mode switcher. Saving stays available through Ctrl+S. */
@@ -64,8 +58,8 @@ export function ModeBar({
   return (
     <div className="mode-bar" role="toolbar" aria-label={t("视图模式")}>
       <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
-        {MODES.map((item) => {
-          const disabled = modeDisabled(item.id, previewAvailable, wysiwygAvailable);
+        {MODES.filter((item) => item.id !== "wysiwyg" || wysiwygAvailable).map((item) => {
+          const disabled = modeDisabled(item.id, previewAvailable);
           return (
             <button
               key={item.id}
@@ -74,11 +68,7 @@ export function ModeBar({
               aria-label={t(item.label)}
               aria-pressed={item.id === mode}
               disabled={disabled}
-              title={
-                disabled
-                  ? t(item.id === "wysiwyg" ? "仅 Markdown 支持所见即所得" : "此文件类型不支持预览")
-                  : t(item.label)
-              }
+              title={disabled ? t("此文件类型不支持预览") : t(item.label)}
               onClick={() => onModeChange(item.id)}
             >
               <Icon name={item.icon} size={15} />

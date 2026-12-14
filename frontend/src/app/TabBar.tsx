@@ -140,27 +140,35 @@ export function TabBar({
     setCanScrollRight(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
   }, []);
 
+  const revealActiveTab = useCallback(() => {
+    scrollRef.current
+      ?.querySelector<HTMLElement>(".tab-item.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+
   useEffect(() => {
     updateScrollState();
   }, [documents, updateScrollState]);
 
   // Track container resizes (window resize, sidebar collapse, pane changes).
+  // Resizing also shifts the trailing mode bar, so re-align the active tab here.
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateScrollState);
+    const observer = new ResizeObserver(() => {
+      updateScrollState();
+      revealActiveTab();
+    });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [updateScrollState]);
+  }, [updateScrollState, revealActiveTab]);
 
   // Keep the active tab visible when it changes or tabs are reordered (e.g. locking).
   // The inline key also covers the all-tabs menu and workspace file selection paths.
   const tabLayoutKey = documents.map((document) => `${document.path}:${document.locked}`).join("|");
   useEffect(() => {
-    scrollRef.current
-      ?.querySelector<HTMLElement>(".tab-item.active")
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activePath, tabLayoutKey]);
+    revealActiveTab();
+  }, [activePath, tabLayoutKey, revealActiveTab]);
 
   useEffect(() => {
     if (!allTabsAnchor) return;
