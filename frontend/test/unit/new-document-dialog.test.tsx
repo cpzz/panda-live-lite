@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewDocumentDialog } from "../../src/app/NewDocumentDialog";
+import { NewDocumentDialog, type NewDocumentRequest } from "../../src/app/NewDocumentDialog";
 import type { PandaBridge } from "../../src/shared/bridge";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -30,6 +30,8 @@ function mount(
   bridge: PandaBridge,
   onCreated: (path: string) => void,
   onClose: () => void = () => {},
+  overrides: Partial<NewDocumentRequest> = {},
+  onSubmit?: (name: string, directory: string) => void,
 ): void {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -38,9 +40,14 @@ function mount(
     root!.render(
       <NewDocumentDialog
         bridge={bridge}
-        request={{ directory: "C:\\docs", rootPaths: ["C:\\docs", "D:\\notes"] }}
+        request={{
+          directory: "C:\\docs",
+          rootPaths: ["C:\\docs", "D:\\notes"],
+          ...overrides,
+        }}
         onClose={onClose}
         onCreated={onCreated}
+        onSubmit={onSubmit}
       />,
     ),
   );
@@ -195,6 +202,45 @@ describe("NewDocumentDialog", () => {
     const saveSelect = selectByLabel("保存位置");
     expect(saveSelect.value).toBe("D:\\other");
     expect([...saveSelect.options].map((option) => option.value)).toContain("D:\\other");
+  });
+
+  it("pre-fills a name and uses the typed name verbatim in save mode", async () => {
+    const bridge = makeBridge();
+    const submitted: Array<[string, string]> = [];
+    mount(
+      bridge,
+      () => {},
+      () => {},
+      {
+        initialName: "untitled.md",
+        title: "保存文档",
+        submitLabel: "保存",
+        keepNameAsTyped: true,
+      },
+      (name, directory) => submitted.push([name, directory]),
+    );
+    expect(inputByLabel("名称").value).toBe("untitled.md");
+    expect(container?.querySelector(".dialog-title")?.textContent).toBe("保存文档");
+    expect(container?.querySelector("button[type=submit]")?.textContent).toBe("保存");
+    type("名称", "my-note.MD");
+    await act(async () => submit());
+    expect(submitted).toEqual([["my-note.MD", "C:\\docs"]]);
+    expect(bridge.fs.createDocument).not.toHaveBeenCalled();
+  });
+
+  it("keeps a bare typed name without appending an extension in save mode", async () => {
+    const bridge = makeBridge();
+    const submitted: Array<[string, string]> = [];
+    mount(
+      bridge,
+      () => {},
+      () => {},
+      { keepNameAsTyped: true },
+      (name, directory) => submitted.push([name, directory]),
+    );
+    type("名称", "plainname");
+    await act(async () => submit());
+    expect(submitted).toEqual([["plainname", "C:\\docs"]]);
   });
 
   it("rejects an invalid name and reports an existing file", async () => {

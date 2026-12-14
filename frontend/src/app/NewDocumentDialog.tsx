@@ -20,6 +20,14 @@ export interface NewDocumentRequest {
   directory: string;
   /** Workspace roots offered as a quick directory switch. */
   rootPaths: string[];
+  /** Pre-filled name, used when saving an untitled document with its own name. */
+  initialName?: string;
+  /** Dialog title; defaults to "新建文档". */
+  title?: string;
+  /** Submit button label; defaults to "创建". */
+  submitLabel?: string;
+  /** When true the typed name is used verbatim instead of appending .md. */
+  keepNameAsTyped?: boolean;
 }
 
 interface NewDocumentDialogProps {
@@ -28,10 +36,22 @@ interface NewDocumentDialogProps {
   onClose(): void;
   /** Called after the file is created, with its full path. */
   onCreated(path: string): void;
+  /** Called when the dialog should take over creation itself (e.g. untitled save). */
+  onSubmit?(name: string, directory: string): void;
 }
 
-/** In-app dialog for creating a new empty text document in the workspace. */
-export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDocumentDialogProps) {
+/**
+ * In-app dialog for naming a text document and choosing its directory. Used
+ * both to create a new empty file and to save an untitled document under a
+ * user-chosen name.
+ */
+export function NewDocumentDialog({
+  bridge,
+  request,
+  onClose,
+  onCreated,
+  onSubmit,
+}: NewDocumentDialogProps) {
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState("");
   const [error, setError] = useState("");
@@ -40,7 +60,7 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
 
   useEffect(() => {
     if (!request) return;
-    setName("");
+    setName(request.initialName ?? "");
     setDirectory(request.directory);
     setError("");
     setBusy(false);
@@ -96,9 +116,14 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
       setError(t("请选择保存位置"));
       return;
     }
-    const path = joinDocumentPath(directory, newDocumentFileName(trimmedName));
+    const fileName = request.keepNameAsTyped ? trimmedName : newDocumentFileName(trimmedName);
     setBusy(true);
     setError("");
+    if (onSubmit) {
+      onSubmit(fileName, directory);
+      return;
+    }
+    const path = joinDocumentPath(directory, fileName);
     try {
       await bridge.fs.createDocument(path);
       onCreated(path);
@@ -127,7 +152,9 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
         <header className="dialog-header">
           <div className="dialog-heading">
             <Icon name="file-plus" size={16} className="dialog-heading-icon" />
-            <h2 id="new-document-title" className="dialog-title">{t("新建文档")}</h2>
+            <h2 id="new-document-title" className="dialog-title">
+              {t(request.title ?? "新建文档")}
+            </h2>
           </div>
           <button
             type="button"
@@ -190,7 +217,7 @@ export function NewDocumentDialog({ bridge, request, onClose, onCreated }: NewDo
             {t("取消")}
           </button>
           <button type="submit" className="dialog-button primary" disabled={busy}>
-            {t("创建")}
+            {t(request.submitLabel ?? "创建")}
           </button>
         </footer>
       </form>

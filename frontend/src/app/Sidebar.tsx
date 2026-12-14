@@ -25,6 +25,7 @@ interface SidebarProps {
   renamedNode: { from: string; to: string; token: number } | null;
   documents: TreeDocument[];
   onActivateDocument(path: string): void;
+  onRenameUntitled(path: string): void;
 }
 
 /** Left sidebar with workspace and outline tabs. */
@@ -46,6 +47,7 @@ export function Sidebar({
   renamedNode,
   documents,
   onActivateDocument,
+  onRenameUntitled,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label={t("边栏")}>
@@ -90,6 +92,7 @@ export function Sidebar({
           renamedNode={renamedNode}
           documents={documents}
           onActivateDocument={onActivateDocument}
+          onRenameUntitled={onRenameUntitled}
         />
       ) : (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />

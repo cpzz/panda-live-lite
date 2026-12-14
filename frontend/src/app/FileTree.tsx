@@ -30,6 +30,8 @@ interface FileTreeProps {
   documents?: TreeDocument[];
   /** Activate an already-open document without re-reading it from disk. */
   onActivateDocument?(path: string): void;
+  /** Rename an in-memory untitled document without touching the disk. */
+  onRenameUntitled?(path: string): void;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -105,6 +107,8 @@ interface PathMenu {
   root: string;
   isRoot: boolean;
   isDir: boolean;
+  /** Untitled drafts can only be renamed in memory. */
+  isUntitled: boolean;
   /** Explicit relative label for virtual entries that have no owning root. */
   relativePath?: string;
   anchorLeft: number;
@@ -157,25 +161,34 @@ function PathMenuPopup({
       role="menu"
       style={position ? { left: position.left, top: position.top } : { left: -9999, top: -9999 }}
     >
-      <button type="button" role="menuitem" onClick={onReveal}>
-        <Icon name="folder-open" size={14} />
-        <span>{t("在文件浏览器中打开")}</span>
-      </button>
-      {!menu.isRoot && (
+      {menu.isUntitled ? (
         <button type="button" role="menuitem" onClick={onRename}>
           <Icon name="pencil" size={14} />
           <span>{t("重命名")}</span>
         </button>
+      ) : (
+        <>
+          <button type="button" role="menuitem" onClick={onReveal}>
+            <Icon name="folder-open" size={14} />
+            <span>{t("在文件浏览器中打开")}</span>
+          </button>
+          {!menu.isRoot && (
+            <button type="button" role="menuitem" onClick={onRename}>
+              <Icon name="pencil" size={14} />
+              <span>{t("重命名")}</span>
+            </button>
+          )}
+          <div className="tree-menu-divider" role="separator" />
+          <button type="button" role="menuitem" onClick={() => onCopy(true)}>
+            <Icon name="copy" size={14} />
+            <span>{t("复制路径")}</span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => onCopy(false)}>
+            <Icon name="copy" size={14} />
+            <span>{t("复制相对路径")}</span>
+          </button>
+        </>
       )}
-      <div className="tree-menu-divider" role="separator" />
-      <button type="button" role="menuitem" onClick={() => onCopy(true)}>
-        <Icon name="copy" size={14} />
-        <span>{t("复制路径")}</span>
-      </button>
-      <button type="button" role="menuitem" onClick={() => onCopy(false)}>
-        <Icon name="copy" size={14} />
-        <span>{t("复制相对路径")}</span>
-      </button>
       {menu.isRoot && (
         <>
           <div className="tree-menu-divider" role="separator" />
@@ -205,6 +218,7 @@ export function FileTree({
   renamedNode,
   documents = [],
   onActivateDocument,
+  onRenameUntitled,
 }: FileTreeProps) {
   const [children, setChildren] = useState<Map<string, DirectoryEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -254,6 +268,7 @@ export function FileTree({
       isRoot: boolean,
       isDir: boolean,
       anchor: HTMLButtonElement,
+      isUntitled = false,
       relativePath?: string,
     ): void => {
       const rect = anchor.getBoundingClientRect();
@@ -263,6 +278,7 @@ export function FileTree({
         root,
         isRoot,
         isDir,
+        isUntitled,
         relativePath,
         anchorLeft: rect.left,
         anchorRight: rect.right,
@@ -300,10 +316,12 @@ export function FileTree({
   const renameFromMenu = useCallback((): void => {
     if (!menu || menu.isRoot) return;
     const path = menu.path;
+    const isUntitled = menu.isUntitled;
     const isDir = menu.isDir;
     closeMenu();
-    onRename(path, isDir);
-  }, [menu, closeMenu, onRename]);
+    if (isUntitled) onRenameUntitled?.(path);
+    else onRename(path, isDir);
+  }, [menu, closeMenu, onRename, onRenameUntitled]);
 
   const removeRootFromMenu = useCallback((): void => {
     if (!menu) return;
@@ -626,26 +644,25 @@ export function FileTree({
                       <FileTypeIcon path={document.path} size={14} />
                       <span className="tree-name">{document.name}</span>
                     </button>
-                    {!isDraft && (
-                      <button
-                        type="button"
-                        className="tree-action tree-more"
-                        aria-label={t("更多")}
-                        title={t("更多")}
-                        onClick={(event) =>
-                          openMenu(
-                            document.path,
-                            document.path,
-                            false,
-                            false,
-                            event.currentTarget,
-                            document.name,
-                          )
-                        }
-                      >
-                        <Icon name="more-vertical" size={12} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="tree-action tree-more"
+                      aria-label={t("更多")}
+                      title={t("更多")}
+                      onClick={(event) =>
+                        openMenu(
+                          document.path,
+                          document.path,
+                          false,
+                          false,
+                          event.currentTarget,
+                          isDraft,
+                          document.name,
+                        )
+                      }
+                    >
+                      <Icon name="more-vertical" size={12} />
+                    </button>
                   </div>
                 );
               })}

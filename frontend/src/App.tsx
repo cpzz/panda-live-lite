@@ -53,7 +53,13 @@ import { mathOptionsSignature } from "./services/math-settings";
 import type { SearchMode } from "./services/search";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
-import { installBridge, type FileStat, type MarkdownDocument, type PandaBridge } from "./shared/bridge";
+import {
+  installBridge,
+  type FileStat,
+  type MarkdownDocument,
+  type PandaBridge,
+  type WriteResult,
+} from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
 import { editorLanguageForPath } from "./shared/languages";
 import { previewTargetForPath } from "./shared/preview-kind";
@@ -188,6 +194,10 @@ function Main() {
   const [wysiwygJump, setWysiwygJump] = useState<{ index: number; token: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newDocRequest, setNewDocRequest] = useState<NewDocumentRequest | null>(null);
+  const pendingUntitledSaveRef = useRef<{
+    sourcePath: string;
+    resolve: (choice: { name: string; directory: string } | null) => void;
+  } | null>(null);
   const [treeRefreshToken, setTreeRefreshToken] = useState(0);
   const [dropActive, setDropActive] = useState(false);
   const [viewer, setViewer] = useState<(ViewerOpenDetail & { id: number }) | null>(null);
@@ -470,28 +480,97 @@ function Main() {
     [activePath],
   );
 
-  /** First save of an untitled tab: pick a directory, create exclusively, then migrate the tab. */
+  /** Migrate an untitled tab to a real path after its file has been created. */
+  const commitUntitledSave = useCallback(
+    async (path: string, targetPath: string, name: string, result: WriteResult, eol: string): Promise<void> => {
+      const oldKey = documentPathKey(path);
+      const targetKey = documentPathKey(targetPath);
+      sourcePaneRef.current?.forget(path);
+      documentPathsRef.current.delete(oldKey);
+      documentPathsRef.current.set(targetKey, targetPath);
+      reloadSequenceRef.current.delete(oldKey);
+      conflictPromptRef.current.delete(oldKey);
+      setModeByPath((previous) => {
+        const next = new Map(previous);
+        const mode = next.get(oldKey);
+        next.delete(oldKey);
+        if (mode) next.set(targetKey, mode);
+        return next;
+      });
+      setReloadTokens((previous) => {
+        const next = new Map(previous);
+        next.delete(path);
+        return next;
+      });
+      setUnavailableKeys((previous) => {
+        if (!previous.has(oldKey)) return previous;
+        const next = new Set(previous);
+        next.delete(oldKey);
+        return next;
+      });
+      setDocuments((previous) =>
+        previous.map((document) =>
+          document.path === path ? { ...document, path: targetPath, name } : document,
+        ),
+      );
+      setDocStates((previous) => {
+        const next = new Map(previous);
+        const saved = next.get(path);
+        next.delete(path);
+        if (saved) {
+          next.set(targetPath, {
+            ...saved,
+            savedContent: saved.content,
+            savedOnce: true,
+            hash: result.hash,
+            eol,
+            conflict: false,
+            size: result.size,
+            modifiedAt: result.modifiedAt,
+          });
+        }
+        return next;
+      });
+      if (activePath === path) setActivePath(targetPath);
+      startWatchingDocument(targetPath);
+      setTreeRefreshToken((previous) => previous + 1);
+      setError("");
+    },
+    [activePath, startWatchingDocument],
+  );
+
+  /** First save of an untitled tab: open the naming dialog and await its choice. */
   const saveUntitledDocument = useCallback(
     async (path: string): Promise<string | null> => {
       const state = docStatesRef.current.get(path);
       if (!state || state.readOnly) return null;
       if (documents.find((document) => document.path === path)?.locked) return null;
-      let directory: string;
-      try {
-        directory = await bridge.fs.openDirectory();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+      // A second save while the naming dialog is open cancels the first.
+      pendingUntitledSaveRef.current?.resolve(null);
+      setError("");
+      const choice = await new Promise<{ name: string; directory: string } | null>((resolve) => {
+        pendingUntitledSaveRef.current = { sourcePath: path, resolve };
+        setNewDocRequest({
+          directory: rootPaths[0] ?? "",
+          rootPaths,
+          initialName: untitledName(path) || DEFAULT_UNTITLED_NAME,
+          title: "保存文档",
+          submitLabel: "保存",
+          keepNameAsTyped: true,
+        });
+      });
+      if (!choice) return null;
+      const name = choice.name.trim();
+      if (!name || /[\\/:*?"<>|]/.test(name) || name === "." || name === ".." || name.endsWith(".")) {
+        setError(t("名称无效"));
         return null;
       }
-      if (!directory) return null;
-      const preferredName = untitledName(path) || DEFAULT_UNTITLED_NAME;
       const eolSetting = settingsRef.current.editor.eol;
       const eol = eolSetting === "preserve" ? state.eol : eolSetting;
-      const oldKey = documentPathKey(path);
       const current = docStatesRef.current.get(path) ?? state;
       for (let ordinal = 1; ordinal <= 10000; ordinal += 1) {
-        const name = withNameOrdinal(preferredName, ordinal);
-        const targetPath = joinDocumentPath(directory, name);
+        const fileName = withNameOrdinal(name, ordinal);
+        const targetPath = joinDocumentPath(choice.directory, fileName);
         try {
           const created = await bridge.fs.createDocument(targetPath);
           const result = await bridge.fs.writeText({
@@ -500,57 +579,7 @@ function Main() {
             baseHash: created.hash,
             eol,
           });
-          const targetKey = documentPathKey(targetPath);
-          sourcePaneRef.current?.forget(path);
-          documentPathsRef.current.delete(oldKey);
-          documentPathsRef.current.set(targetKey, targetPath);
-          reloadSequenceRef.current.delete(oldKey);
-          conflictPromptRef.current.delete(oldKey);
-          setModeByPath((previous) => {
-            const next = new Map(previous);
-            const mode = next.get(oldKey);
-            next.delete(oldKey);
-            if (mode) next.set(targetKey, mode);
-            return next;
-          });
-          setReloadTokens((previous) => {
-            const next = new Map(previous);
-            next.delete(path);
-            return next;
-          });
-          setUnavailableKeys((previous) => {
-            if (!previous.has(oldKey)) return previous;
-            const next = new Set(previous);
-            next.delete(oldKey);
-            return next;
-          });
-          setDocuments((previous) =>
-            previous.map((document) =>
-              document.path === path ? { ...document, path: targetPath, name } : document,
-            ),
-          );
-          setDocStates((previous) => {
-            const next = new Map(previous);
-            const saved = next.get(path);
-            next.delete(path);
-            if (saved) {
-              next.set(targetPath, {
-                ...saved,
-                savedContent: saved.content,
-                savedOnce: true,
-                hash: result.hash,
-                eol,
-                conflict: false,
-                size: result.size,
-                modifiedAt: result.modifiedAt,
-              });
-            }
-            return next;
-          });
-          if (activePath === path) setActivePath(targetPath);
-          startWatchingDocument(targetPath);
-          setTreeRefreshToken((previous) => previous + 1);
-          setError("");
+          await commitUntitledSave(path, targetPath, fileName, result, eol);
           return targetPath;
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -562,7 +591,7 @@ function Main() {
       setError(t("未找到可用的文件名"));
       return null;
     },
-    [activePath, documents, startWatchingDocument],
+    [documents, rootPaths, bridge, commitUntitledSave],
   );
 
   const saveDocument = useCallback(
@@ -1232,6 +1261,23 @@ function Main() {
     });
   };
 
+  /** Unified named-dialog submit: untitled saves resolve the pending promise. */
+  const onNamedDialogSubmit = (name: string, directory: string): void => {
+    setNewDocRequest(null);
+    const pending = pendingUntitledSaveRef.current;
+    if (!pending) return;
+    pendingUntitledSaveRef.current = null;
+    pending.resolve({ name, directory });
+  };
+
+  /** Cancel either dialog; untitled-save cancellations resolve to null. */
+  const onDocumentDialogClose = (): void => {
+    setNewDocRequest(null);
+    const pending = pendingUntitledSaveRef.current;
+    pendingUntitledSaveRef.current = null;
+    pending?.resolve(null);
+  };
+
   const forgetDocumentRuntimeState = useCallback(
     (path: string): void => {
       const key = documentPathKey(path);
@@ -1261,9 +1307,12 @@ function Main() {
     [stopWatchingDocument],
   );
 
-  /** Migrate every path-keyed state from an old path to its renamed path. */
+  /**
+   * Migrate every path-keyed state from an old path to its renamed path.
+   * `watch` is false for untitled renames, which must not call the backend.
+   */
   const migrateRenamedPaths = useCallback(
-    (pairs: Array<{ from: string; to: string }>): void => {
+    (pairs: Array<{ from: string; to: string }>, watch = true): void => {
       if (pairs.length === 0) return;
       const remapKey = <T,>(map: Map<string, T>): Map<string, T> => {
         const next = new Map(map);
@@ -1299,7 +1348,7 @@ function Main() {
       };
 
       for (const { from, to } of pairs) {
-        stopWatchingDocument(from);
+        if (watch) stopWatchingDocument(from);
         sourcePaneRef.current?.forget(from);
         documentPathsRef.current.delete(documentPathKey(from));
         documentPathsRef.current.set(documentPathKey(to), to);
@@ -1325,7 +1374,7 @@ function Main() {
       );
       const activeHit = pairs.find((pair) => pair.from === activePath);
       if (activeHit) setActivePath(activeHit.to);
-      for (const { to } of pairs) startWatchingDocument(to);
+      if (watch) for (const { to } of pairs) startWatchingDocument(to);
     },
     [activePath, startWatchingDocument, stopWatchingDocument],
   );
@@ -1361,6 +1410,45 @@ function Main() {
       setError("");
     },
     [bridge, migrateRenamedPaths],
+  );
+
+  /** Rename an untitled tab purely in memory: no file is touched on disk. */
+  const renameUntitledDocument = useCallback(
+    (path: string): void => {
+      const currentName = untitledName(path);
+      void promptStore
+        .ask({
+          title: t("重命名"),
+          label: t("新名称"),
+          initial: currentName,
+          confirmText: t("重命名"),
+        })
+        .then((nextName) => {
+          if (!nextName || nextName === currentName) return;
+          if (
+            /[\\/:*?"<>|]/.test(nextName) ||
+            nextName === "." ||
+            nextName === ".." ||
+            nextName.endsWith(".")
+          ) {
+            setError(t("名称无效"));
+            return;
+          }
+          const to = makeUntitledPath(nextName);
+          const taken = documents.some(
+            (document) =>
+              document.path !== path &&
+              documentPathKey(document.path) === documentPathKey(to),
+          );
+          if (taken) {
+            setError(t("同名文件已存在，请换一个名称"));
+            return;
+          }
+          migrateRenamedPaths([{ from: path, to }], false);
+          setError("");
+        });
+    },
+    [documents, migrateRenamedPaths],
   );
 
   const closeTab = async (path: string): Promise<void> => {
@@ -1719,6 +1807,7 @@ function Main() {
               renamedNode={renamedNode}
               documents={documents}
               onActivateDocument={(path) => setActivePath(path)}
+              onRenameUntitled={renameUntitledDocument}
             />
             <div
               className="resizer sidebar-resizer"
@@ -1897,8 +1986,9 @@ function Main() {
       <NewDocumentDialog
         bridge={bridge}
         request={newDocRequest}
-        onClose={() => setNewDocRequest(null)}
+        onClose={onDocumentDialogClose}
         onCreated={onDocumentCreated}
+        onSubmit={newDocRequest?.keepNameAsTyped ? onNamedDialogSubmit : undefined}
       />
 
       {settingsOpen && (

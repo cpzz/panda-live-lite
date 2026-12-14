@@ -111,6 +111,7 @@ const EN: Record<string, string> = {
   "定位文件夹": "Locate folder",
   文件夹: "Folders",
   新建文档: "New document",
+  保存文档: "Save document",
   名称: "Name",
   纯文本: "Plain text",
   其他: "Other",

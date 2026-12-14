@@ -56,6 +56,7 @@ function renderTree(
   options: {
     documents?: Array<{ path: string; name: string }>;
     onActivateDocument?: (path: string) => void;
+    onRenameUntitled?: (path: string) => void;
   } = {},
 ): void {
   act(() => {
@@ -74,6 +75,7 @@ function renderTree(
         renamedNode={null}
         documents={options.documents}
         onActivateDocument={options.onActivateDocument}
+        onRenameUntitled={options.onRenameUntitled}
       />,
     );
   });
@@ -251,12 +253,25 @@ describe("FileTree default folder", () => {
     expect(onActivate).toHaveBeenCalledWith("untitled:/draft.md");
   });
 
-  it("does not offer a menu on the default folder or untitled drafts", async () => {
+  it("offers no menu on the default folder root, but does on untitled drafts", async () => {
     renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
     await flush();
     const defaultRoot = host.querySelector("[data-default-root]");
     expect(defaultRoot!.querySelector(".root-row .tree-more")).toBeNull();
-    expect(host.querySelector('[data-path="untitled:/draft.md"] .tree-more')).toBeNull();
+    expect(host.querySelector('[data-path="untitled:/draft.md"] .tree-more')).not.toBeNull();
+  });
+
+  it("offers only rename on an untitled draft and routes to the untitled handler", async () => {
+    const onRename = vi.fn();
+    const onRenameUntitled = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename, { documents, onRenameUntitled });
+    await flush();
+    await clickMore('[data-path="untitled:/draft.md"]');
+    expect(menuItems().map((item) => item.textContent)).toEqual(["重命名"]);
+    expect(document.querySelector(".tree-menu-divider")).toBeNull();
+    await act(async () => menuItems()[0].click());
+    expect(onRenameUntitled).toHaveBeenCalledWith("untitled:/draft.md");
+    expect(onRename).not.toHaveBeenCalled();
   });
 
   it("offers the full path menu on a detached real file", async () => {
