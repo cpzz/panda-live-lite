@@ -18,14 +18,14 @@ interface SidebarProps {
   onOpenFileDialog(): void;
   onNewDocument(): void;
   onAddRoot(): void;
-  onRename(path: string, isDir: boolean): void;
+  onRename(path: string, isDir: boolean, newName: string): void;
   onRemoveRoot(path: string): void;
   onSelectHeading(item: OutlineItem): void;
   refreshToken: number;
   renamedNode: { from: string; to: string; token: number } | null;
   documents: TreeDocument[];
   onActivateDocument(path: string): void;
-  onRenameUntitled(path: string): void;
+  onRenameUntitled(path: string, newName: string): void;
 }
 
 /** Left sidebar with workspace and outline tabs. */

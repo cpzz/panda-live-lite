@@ -20,7 +20,7 @@ interface FileTreeProps {
   onOpenFileDialog(): void;
   onNewDocument(): void;
   onAddRoot(): void;
-  onRename(path: string, isDir: boolean): void;
+  onRename(path: string, isDir: boolean, newName: string): void;
   onRemoveRoot(path: string): void;
   /** Increment to reload all workspace directories after an external change. */
   refreshToken: number;
@@ -31,7 +31,7 @@ interface FileTreeProps {
   /** Activate an already-open document without re-reading it from disk. */
   onActivateDocument?(path: string): void;
   /** Rename an in-memory untitled document without touching the disk. */
-  onRenameUntitled?(path: string): void;
+  onRenameUntitled?(path: string, newName: string): void;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -111,6 +111,8 @@ interface PathMenu {
   isUntitled: boolean;
   /** Explicit relative label for virtual entries that have no owning root. */
   relativePath?: string;
+  /** Name currently shown on the row, used as the inline edit initial value. */
+  displayName: string;
   anchorLeft: number;
   anchorRight: number;
   anchorBottom: number;
@@ -230,6 +232,15 @@ export function FileTree({
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(refreshToken);
   const [menu, setMenu] = useState<PathMenu | null>(null);
+  /** Inline rename editor; path identifies the single row being edited. */
+  const [renaming, setRenaming] = useState<{
+    path: string;
+    initial: string;
+    isDir: boolean;
+    isUntitled: boolean;
+  } | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const [renameValue, setRenameValue] = useState("");
   const rootPathsRef = useRef(rootPaths);
   rootPathsRef.current = rootPaths;
   const previousRootsRef = useRef<string[]>([]);
@@ -268,11 +279,13 @@ export function FileTree({
       isRoot: boolean,
       isDir: boolean,
       anchor: HTMLButtonElement,
+      displayName: string,
       isUntitled = false,
       relativePath?: string,
     ): void => {
       const rect = anchor.getBoundingClientRect();
       closeMenu();
+      setRenaming(null);
       setMenu({
         path,
         root,
@@ -280,6 +293,7 @@ export function FileTree({
         isDir,
         isUntitled,
         relativePath,
+        displayName,
         anchorLeft: rect.left,
         anchorRight: rect.right,
         anchorBottom: rect.bottom,
@@ -315,13 +329,45 @@ export function FileTree({
 
   const renameFromMenu = useCallback((): void => {
     if (!menu || menu.isRoot) return;
-    const path = menu.path;
-    const isUntitled = menu.isUntitled;
-    const isDir = menu.isDir;
+    setRenameValue(menu.displayName);
+    setRenaming({
+      path: menu.path,
+      initial: menu.displayName,
+      isDir: menu.isDir,
+      isUntitled: menu.isUntitled,
+    });
     closeMenu();
-    if (isUntitled) onRenameUntitled?.(path);
-    else onRename(path, isDir);
-  }, [menu, closeMenu, onRename, onRenameUntitled]);
+  }, [menu, closeMenu]);
+
+  const commitRename = useCallback((): void => {
+    if (!renaming) return;
+    const next = renameValue.trim();
+    setRenaming(null);
+    if (!next || next === renaming.initial) return;
+    if (
+      /[\\/:*?"<>|]/.test(next) ||
+      next === "." ||
+      next === ".." ||
+      next.endsWith(".")
+    ) {
+      setError(t("名称无效"));
+      return;
+    }
+    if (renaming.isUntitled) onRenameUntitled?.(renaming.path, next);
+    else onRename(renaming.path, renaming.isDir, next);
+  }, [renaming, renameValue, onRename, onRenameUntitled]);
+
+  const cancelRename = useCallback((): void => {
+    setRenaming(null);
+  }, []);
+
+  useEffect(() => {
+    if (!renaming) return;
+    const input = renameInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [renaming]);
 
   const removeRootFromMenu = useCallback((): void => {
     if (!menu) return;
@@ -484,6 +530,34 @@ export function FileTree({
     setExpanded(next);
   };
 
+  /** Inline rename input replaces the label only on the row being edited. */
+  const renderName = (path: string, displayName: string): ReactNode => {
+    if (renaming && documentPathKey(renaming.path) === documentPathKey(path)) {
+      return (
+        <input
+          ref={renameInputRef}
+          className="tree-rename-input"
+          aria-label={t("新名称")}
+          value={renameValue}
+          onChange={(event) => setRenameValue(event.target.value)}
+          onBlur={() => commitRename()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitRename();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              cancelRename();
+            }
+          }}
+          onClick={(event) => event.stopPropagation()}
+        />
+      );
+    }
+    return <span className="tree-name">{displayName}</span>;
+  };
+
   const renderNode = (entry: DirectoryEntry, depth: number, root: string): ReactNode => {
     const isOpen = expanded.has(entry.path);
     const entryChildren = children.get(entry.path) ?? [];
@@ -511,21 +585,27 @@ export function FileTree({
             type="button"
             className="tree-label"
             title={entry.path}
-            onClick={() => (entry.isDir ? toggle(entry.path) : onOpenFile(entry.path))}
+            onClick={() => {
+              if (renaming && documentPathKey(renaming.path) === documentPathKey(entry.path)) return;
+              if (entry.isDir) toggle(entry.path);
+              else onOpenFile(entry.path);
+            }}
           >
             {entry.isDir ? (
               <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
             ) : (
               <FileTypeIcon path={entry.path} size={14} />
             )}
-            <span className="tree-name">{entry.name}</span>
+            {renderName(entry.path, entry.name)}
           </button>
           <button
             type="button"
             className="tree-action tree-more"
             aria-label={t("更多")}
             title={t("更多")}
-            onClick={(event) => openMenu(entry.path, root, false, entry.isDir, event.currentTarget)}
+            onClick={(event) =>
+              openMenu(entry.path, root, false, entry.isDir, event.currentTarget, entry.name)
+            }
           >
             <Icon name="more-vertical" size={12} />
           </button>
@@ -639,10 +719,13 @@ export function FileTree({
                       type="button"
                       className="tree-label"
                       title={document.path}
-                      onClick={() => onActivateDocument?.(document.path)}
+                      onClick={() => {
+                        if (renaming && documentPathKey(renaming.path) === documentPathKey(document.path)) return;
+                        onActivateDocument?.(document.path);
+                      }}
                     >
                       <FileTypeIcon path={document.path} size={14} />
-                      <span className="tree-name">{document.name}</span>
+                      {renderName(document.path, document.name)}
                     </button>
                     <button
                       type="button"
@@ -656,6 +739,7 @@ export function FileTree({
                           false,
                           false,
                           event.currentTarget,
+                          document.name,
                           isDraft,
                           document.name,
                         )
@@ -706,7 +790,9 @@ export function FileTree({
                   className="tree-action tree-more"
                   aria-label={t("更多")}
                   title={t("更多")}
-                  onClick={(event) => openMenu(root, root, true, true, event.currentTarget)}
+                  onClick={(event) =>
+                    openMenu(root, root, true, true, event.currentTarget, baseName(root))
+                  }
                 >
                   <Icon name="more-vertical" size={12} />
                 </button>

@@ -350,6 +350,18 @@ button {
   white-space: nowrap;
 }
 
+.tree-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+}
+
 /* Lucide document icon with a stacked extension label. */
 .file-type-icon {
   flex: 0 0 auto;
@@ -2337,7 +2349,7 @@ body.resizing * {
 }
 
 .new-document-field > span,
-.new-document-label-row > span:first-child {
+.new-document-name-label {
   color: var(--muted);
   font-size: var(--fs-xs);
 }
@@ -2345,6 +2357,21 @@ body.resizing * {
 .new-document-field > span {
   display: block;
   margin-bottom: 6px;
+}
+
+.new-document-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.new-document-name-label {
+  flex: 0 0 auto;
+}
+
+.new-document-name-row .new-document-input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .new-document-input {
@@ -2356,14 +2383,6 @@ body.resizing * {
   background: var(--surface-muted);
   color: var(--fg);
   font-size: var(--fs-sm);
-}
-
-.new-document-label-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 20px;
-  margin-bottom: 6px;
 }
 
 .new-document-type-slot {
@@ -2403,6 +2422,12 @@ body.resizing * {
 
 .new-document-directory .dialog-button {
   flex: 0 0 auto;
+}
+
+.dialog-button.icon-only {
+  justify-content: center;
+  width: 34px;
+  padding: 0;
 }
 
 .new-document-error {

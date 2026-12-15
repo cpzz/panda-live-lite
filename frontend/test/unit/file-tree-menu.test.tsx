@@ -56,7 +56,7 @@ function renderTree(
   options: {
     documents?: Array<{ path: string; name: string }>;
     onActivateDocument?: (path: string) => void;
-    onRenameUntitled?: (path: string) => void;
+    onRenameUntitled?: (path: string, newName: string) => void;
   } = {},
 ): void {
   act(() => {
@@ -104,6 +104,26 @@ async function clickMore(selector: string): Promise<void> {
 
 function menuItems(): HTMLButtonElement[] {
   return [...document.querySelectorAll<HTMLButtonElement>(".tree-menu button")];
+}
+
+/** Click the rename menu item and return the inline input on the target row. */
+async function startRename(selector: string, itemIndex = 1): Promise<HTMLInputElement> {
+  await clickMore(selector);
+  await act(async () => menuItems()[itemIndex]!.click());
+  const input = host.querySelector<HTMLInputElement>(`${selector} .tree-rename-input`);
+  expect(input).not.toBeNull();
+  return input!;
+}
+
+async function typeAndCommit(input: HTMLInputElement, value: string, key = "Enter"): Promise<void> {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
 }
 
 describe("FileTree path menu", () => {
@@ -187,23 +207,58 @@ describe("FileTree path menu", () => {
     expect(document.querySelector(".tree-menu")).toBeNull();
   });
 
-  it("requests a rename for a file with its isDir flag", async () => {
+  it("edits a file name inline and commits with its isDir flag", async () => {
     const onRename = vi.fn();
     renderTree(["/notes"], "", vi.fn(), onRename);
     await flush();
-    await clickMore('[data-path="/notes/doc.md"]');
-    await act(async () => menuItems()[1].click());
-    expect(onRename).toHaveBeenCalledWith("/notes/doc.md", false);
+    const input = await startRename('[data-path="/notes/doc.md"]');
+    expect(input.value).toBe("doc.md");
     expect(document.querySelector(".tree-menu")).toBeNull();
+    expect(onRename).not.toHaveBeenCalled();
+    await typeAndCommit(input, "renamed.md");
+    expect(onRename).toHaveBeenCalledWith("/notes/doc.md", false, "renamed.md");
   });
 
-  it("requests a rename for a directory with its isDir flag", async () => {
+  it("edits a directory name inline with its isDir flag", async () => {
     const onRename = vi.fn();
     renderTree(["/notes"], "", vi.fn(), onRename);
     await flush();
-    await clickMore('[data-path="/notes/Sub"]');
-    await act(async () => menuItems()[1].click());
-    expect(onRename).toHaveBeenCalledWith("/notes/Sub", true);
+    const input = await startRename('[data-path="/notes/Sub"]');
+    await typeAndCommit(input, "Sub2");
+    expect(onRename).toHaveBeenCalledWith("/notes/Sub", true, "Sub2");
+  });
+
+  it("discards an inline rename on Escape", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    const input = await startRename('[data-path="/notes/doc.md"]');
+    await typeAndCommit(input, "should-not-save", "Escape");
+    expect(onRename).not.toHaveBeenCalled();
+    expect(host.querySelector(".tree-rename-input")).toBeNull();
+  });
+
+  it("commits an inline rename on blur", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    const input = await startRename('[data-path="/notes/doc.md"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(input, "blur-save.md");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(onRename).toHaveBeenCalledWith("/notes/doc.md", false, "blur-save.md");
+  });
+
+  it("keeps the original name when the inline edit is unchanged", async () => {
+    const onRename = vi.fn();
+    renderTree(["/notes"], "", vi.fn(), onRename);
+    await flush();
+    const input = await startRename('[data-path="/notes/doc.md"]');
+    await typeAndCommit(input, "doc.md");
+    expect(onRename).not.toHaveBeenCalled();
   });
 
   it("does not offer rename on the workspace root", async () => {
@@ -270,7 +325,11 @@ describe("FileTree default folder", () => {
     expect(menuItems().map((item) => item.textContent)).toEqual(["重命名"]);
     expect(document.querySelector(".tree-menu-divider")).toBeNull();
     await act(async () => menuItems()[0].click());
-    expect(onRenameUntitled).toHaveBeenCalledWith("untitled:/draft.md");
+    const input = host.querySelector<HTMLInputElement>('[data-path="untitled:/draft.md"] .tree-rename-input');
+    expect(input).not.toBeNull();
+    expect(input!.value).toBe("draft.md");
+    await typeAndCommit(input!, "renamed-draft.md");
+    expect(onRenameUntitled).toHaveBeenCalledWith("untitled:/draft.md", "renamed-draft.md");
     expect(onRename).not.toHaveBeenCalled();
   });
 
@@ -297,13 +356,13 @@ describe("FileTree default folder", () => {
     expect(writeText).toHaveBeenCalledWith("loose.md");
   });
 
-  it("renames a detached file through the menu", async () => {
+  it("renames a detached file through inline editing", async () => {
     const onRename = vi.fn();
     renderTree(["/notes"], "", vi.fn(), onRename, { documents });
     await flush();
-    await clickMore('[data-path="/outside/loose.md"]');
-    await act(async () => menuItems()[1].click());
-    expect(onRename).toHaveBeenCalledWith("/outside/loose.md", false);
+    const input = await startRename('[data-path="/outside/loose.md"]');
+    await typeAndCommit(input, "loose-2.md");
+    expect(onRename).toHaveBeenCalledWith("/outside/loose.md", false, "loose-2.md");
   });
 
   it("reveals a detached file in the file manager through the menu", async () => {

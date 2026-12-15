@@ -195,9 +195,10 @@ describe("NewDocumentDialog", () => {
   it("adds a browsed directory to the save-location dropdown", async () => {
     mount(makeBridge({ openDirectory: async () => "D:\\other" }), () => {});
     const browseButton = [...(container?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent === "浏览",
+      (button) => button.getAttribute("aria-label") === "浏览",
     );
     expect(browseButton).toBeDefined();
+    expect(browseButton?.textContent).toBe("");
     await act(async () => browseButton!.click());
     const saveSelect = selectByLabel("保存位置");
     expect(saveSelect.value).toBe("D:\\other");

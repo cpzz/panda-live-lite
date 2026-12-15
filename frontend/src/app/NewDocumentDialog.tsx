@@ -168,23 +168,23 @@ export function NewDocumentDialog({
         </header>
         <div className="dialog-body new-document-body">
           <div className="settings-field new-document-field">
-            <div className="new-document-label-row">
-              <span>{t("名称")}</span>
+            <div className="new-document-name-row">
+              <span className="new-document-name-label">{t("名称")}</span>
+              <input
+                ref={nameRef}
+                className="new-document-input"
+                aria-label={t("名称")}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError("");
+                }}
+                autoComplete="off"
+              />
               <span className="new-document-type-slot">
                 {typeLabel && <span className="new-document-type-tag" title={typeLabel}>{typeLabel}</span>}
               </span>
             </div>
-            <input
-              ref={nameRef}
-              className="new-document-input"
-              aria-label={t("名称")}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError("");
-              }}
-              autoComplete="off"
-            />
           </div>
           <div className="settings-field new-document-field">
             <span>{t("保存位置")}</span>
@@ -204,9 +204,14 @@ export function NewDocumentDialog({
                   </option>
                 ))}
               </select>
-              <button type="button" className="dialog-button" onClick={() => void browse()}>
+              <button
+                type="button"
+                className="dialog-button icon-only"
+                aria-label={t("浏览")}
+                title={t("浏览")}
+                onClick={() => void browse()}
+              >
                 <Icon name="folder-open" size={14} />
-                <span>{t("浏览")}</span>
               </button>
             </div>
           </div>

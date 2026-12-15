@@ -85,7 +85,6 @@ import {
 } from "./shared/untitled";
 import type { SelectionInfo } from "./source/codemirror";
 import { documentPathKey, joinDocumentPath, normalizeDocumentPath, rebasePath } from "./utils/paths";
-import { promptStore } from "./services/prompt";
 import {
   clampSidebarWidth,
   parseStoredSidebarWidth,
@@ -1400,15 +1399,7 @@ function Main() {
   );
 
   const renameWorkspaceNode = useCallback(
-    async (path: string, isDir: boolean): Promise<void> => {
-      const currentName = baseName(path);
-      const nextName = await promptStore.ask({
-        title: t("重命名"),
-        label: t("新名称"),
-        initial: currentName,
-        confirmText: t("重命名"),
-      });
-      if (!nextName || nextName === currentName) return;
+    async (path: string, isDir: boolean, nextName: string): Promise<void> => {
       let newPath: string;
       try {
         newPath = await bridge.fs.rename(path, nextName);
@@ -1433,38 +1424,29 @@ function Main() {
 
   /** Rename an untitled tab purely in memory: no file is touched on disk. */
   const renameUntitledDocument = useCallback(
-    (path: string): void => {
+    (path: string, nextName: string): void => {
       const currentName = untitledName(path);
-      void promptStore
-        .ask({
-          title: t("重命名"),
-          label: t("新名称"),
-          initial: currentName,
-          confirmText: t("重命名"),
-        })
-        .then((nextName) => {
-          if (!nextName || nextName === currentName) return;
-          if (
-            /[\\/:*?"<>|]/.test(nextName) ||
-            nextName === "." ||
-            nextName === ".." ||
-            nextName.endsWith(".")
-          ) {
-            noticeStore.showNotice("error", t("名称无效"));
-            return;
-          }
-          const to = makeUntitledPath(nextName);
-          const taken = documents.some(
-            (document) =>
-              document.path !== path &&
-              documentPathKey(document.path) === documentPathKey(to),
-          );
-          if (taken) {
-            noticeStore.showNotice("error", t("同名文件已存在，请换一个名称"));
-            return;
-          }
-          migrateRenamedPaths([{ from: path, to }], false);
-        });
+      if (!nextName || nextName === currentName) return;
+      if (
+        /[\\/:*?"<>|]/.test(nextName) ||
+        nextName === "." ||
+        nextName === ".." ||
+        nextName.endsWith(".")
+      ) {
+        noticeStore.showNotice("error", t("名称无效"));
+        return;
+      }
+      const to = makeUntitledPath(nextName);
+      const taken = documents.some(
+        (document) =>
+          document.path !== path &&
+          documentPathKey(document.path) === documentPathKey(to),
+      );
+      if (taken) {
+        noticeStore.showNotice("error", t("同名文件已存在，请换一个名称"));
+        return;
+      }
+      migrateRenamedPaths([{ from: path, to }], false);
     },
     [documents, migrateRenamedPaths],
   );
@@ -1817,7 +1799,7 @@ function Main() {
               onOpenFileDialog={() => void openFile()}
               onNewDocument={openNewDocument}
               onAddRoot={() => void pickRoot()}
-              onRename={(path, isDir) => void renameWorkspaceNode(path, isDir)}
+              onRename={(path, isDir, newName) => void renameWorkspaceNode(path, isDir, newName)}
               onRemoveRoot={(path) => void removeRoot(path)}
               onSelectHeading={jumpToOutline}
               refreshToken={treeRefreshToken}
