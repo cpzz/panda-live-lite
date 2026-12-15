@@ -61,6 +61,22 @@ export interface PandaBridge {
     resolveRef(path: string, ref: string): Promise<string>;
     /** List commits that touched a file, following renames. */
     fileLog(path: string, limit: number, skip: number): Promise<GitCommit[]>;
+    /** Read the full repository state for a path inside a work tree. */
+    snapshot(path: string): Promise<GitSnapshot>;
+    /** Stage repo-relative paths. */
+    stage(root: string, paths: string[]): Promise<GitSnapshot>;
+    /** Remove repo-relative paths from the index. */
+    unstage(root: string, paths: string[]): Promise<GitSnapshot>;
+    /** Commit staged changes, optionally amending the last commit. */
+    commit(root: string, message: string, amend: boolean): Promise<GitSnapshot>;
+    /** Pull from the configured upstream; strategy "rebase" overrides config. */
+    pull(root: string, strategy: string): Promise<GitSnapshot>;
+    /** Push to upstream, optionally setting it on first push. */
+    push(root: string, setUpstream: boolean, force: boolean): Promise<GitSnapshot>;
+    /** List recent repository commits with pagination. */
+    log(root: string, limit: number, skip: number): Promise<GitRepoCommit[]>;
+    /** Return the full message and files of one commit. */
+    commitDetail(root: string, hash: string): Promise<GitCommitDetail>;
   };
   session: {
     /** Read the persisted workspace/tab session; null when absent. */
@@ -114,6 +130,61 @@ export interface GitCommit {
   author: string;
   date: string;
   body: string;
+}
+
+/** One working-tree entry in the repository status. */
+export interface GitChange {
+  path: string;
+  origPath?: string;
+  kind: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  conflicted: boolean;
+  indexStatus: string;
+  worktreeStatus: string;
+}
+
+/** A configured remote; url is the fetch address. */
+export interface GitRemote {
+  name: string;
+  url: string;
+}
+
+/** Full repository state shown in the source control panel. */
+export interface GitSnapshot {
+  inRepo: boolean;
+  root: string;
+  branch: string;
+  detached: boolean;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  remotes: GitRemote[];
+  operation: string;
+  changes: GitChange[];
+}
+
+/** A commit in the repository history. */
+export interface GitRepoCommit {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+  body?: string;
+}
+
+/** A single commit with its full message and changed files. */
+export interface GitCommitDetail {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+  body: string;
+  rawMessage: string;
+  files: string[];
 }
 
 /** Options for an in-app dialog with custom button labels. */
@@ -325,6 +396,30 @@ function createBridge(): PandaBridge {
       },
       fileLog(path, limit, skip) {
         return goMain.GitFileLog(path, limit, skip);
+      },
+      snapshot(path) {
+        return goMain.GitSnapshot(path);
+      },
+      stage(root, paths) {
+        return goMain.GitStage(root, paths);
+      },
+      unstage(root, paths) {
+        return goMain.GitUnstage(root, paths);
+      },
+      commit(root, message, amend) {
+        return goMain.GitCommit(root, message, amend);
+      },
+      pull(root, strategy) {
+        return goMain.GitPull(root, strategy);
+      },
+      push(root, setUpstream, force) {
+        return goMain.GitPush(root, setUpstream, force);
+      },
+      log(root, limit, skip) {
+        return goMain.GitLog(root, limit, skip);
+      },
+      commitDetail(root, hash) {
+        return goMain.GitCommitDetail(root, hash);
       },
     },
     session: {

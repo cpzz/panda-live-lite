@@ -353,5 +353,9 @@
   "切换分支": "Switch branch",
   "中止操作": "Abort operation",
   "继续操作": "Continue operation",
+  "未暂存": "Unstaged",
+  "无提交": "No commits yet",
+  "暂存中": "Staging",
+  "未找到 Git 命令，请在设置中指定 Git 路径": "Git command not found; specify the Git path in settings",
   "{0}…": "{0}…"
 }

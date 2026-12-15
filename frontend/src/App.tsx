@@ -185,6 +185,8 @@ function Main() {
   const [rootPaths, setRootPaths] = useState<string[]>([]);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
+  /** Bumped after writes so the source control panel reloads repository state. */
+  const [gitRefreshToken, setGitRefreshToken] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try {
       return parseStoredSidebarWidth(localStorage.getItem(SIDEBAR_WIDTH_KEY));
@@ -650,6 +652,7 @@ function Main() {
           size: result.size,
           modifiedAt: result.modifiedAt,
         });
+        setGitRefreshToken((previous) => previous + 1);
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1807,6 +1810,10 @@ function Main() {
               documents={documents}
               onActivateDocument={(path) => setActivePath(path)}
               onRenameUntitled={renameUntitledDocument}
+              gitPath={activePath && !isUntitledPath(activePath) ? activePath : (rootPaths[0] ?? "")}
+              gitRefreshToken={gitRefreshToken}
+              onGitOpenFile={(path) => void openPath(path)}
+              onGitNotice={(kind, notice) => noticeStore.showNotice(kind, notice)}
             />
             <div
               className="resizer sidebar-resizer"

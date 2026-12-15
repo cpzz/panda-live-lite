@@ -2,10 +2,11 @@ import { t } from "../i18n";
 import type { OutlineItem } from "../formats/outline";
 import type { PandaBridge } from "../shared/bridge";
 import { FileTree, type TreeDocument } from "./FileTree";
+import { GitSourcePanel } from "./GitSourcePanel";
 import { Icon } from "./icons";
 import { OutlinePanel } from "./OutlinePanel";
 
-export type SidebarTab = "files" | "outline";
+export type SidebarTab = "files" | "outline" | "source";
 
 interface SidebarProps {
   bridge: PandaBridge;
@@ -26,6 +27,11 @@ interface SidebarProps {
   documents: TreeDocument[];
   onActivateDocument(path: string): void;
   onRenameUntitled(path: string, newName: string): void;
+  /** Path used to discover the Git repository (active document or first root). */
+  gitPath: string;
+  gitRefreshToken: number;
+  onGitOpenFile(path: string): void;
+  onGitNotice(kind: "info" | "error", message: string): void;
 }
 
 /** Left sidebar with workspace and outline tabs. */
@@ -48,6 +54,10 @@ export function Sidebar({
   documents,
   onActivateDocument,
   onRenameUntitled,
+  gitPath,
+  gitRefreshToken,
+  onGitOpenFile,
+  onGitNotice,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label={t("边栏")}>
@@ -76,8 +86,28 @@ export function Sidebar({
           <Icon name="list-tree" size={15} />
           <span>{t("大纲")}</span>
         </button>
+        <button
+          type="button"
+          className={tab === "source" ? "sidebar-tab active" : "sidebar-tab"}
+          role="tab"
+          aria-selected={tab === "source"}
+          aria-label={t("Git")}
+          title={t("Git")}
+          onClick={() => onTabChange("source")}
+        >
+          <Icon name="code" size={15} />
+          <span>{t("Git")}</span>
+        </button>
       </div>
-      {tab === "files" ? (
+      {tab === "source" ? (
+        <GitSourcePanel
+          bridge={bridge}
+          path={gitPath}
+          refreshToken={gitRefreshToken}
+          onOpenFile={onGitOpenFile}
+          onNotice={onGitNotice}
+        />
+      ) : tab === "files" ? (
         <FileTree
           bridge={bridge}
           rootPaths={rootPaths}
