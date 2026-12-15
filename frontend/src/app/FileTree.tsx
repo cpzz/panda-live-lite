@@ -228,6 +228,8 @@ export function FileTree({
   const virtualDocuments = detachedDocuments(documents, rootPaths);
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
+  /** Bumped on every error so repeated identical messages restart the dismiss timer. */
+  const [errorSeq, setErrorSeq] = useState(0);
   const loadedRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(refreshToken);
@@ -245,6 +247,18 @@ export function FileTree({
   rootPathsRef.current = rootPaths;
   const previousRootsRef = useRef<string[]>([]);
 
+  const showError = useCallback((message: string): void => {
+    setError(message);
+    setErrorSeq((previous) => previous + 1);
+  }, []);
+
+  // Auto-dismiss sidebar errors after a few seconds so they never linger.
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => setError(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [error, errorSeq]);
+
   const loadDirectory = useCallback(
     async (path: string, force = false): Promise<void> => {
       if (loadedRef.current.has(path) && !force) return;
@@ -256,7 +270,7 @@ export function FileTree({
         setChildren((previous) => new Map(previous).set(path, entries.sort(compareEntries)));
       } catch (err) {
         loadedRef.current.delete(path);
-        setError(err instanceof Error ? err.message : String(err));
+        showError(err instanceof Error ? err.message : String(err));
       } finally {
         setLoading((previous) => {
           const next = new Set(previous);
@@ -312,10 +326,10 @@ export function FileTree({
       try {
         await navigator.clipboard.writeText(value);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        showError(err instanceof Error ? err.message : String(err));
       }
     },
-    [menu, closeMenu],
+    [menu, closeMenu, showError],
   );
 
   const revealPath = useCallback((): void => {
@@ -323,9 +337,9 @@ export function FileTree({
     const path = menu.path;
     closeMenu();
     void bridge.shell.revealInFileManager(path).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : String(err));
+      showError(err instanceof Error ? err.message : String(err));
     });
-  }, [menu, closeMenu, bridge]);
+  }, [menu, closeMenu, bridge, showError]);
 
   const renameFromMenu = useCallback((): void => {
     if (!menu || menu.isRoot) return;
@@ -350,12 +364,12 @@ export function FileTree({
       next === ".." ||
       next.endsWith(".")
     ) {
-      setError(t("名称无效"));
+      showError(t("名称无效"));
       return;
     }
     if (renaming.isUntitled) onRenameUntitled?.(renaming.path, next);
     else onRename(renaming.path, renaming.isDir, next);
-  }, [renaming, renameValue, onRename, onRenameUntitled]);
+  }, [renaming, renameValue, onRename, onRenameUntitled, showError]);
 
   const cancelRename = useCallback((): void => {
     setRenaming(null);

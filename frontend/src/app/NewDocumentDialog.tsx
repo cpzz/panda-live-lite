@@ -167,10 +167,13 @@ export function NewDocumentDialog({
           </button>
         </header>
         <div className="dialog-body new-document-body">
-          <div className="settings-field new-document-field">
+          <div className="new-document-field">
+            <label className="new-document-label" htmlFor="new-document-name">
+              {t("名称")}
+            </label>
             <div className="new-document-name-row">
-              <span className="new-document-name-label">{t("名称")}</span>
               <input
+                id="new-document-name"
                 ref={nameRef}
                 className="new-document-input"
                 aria-label={t("名称")}
@@ -186,10 +189,13 @@ export function NewDocumentDialog({
               </span>
             </div>
           </div>
-          <div className="settings-field new-document-field">
-            <span>{t("保存位置")}</span>
+          <div className="new-document-field">
+            <label className="new-document-label" htmlFor="new-document-directory">
+              {t("保存位置")}
+            </label>
             <div className="new-document-directory">
               <select
+                id="new-document-directory"
                 className="new-document-input"
                 aria-label={t("保存位置")}
                 value={directory}

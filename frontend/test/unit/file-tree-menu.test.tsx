@@ -261,6 +261,23 @@ describe("FileTree path menu", () => {
     expect(onRename).not.toHaveBeenCalled();
   });
 
+  it("auto-dismisses the invalid-name error after a few seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      renderTree(["/notes"], "", vi.fn(), vi.fn());
+      await flush();
+      const input = await startRename('[data-path="/notes/doc.md"]');
+      await typeAndCommit(input, "bad/name");
+      expect(host.querySelector(".sidebar-error")?.textContent).toBe("名称无效");
+      await act(async () => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(host.querySelector(".sidebar-error")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not offer rename on the workspace root", async () => {
     const onRename = vi.fn();
     renderTree(["/notes"], "", vi.fn(), onRename);
