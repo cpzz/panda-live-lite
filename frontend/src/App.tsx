@@ -48,8 +48,9 @@ import {
 } from "./app/TabBar";
 import { ViewerDialog } from "./app/ViewerDialog";
 import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
-import { t } from "./i18n";
+import { getLocale, localeTag, t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
+import { noticeStore, type NoticeKind } from "./services/notice-store";
 import type { SearchMode } from "./services/search";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
@@ -162,8 +163,22 @@ function countLines(text: string): number {
   return text.split(/\r\n|\n|\r/).length;
 }
 
+/** Notification kind/level labels in the history popover. */
+const NOTICE_KIND_LABELS: Record<NoticeKind, string> = { info: "信息", error: "错误" };
+const NOTICE_LEVEL_LABELS: Record<string, { zh: string; en: string }> = {
+  low: { zh: "低", en: "Low" },
+  medium: { zh: "中", en: "Medium" },
+  high: { zh: "高", en: "High" },
+};
+
+/** Notification history clock column: time of day only. */
+function formatNoticeClock(ms: number): string {
+  return new Date(ms).toLocaleTimeString(localeTag(), { hour12: false });
+}
+
 function Main() {
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getState);
+  const notices = useSyncExternalStore(noticeStore.subscribe, noticeStore.getState);
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [activePath, setActivePath] = useState("");
@@ -178,7 +193,7 @@ function Main() {
       return parseStoredSidebarWidth(null);
     }
   });
-  const [error, setError] = useState("");
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const [restored, setRestored] = useState(false);
   const [maximised, setMaximised] = useState(false);
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
@@ -474,7 +489,7 @@ function Main() {
           void bridge.fs.stat(path).then(setFileStat).catch(() => setFileStat(null));
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
       }
     },
     [activePath],
@@ -534,7 +549,6 @@ function Main() {
       if (activePath === path) setActivePath(targetPath);
       startWatchingDocument(targetPath);
       setTreeRefreshToken((previous) => previous + 1);
-      setError("");
     },
     [activePath, startWatchingDocument],
   );
@@ -547,7 +561,6 @@ function Main() {
       if (documents.find((document) => document.path === path)?.locked) return null;
       // A second save while the naming dialog is open cancels the first.
       pendingUntitledSaveRef.current?.resolve(null);
-      setError("");
       const choice = await new Promise<{ name: string; directory: string } | null>((resolve) => {
         pendingUntitledSaveRef.current = { sourcePath: path, resolve };
         setNewDocRequest({
@@ -562,7 +575,7 @@ function Main() {
       if (!choice) return null;
       const name = choice.name.trim();
       if (!name || /[\\/:*?"<>|]/.test(name) || name === "." || name === ".." || name.endsWith(".")) {
-        setError(t("名称无效"));
+        noticeStore.showNotice("error", t("名称无效"));
         return null;
       }
       const eolSetting = settingsRef.current.editor.eol;
@@ -584,11 +597,11 @@ function Main() {
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           if (message.startsWith(fileExistsPrefix)) continue;
-          setError(message);
+          noticeStore.showNotice("error", message);
           return null;
         }
       }
-      setError(t("未找到可用的文件名"));
+      noticeStore.showNotice("error", t("未找到可用的文件名"));
       return null;
     },
     [documents, rootPaths, bridge, commitUntitledSave],
@@ -665,7 +678,7 @@ function Main() {
             return next;
           });
         }
-        setError(message);
+        noticeStore.showNotice("error", message);
         return false;
       }
     },
@@ -708,7 +721,6 @@ function Main() {
       documents.map((document) => untitledName(document.path)).filter(Boolean),
     );
     const path = makeUntitledPath(name);
-    setError("");
     setDocuments((previous) => [...previous, { path, name, locked: false }]);
     setDocStates(
       (previous) =>
@@ -848,7 +860,6 @@ function Main() {
 
   const openPath = useCallback(
     async (path: string, folderHint?: string): Promise<void> => {
-      setError("");
       const canonical = normalizeDocumentPath(path);
       if (!canonical) return;
       try {
@@ -881,7 +892,7 @@ function Main() {
         if (previewTargetForPath(targetPath)?.kind !== "image") startWatchingDocument(targetPath);
         if (folderHint) addRoot(folderHint);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
       }
     },
     [addRoot, startWatchingDocument],
@@ -895,14 +906,16 @@ function Main() {
       void bridge.fs
         .classifyDroppedPaths(paths)
         .then((items) => {
-          if (items.length === 0) setError(t("仅支持受支持的文本文件与文件夹。"));
+          if (items.length === 0) noticeStore.showNotice("error", t("仅支持受支持的文本文件与文件夹。"));
           for (const item of items) {
             if (item.isDir) addRoot(item.path);
             else if (item.isEditable) void openPath(item.path);
-            else setError(t("仅支持受支持的文本文件与文件夹。"));
+            else noticeStore.showNotice("error", t("仅支持受支持的文本文件与文件夹。"));
           }
         })
-        .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+        .catch((err: unknown) =>
+          noticeStore.showNotice("error", err instanceof Error ? err.message : String(err)),
+        );
     }, false);
     return () => OnFileDropOff();
   }, [addRoot, openPath]);
@@ -1102,6 +1115,15 @@ function Main() {
   }, [activePath, mode, saveDocument, createUntitledDocument, toggleGit]);
 
   useEffect(() => {
+    if (!noticesOpen) return;
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setNoticesOpen(false);
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [noticesOpen]);
+
+  useEffect(() => {
     const onOpen = (event: Event): void => {
       const detail = (event as CustomEvent<ViewerOpenDetail>).detail;
       if (!detail) return;
@@ -1229,7 +1251,7 @@ function Main() {
       const path = await bridge.fs.openFile();
       if (path) await openPath(path);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -1238,12 +1260,11 @@ function Main() {
       const path = await bridge.fs.openDirectory();
       if (path) addRoot(path);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
     }
   };
 
   const openNewDocument = (): void => {
-    setError("");
     setNewDocRequest({
       directory: rootPaths[0] ?? "",
       rootPaths,
@@ -1253,7 +1274,6 @@ function Main() {
   const onDocumentCreated = (path: string): void => {
     setNewDocRequest(null);
     setTreeRefreshToken((previous) => previous + 1);
-    setError("");
     void openPath(path).then(() => {
       setModeByPath((previous) =>
         new Map(previous).set(documentPathKey(path), "source"),
@@ -1393,7 +1413,7 @@ function Main() {
       try {
         newPath = await bridge.fs.rename(path, nextName);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
         return;
       }
       const pairs = [...docStatesRef.current.keys()]
@@ -1407,7 +1427,6 @@ function Main() {
       setRenamedNode({ from: path, to: newPath, token: Date.now() });
       migrateRenamedPaths(pairs);
       setTreeRefreshToken((previous) => previous + 1);
-      setError("");
     },
     [bridge, migrateRenamedPaths],
   );
@@ -1431,7 +1450,7 @@ function Main() {
             nextName === ".." ||
             nextName.endsWith(".")
           ) {
-            setError(t("名称无效"));
+            noticeStore.showNotice("error", t("名称无效"));
             return;
           }
           const to = makeUntitledPath(nextName);
@@ -1441,11 +1460,10 @@ function Main() {
               documentPathKey(document.path) === documentPathKey(to),
           );
           if (taken) {
-            setError(t("同名文件已存在，请换一个名称"));
+            noticeStore.showNotice("error", t("同名文件已存在，请换一个名称"));
             return;
           }
           migrateRenamedPaths([{ from: path, to }], false);
-          setError("");
         });
     },
     [documents, migrateRenamedPaths],
@@ -1755,7 +1773,6 @@ function Main() {
           )}
         </div>
       </header>
-      {error && <div className="app-error">{error}</div>}
       <div
         className={dropActive ? "app-main dragging" : "app-main"}
         onDragEnter={(event) => {
@@ -1894,7 +1911,7 @@ function Main() {
                     return next;
                   });
                 }}
-                onNotice={(message) => setError(message)}
+                onNotice={(message) => noticeStore.showNotice("error", message)}
                 onRequestDocumentPath={async () => {
                   if (!isUntitledPath(activePath)) return activePath;
                   const saved = await saveUntitledDocument(activePath);
@@ -1978,6 +1995,11 @@ function Main() {
           disabled: gitToggleBlocked,
           onToggle: toggleGit,
         } : null}
+        noticeControls={{
+          count: notices.notices.length,
+          open: noticesOpen,
+          onToggle: () => setNoticesOpen((open) => !open),
+        }}
       />
 
       <ConfirmDialog />
@@ -2014,6 +2036,101 @@ function Main() {
           title={baseName(activePath)}
           onClose={() => setViewer(null)}
         />
+      )}
+
+      {notices.toasts.length > 0 && (
+        <div className="toast-stack" role="region" aria-label={t("通知")}>
+          {notices.toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`toast toast-${toast.kind}`}
+              role={toast.kind === "error" ? "alert" : "status"}
+            >
+              <span className="toast-text">{toast.message}</span>
+              <button
+                type="button"
+                className="toast-close"
+                aria-label={t("关闭")}
+                onClick={() => noticeStore.dismissToast(toast.id)}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {noticesOpen && (
+        <>
+          <div
+            className="notice-overlay"
+            aria-hidden="true"
+            onClick={() => setNoticesOpen(false)}
+          />
+          <div className="notice-popover" role="dialog" aria-label={t("通知历史")}>
+            <div className="notice-popover-head">
+              <span className="notice-popover-title">{t("通知历史")}</span>
+              <button
+                type="button"
+                className="dialog-button"
+                disabled={notices.notices.length === 0}
+                onClick={() => noticeStore.clearNotices()}
+              >
+                {t("全部清除")}
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t("关闭")}
+                onClick={() => setNoticesOpen(false)}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+            {notices.notices.length === 0 ? (
+              <p className="placeholder notice-empty">{t("暂无通知记录")}</p>
+            ) : (
+              <>
+                <div className="notice-head" aria-hidden="true">
+                  <span>ID</span>
+                  <span>{t("类型")}</span>
+                  <span>{t("内容")}</span>
+                  <span>{t("时间")}</span>
+                  <span>{t("重要级别")}</span>
+                  <span />
+                </div>
+                <ul className="notice-list">
+                  {notices.notices.map((entry) => (
+                    <li key={entry.id} className="notice-item">
+                      <span className="notice-id">#{entry.id}</span>
+                      <span className={`notice-kind notice-kind-${entry.kind}`}>
+                        {t(NOTICE_KIND_LABELS[entry.kind])}
+                      </span>
+                      <span className="notice-message" title={entry.message}>
+                        {entry.message}
+                      </span>
+                      <span className="notice-time">{formatNoticeClock(entry.at)}</span>
+                      <span className={`notice-level notice-level-${entry.level}`}>
+                        {getLocale() === "en"
+                          ? NOTICE_LEVEL_LABELS[entry.level].en
+                          : NOTICE_LEVEL_LABELS[entry.level].zh}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-button notice-remove"
+                        aria-label={t("删除此条通知")}
+                        title={t("删除此条通知")}
+                        onClick={() => noticeStore.removeNotice(entry.id)}
+                      >
+                        <Icon name="close" size={10} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

@@ -35,6 +35,12 @@ interface StatusBarProps {
     disabled?: boolean;
     onToggle(): void;
   } | null;
+  /** Notification history entry: unread count and popover toggle. */
+  noticeControls?: {
+    count: number;
+    open: boolean;
+    onToggle(): void;
+  } | null;
 }
 
 /** Compact byte count for the status bar. */
@@ -69,6 +75,7 @@ export function StatusBar({
   lineCount,
   zoomControls = null,
   gitControls = null,
+  noticeControls = null,
 }: StatusBarProps) {
   const showSaveState = dirty || savedOnce;
   const [zoomInput, setZoomInput] = useState(String(zoomControls?.zoom ?? 100));
@@ -196,6 +203,32 @@ export function StatusBar({
         )}
         {document && lineCount !== null && <span className="status-lines">{lineCount} {t("行")}</span>}
         {meta && <span className="status-meta">{meta}</span>}
+        {noticeControls && (
+          <>
+            <span className="status-pipe" aria-hidden="true">
+              |
+            </span>
+            <button
+              type="button"
+              className={
+                noticeControls.open
+                  ? "statusbar-button notice-button active"
+                  : "statusbar-button notice-button"
+              }
+              aria-expanded={noticeControls.open}
+              aria-label={t("通知历史")}
+              title={t("通知历史")}
+              onClick={noticeControls.onToggle}
+            >
+              <Icon name="bell" size={12} />
+              {noticeControls.count > 0 && (
+                <span className="notice-badge">
+                  {noticeControls.count > 99 ? "99+" : noticeControls.count}
+                </span>
+              )}
+            </button>
+          </>
+        )}
       </div>
     </footer>
   );

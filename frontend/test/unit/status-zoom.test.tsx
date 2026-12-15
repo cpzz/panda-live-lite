@@ -266,3 +266,38 @@ describe("status bar zoom controls", () => {
     ]);
   });
 });
+
+describe("status bar notification entry", () => {
+  it("is absent unless notice controls are supplied", () => {
+    mount(<StatusBar {...props()} />);
+    expect(container?.querySelector(".notice-button")).toBeNull();
+  });
+
+  it("shows the count badge and toggles on click", () => {
+    const onToggle = vi.fn();
+    mount(
+      <StatusBar
+        {...props()}
+        noticeControls={{ count: 3, open: false, onToggle }}
+      />,
+    );
+    const entry = button("通知历史");
+    expect(entry.querySelector(".notice-badge")?.textContent).toBe("3");
+    expect(entry.getAttribute("aria-expanded")).toBe("false");
+    act(() => entry.click());
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps the badge at 99+ and hides it at zero", () => {
+    mount(
+      <StatusBar {...props()} noticeControls={{ count: 100, open: true, onToggle: () => {} }} />,
+    );
+    expect(button("通知历史").querySelector(".notice-badge")?.textContent).toBe("99+");
+    expect(button("通知历史").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("renders no badge when the count is zero", () => {
+    mount(<StatusBar {...props()} noticeControls={{ count: 0, open: false, onToggle: () => {} }} />);
+    expect(button("通知历史").querySelector(".notice-badge")).toBeNull();
+  });
+});

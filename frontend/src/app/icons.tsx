@@ -192,6 +192,12 @@ const ICONS = {
       <path d="M12 8h.01" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </>
+  ),
   "circle-help": (
     <>
       <circle cx="12" cy="12" r="10" />
