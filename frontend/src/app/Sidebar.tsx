@@ -11,6 +11,8 @@ export type SidebarTab = "files" | "outline" | "source";
 interface SidebarProps {
   bridge: PandaBridge;
   tab: SidebarTab;
+  /** Keep the tree mounted while collapsed so reopening the sidebar is fast. */
+  hidden?: boolean;
   onTabChange(tab: SidebarTab): void;
   rootPaths: string[];
   activePath: string;
@@ -29,15 +31,19 @@ interface SidebarProps {
   onRenameUntitled(path: string, newName: string): void;
   /** Path used to discover the Git repository (active document or first root). */
   gitPath: string;
+  /** Workspace roots used to discover all Git folders and submodules. */
+  gitWorkspacePaths: string[];
   gitRefreshToken: number;
+  gitHistoryPageSize: number;
   onGitOpenFile(path: string): void;
   onGitNotice(kind: "info" | "error", message: string): void;
 }
 
-/** Left sidebar with workspace and outline tabs. */
+/** Left sidebar with workspace, outline and Git tabs. */
 export function Sidebar({
   bridge,
   tab,
+  hidden = false,
   onTabChange,
   rootPaths,
   activePath,
@@ -55,12 +61,14 @@ export function Sidebar({
   onActivateDocument,
   onRenameUntitled,
   gitPath,
+  gitWorkspacePaths,
   gitRefreshToken,
+  gitHistoryPageSize,
   onGitOpenFile,
   onGitNotice,
 }: SidebarProps) {
   return (
-    <aside className="sidebar" aria-label={t("边栏")}>
+    <aside className="sidebar" hidden={hidden} aria-label={t("边栏")}>
       <div className="sidebar-tabs" role="tablist" aria-label={t("边栏标签")}>
         <button
           type="button"
@@ -95,19 +103,11 @@ export function Sidebar({
           title={t("Git")}
           onClick={() => onTabChange("source")}
         >
-          <Icon name="code" size={15} />
+          <Icon name="git" size={15} />
           <span>{t("Git")}</span>
         </button>
       </div>
-      {tab === "source" ? (
-        <GitSourcePanel
-          bridge={bridge}
-          path={gitPath}
-          refreshToken={gitRefreshToken}
-          onOpenFile={onGitOpenFile}
-          onNotice={onGitNotice}
-        />
-      ) : tab === "files" ? (
+      {tab === "files" && !hidden ? (
         <FileTree
           bridge={bridge}
           rootPaths={rootPaths}
@@ -124,9 +124,19 @@ export function Sidebar({
           onActivateDocument={onActivateDocument}
           onRenameUntitled={onRenameUntitled}
         />
-      ) : (
+      ) : tab === "outline" && !hidden ? (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />
-      )}
+      ) : null}
+      <GitSourcePanel
+        bridge={bridge}
+        path={gitPath}
+        workspacePaths={gitWorkspacePaths}
+        refreshToken={gitRefreshToken}
+        historyPageSize={gitHistoryPageSize}
+        active={!hidden && tab === "source"}
+        onOpenFile={onGitOpenFile}
+        onNotice={onGitNotice}
+      />
     </aside>
   );
 }

@@ -357,5 +357,18 @@
   "无提交": "No commits yet",
   "暂存中": "Staging",
   "未找到 Git 命令，请在设置中指定 Git 路径": "Git command not found; specify the Git path in settings",
+  "子模块": "Submodule",
+  "分支": "Branch",
+  "已切换到 {0}": "Switched to {0}",
+  "正在进行 {0}": "{0} in progress",
+  "中止中": "Aborting",
+  "继续中": "Continuing",
+  "已中止 Git 操作": "Git operation aborted",
+  "已继续 Git 操作": "Git operation continued",
+  "作者": "Author",
+  "提交者": "Committer",
+  "提交时间": "Commit date",
+  "文件状态": "Status",
+  "切换失败：{0} 个文件会被覆盖": "Checkout failed: {0} file(s) would be overwritten",
   "{0}…": "{0}…"
 }

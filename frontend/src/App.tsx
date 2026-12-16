@@ -900,6 +900,30 @@ function Main() {
     [addRoot, startWatchingDocument],
   );
 
+  /** Open a file reported by the Git panel and enable its diff view. */
+  const openGitFile = useCallback(
+    (path: string): void => {
+      const canonical = normalizeDocumentPath(path);
+      if (!canonical) return;
+      const key = documentPathKey(canonical);
+      void openPath(path).then(() => {
+        setGitStates((previous) => {
+          const next = new Map(previous);
+          const existing = next.get(key) ?? {
+            enabled: false,
+            left: null,
+            right: null,
+            flags: settings.git.flags,
+            view: initialDiffViewForPath(canonical),
+          };
+          next.set(key, { ...existing, enabled: true });
+          return next;
+        });
+      });
+    },
+    [openPath, settings.git.flags],
+  );
+
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
     if (typeof runtime === "undefined") return;
@@ -1708,6 +1732,18 @@ function Main() {
               >
                 <Icon name="list-tree" size={17} />
               </button>
+              <button
+                type="button"
+                className="icon-button toolbar-icon"
+                aria-label={t("Git")}
+                title={t("Git")}
+                onClick={() => {
+                  setSidebarVisible(true);
+                  setSidebarTab("source");
+                }}
+              >
+                <Icon name="git" size={17} />
+              </button>
             </>
           )}
         </div>
@@ -1789,41 +1825,42 @@ function Main() {
             <span>{t("松开以打开文件或文件夹")}</span>
           </div>
         )}
+        <Sidebar
+          bridge={bridge}
+          tab={sidebarTab}
+          hidden={!sidebarVisible}
+          onTabChange={setSidebarTab}
+          rootPaths={rootPaths}
+          activePath={activePath}
+          outline={outline}
+          onOpenFile={(path) => void openPath(path)}
+          onOpenFileDialog={() => void openFile()}
+          onNewDocument={openNewDocument}
+          onAddRoot={() => void pickRoot()}
+          onRename={(path, isDir, newName) => void renameWorkspaceNode(path, isDir, newName)}
+          onRemoveRoot={(path) => void removeRoot(path)}
+          onSelectHeading={jumpToOutline}
+          refreshToken={treeRefreshToken}
+          renamedNode={renamedNode}
+          documents={documents}
+          onActivateDocument={(path) => setActivePath(path)}
+          onRenameUntitled={renameUntitledDocument}
+          gitPath={activePath && !isUntitledPath(activePath) ? activePath : (rootPaths[0] ?? "")}
+          gitWorkspacePaths={rootPaths}
+          gitRefreshToken={gitRefreshToken}
+          gitHistoryPageSize={settings.git.historyPageSize}
+          onGitOpenFile={openGitFile}
+          onGitNotice={(kind, notice) => noticeStore.showNotice(kind, notice)}
+        />
         {sidebarVisible && (
-          <>
-            <Sidebar
-              bridge={bridge}
-              tab={sidebarTab}
-              onTabChange={setSidebarTab}
-              rootPaths={rootPaths}
-              activePath={activePath}
-              outline={outline}
-              onOpenFile={(path) => void openPath(path)}
-              onOpenFileDialog={() => void openFile()}
-              onNewDocument={openNewDocument}
-              onAddRoot={() => void pickRoot()}
-              onRename={(path, isDir, newName) => void renameWorkspaceNode(path, isDir, newName)}
-              onRemoveRoot={(path) => void removeRoot(path)}
-              onSelectHeading={jumpToOutline}
-              refreshToken={treeRefreshToken}
-              renamedNode={renamedNode}
-              documents={documents}
-              onActivateDocument={(path) => setActivePath(path)}
-              onRenameUntitled={renameUntitledDocument}
-              gitPath={activePath && !isUntitledPath(activePath) ? activePath : (rootPaths[0] ?? "")}
-              gitRefreshToken={gitRefreshToken}
-              onGitOpenFile={(path) => void openPath(path)}
-              onGitNotice={(kind, notice) => noticeStore.showNotice(kind, notice)}
-            />
-            <div
-              className="resizer sidebar-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t("调整边栏宽度")}
-              title={t("拖拽调整边栏宽度")}
-              onPointerDown={beginSidebarResize}
-            />
-          </>
+          <div
+            className="resizer sidebar-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("调整边栏宽度")}
+            title={t("拖拽调整边栏宽度")}
+            onPointerDown={beginSidebarResize}
+          />
         )}
         <main ref={workspaceRef} className={`workspace mode-${mode}`} style={workspaceStyle}>
           {displayDocuments.length > 0 && (

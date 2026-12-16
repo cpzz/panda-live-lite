@@ -127,6 +127,27 @@ func TestGitRepoSnapshotStageCommitLog(t *testing.T) {
 	if len(detail.Files) != 1 || !strings.HasSuffix(detail.Files[0], "note.md") {
 		t.Errorf("unexpected detail files: %+v", detail.Files)
 	}
+	if len(detail.FileChanges) != 1 || detail.FileChanges[0].Status != "M" ||
+		!strings.HasSuffix(detail.FileChanges[0].Path, "note.md") {
+		t.Errorf("unexpected detail file changes: %+v", detail.FileChanges)
+	}
+}
+
+func TestParseCommitFilesStatuses(t *testing.T) {
+	output := "A\x00added.md\x00M\x00modified.md\x00D\x00deleted.md\x00R100\x00renamed.md\x00old.md\x00"
+	files, changes := parseCommitFiles(output)
+	if len(files) != 4 || len(changes) != 4 {
+		t.Fatalf("got %d files / %d changes, want 4 each", len(files), len(changes))
+	}
+	want := []string{"A", "M", "D", "R"}
+	for i, change := range changes {
+		if change.Status != want[i] {
+			t.Errorf("change %d status = %q, want %q", i, change.Status, want[i])
+		}
+	}
+	if changes[3].Path != "renamed.md" {
+		t.Errorf("rename path = %q, want renamed.md", changes[3].Path)
+	}
 }
 
 func TestGitRepoAmendAndUnstage(t *testing.T) {
@@ -172,5 +193,78 @@ func TestGitRepoSnapshotOutsideRepo(t *testing.T) {
 	}
 	if snapshot.InRepo {
 		t.Errorf("non-repo path reported inRepo = true")
+	}
+}
+
+func TestParseRepoLogWithCommitter(t *testing.T) {
+	output := "abc1234\x1fabc1234\x1ffirst subject\x1fAuthor\x1f2026-01-01T10:00:00+08:00\x1fCommitter\x1f2026-01-02T11:00:00+08:00\x1e" +
+		"def5678\x1fdef5678\x1fsecond subject\x1fAuthor2\x1f2025-12-01T09:00:00+08:00\x1fCommitter2\x1f2025-12-02T10:00:00+08:00\x1e"
+	commits := parseRepoLog(output)
+	if len(commits) != 2 {
+		t.Fatalf("got %d commits, want 2", len(commits))
+	}
+	if commits[0].CommitterName != "Committer" || commits[0].CommitterDate != "2026-01-02T11:00:00+08:00" {
+		t.Errorf("unexpected committer fields: %+v", commits[0])
+	}
+	if commits[1].Author != "Author2" || commits[1].Date != "2025-12-01T09:00:00+08:00" {
+		t.Errorf("unexpected author fields: %+v", commits[1])
+	}
+}
+
+func TestParseRepoStatusSubmodule(t *testing.T) {
+	output := "1 .M N... 160000 160000 160000 aaa bbb libs/dep\x00"
+	_, _, _, _, _, changes := parseRepoStatus(output)
+	if len(changes) != 1 || !changes[0].Submodule || changes[0].Kind != "modified" {
+		t.Fatalf("unexpected submodule change: %+v", changes)
+	}
+}
+
+func TestGitRepoCheckoutAndAbort(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	repo := gitTestRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "note.md"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "note.md")
+	gitTestCommand(t, repo, "commit", "-q", "-m", "base")
+	gitTestCommand(t, repo, "checkout", "-qb", "feature")
+
+	app := &App{}
+	snapshot, err := app.GitCheckout(repo, "feature")
+	if err != nil || snapshot.Branch != "feature" {
+		t.Fatalf("checkout = %+v, %v", snapshot, err)
+	}
+	if _, err := app.GitCheckout(repo, "--upload-pack"); err == nil {
+		t.Error("option-like ref accepted")
+	}
+
+	if _, err := app.GitAbort(repo); err == nil {
+		t.Error("abort with no operation should fail")
+	}
+}
+
+func TestGitReposDiscoversNested(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	root := t.TempDir()
+	gitTestCommand(t, root, "init", "-q")
+	nested := filepath.Join(root, "nested")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, nested, "init", "-q")
+
+	repos, err := (&App{}).GitRepos([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repos) != 2 {
+		t.Fatalf("got %d repos, want 2: %+v", len(repos), repos)
+	}
+	if repos[0].Path != filepath.Clean(root) || repos[1].Path != filepath.Clean(nested) {
+		t.Errorf("unexpected repo order: %+v", repos)
 	}
 }

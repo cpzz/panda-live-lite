@@ -1,43 +1,63 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { t } from "../i18n";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { localeTag, t } from "../i18n";
 import type {
+  GitChange,
   GitCommitDetail,
+  GitRepo,
   GitRepoCommit,
   GitSnapshot,
   PandaBridge,
 } from "../shared/bridge";
 import { joinDocumentPath } from "../utils/paths";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
-const COMMIT_PAGE_SIZE = 50;
+const DEFAULT_HISTORY_PAGE_SIZE = 50;
 
 interface GitSourcePanelProps {
   bridge: PandaBridge;
-  /** Path used to discover the repository (the active document or workspace root). */
+  /** Path used to discover the repository (active document or workspace root). */
   path: string;
+  /** Workspace roots used to discover all Git folders and submodules. */
+  workspacePaths: string[];
   /** Bumped by the host after a save so the panel reloads its snapshot. */
   refreshToken: number;
+  /** Number of commits loaded per page, from Git settings. */
+  historyPageSize: number;
+  /** Whether the Git sidebar tab is visible; loading is deferred until first activation. */
+  active: boolean;
   onOpenFile(path: string): void;
   onNotice(kind: "info" | "error", message: string): void;
 }
 
 interface PanelState {
+  repos: GitRepo[];
+  selectedRepo: string;
   snapshot: GitSnapshot | null;
   commits: GitRepoCommit[];
-  detail: GitCommitDetail | null;
+  commitPage: number;
+  hasNextPage: boolean;
+  details: Record<string, GitCommitDetail>;
+  loadingMore: boolean;
   loading: boolean;
   busy: string;
   error: string;
 }
 
 const INITIAL_STATE: PanelState = {
+  repos: [],
+  selectedRepo: "",
   snapshot: null,
   commits: [],
-  detail: null,
+  commitPage: 0,
+  hasNextPage: false,
+  details: {},
+  loadingMore: false,
   loading: false,
   busy: "",
   error: "",
 };
+
+type ChangeGroup = "untracked" | "staged" | "unstaged";
 
 /** Describe a Git error code with a localized, actionable message. */
 function describeGitError(error: unknown): string {
@@ -49,51 +69,400 @@ function describeGitError(error: unknown): string {
   return message.replace(/^E_GIT_[A-Z_]+:\s*/u, "");
 }
 
+/** Split a multi-line Git error into a short summary and its detail lines. */
+function parseGitError(text: string): { summary: string; details: string[] } {
+  const lines = text.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 2) return { summary: text, details: [] };
+  const overwriteIndex = lines.findIndex(
+    (line) =>
+      line.includes("untracked working tree files would be overwritten") ||
+      line.includes("local changes to the following files would be overwritten"),
+  );
+  if (overwriteIndex >= 0) {
+    const details = lines
+      .slice(overwriteIndex + 1)
+      .filter((line) => !line.startsWith("Please commit") && line !== "Aborting.");
+    const count = details.length;
+    return {
+      summary: t("切换失败：{0} 个文件会被覆盖", String(count)),
+      details,
+    };
+  }
+  return { summary: lines[0], details: lines.slice(1) };
+}
+
+/** Error banner with a compact summary and an expandable detail list. */
+function GitError({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const { summary, details } = useMemo(() => parseGitError(text), [text]);
+  if (details.length === 0) return <p className="sidebar-error">{summary}</p>;
+  return (
+    <div className="sidebar-error git-source-error">
+      <button type="button" className="git-source-error-summary" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
+        <span>{summary}</span>
+      </button>
+      {open && (
+        <ul className="git-source-error-details">
+          {details.map((line, index) => <li key={index}>{line}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function formatTime(iso: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(localeTag());
+}
+
+function commitTooltip(commit: GitRepoCommit): string {
+  const lines = [commit.hash, commit.subject || commit.shortHash];
+  if (commit.body?.trim()) lines.push("", commit.body.trim());
+  if (commit.author) lines.push(t("作者") + ": " + commit.author);
+  if (commit.committerName) lines.push(t("提交者") + ": " + commit.committerName);
+  if (commit.committerDate) lines.push(t("提交时间") + ": " + formatTime(commit.committerDate));
+  return lines.join("\n");
+}
+
+function changeIcon(change: GitChange): IconName {
+  if (change.submodule) return "folder";
+  if (change.kind === "untracked") return "plus";
+  if (change.kind === "deleted") return "trash";
+  if (change.kind === "conflicted") return "triangle-alert";
+  return "file";
+}
+
+/** Icon for a file's change status inside a commit detail. */
+function commitFileIcon(status: string): IconName {
+  switch (status.toUpperCase()) {
+    case "A":
+      return "plus";
+    case "D":
+      return "trash";
+    case "R":
+    case "C":
+      return "restore";
+    case "T":
+      return "file";
+    default:
+      return "pencil";
+  }
+}
+
+interface RepoTreeNode {
+  repo: GitRepo;
+  children: RepoTreeNode[];
+}
+
+/** Normalize a path for prefix comparison across Windows and POSIX separators. */
+function repoPathKey(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
 /**
- * Source control panel: repository status, staging, commit/amend, pull/push
- * and commit history. Lite keeps a single flat panel with two views instead
- * of panda-live's compare/branches sub-tabs.
+ * Build a repo hierarchy by attaching each repo to its nearest ancestor repo.
+ * Walking path prefixes avoids relying on the backend `parent` field, which is
+ * set only for submodules and may point at a non-repo directory.
+ */
+function buildRepoTree(repos: GitRepo[]): RepoTreeNode[] {
+  const nodes = new Map<string, RepoTreeNode>();
+  for (const repo of repos) nodes.set(repoPathKey(repo.path), { repo, children: [] });
+  const roots: RepoTreeNode[] = [];
+  for (const repo of repos) {
+    const key = repoPathKey(repo.path);
+    let parent: RepoTreeNode | undefined;
+    for (let slash = key.lastIndexOf("/"); slash > 0; slash = key.lastIndexOf("/", slash - 1)) {
+      const candidate = nodes.get(key.slice(0, slash));
+      if (candidate) {
+        parent = candidate;
+        break;
+      }
+    }
+    if (parent) parent.children.push(nodes.get(key)!);
+    else roots.push(nodes.get(key)!);
+  }
+  return roots;
+}
+
+/** Tree-style repository picker: submodule rows nest under their parent repo. */
+function RepoTreeSelect({
+  repos,
+  value,
+  disabled,
+  title,
+  onChange,
+}: {
+  repos: GitRepo[];
+  value: string;
+  disabled?: boolean;
+  title: string;
+  onChange(path: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const tree = useMemo(() => buildRepoTree(repos), [repos]);
+  const selected = repos.find((repo) => repo.path === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const toggle = (path: string): void => {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const renderNode = (node: RepoTreeNode, depth: number): ReactNode => {
+    const key = repoPathKey(node.repo.path);
+    const hasChildren = node.children.length > 0;
+    const isExpanded = expanded.has(key);
+    const isSelected = node.repo.path === value;
+    return (
+      <div key={node.repo.path}>
+        <div
+          className={`git-source-repo-tree-row${isSelected ? " selected" : ""}`}
+          style={{ paddingLeft: 6 + depth * 14 }}
+        >
+          {hasChildren ? (
+            <button
+              type="button"
+              className="git-source-repo-tree-toggle"
+              aria-label={isExpanded ? t("折叠") : t("展开")}
+              title={isExpanded ? t("折叠") : t("展开")}
+              onClick={() => toggle(key)}
+            >
+              <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={12} />
+            </button>
+          ) : (
+            <span className="git-source-repo-tree-toggle-spacer" />
+          )}
+          <button
+            type="button"
+            className="git-source-repo-tree-name"
+            title={node.repo.path}
+            onClick={() => {
+              setOpen(false);
+              onChange(node.repo.path);
+            }}
+          >
+            <Icon name={node.repo.submodule ? "git" : "folder"} size={12} />
+            <span>{node.repo.name}</span>
+          </button>
+        </div>
+        {hasChildren && isExpanded && (
+          <div>{node.children.map((child) => renderNode(child, depth + 1))}</div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="git-source-repo-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="git-source-select git-source-repo-trigger"
+        aria-label={t("选择仓库")}
+        title={title}
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((previous) => !previous)}
+      >
+        <span>{selected?.name ?? value}</span>
+        <Icon name="chevron-down" size={11} />
+      </button>
+      {open && (
+        <div className="git-source-repo-tree-menu">
+          {tree.map((node) => renderNode(node, 0))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Collapsible group header with an optional batch action on the right. */
+function GroupHeader({
+  label,
+  count,
+  collapsed,
+  onToggle,
+  action,
+}: {
+  label: string;
+  count: number;
+  collapsed: boolean;
+  onToggle(): void;
+  action?: { label: string; onClick(): void };
+}) {
+  return (
+    <div className="git-source-group-head">
+      <button
+        type="button"
+        className="git-source-group-toggle"
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        title={label}
+      >
+        <Icon name={collapsed ? "chevron-right" : "chevron-down"} size={12} />
+        <span>{label}</span>
+        <span className="git-source-group-count">{count}</span>
+      </button>
+      {action && (
+        <button
+          type="button"
+          className="git-source-group-action"
+          title={action.label}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Source control panel: repository status, staging, commit/amend, pull/push,
+ * branch switching, and a tree-style commit history.
  */
 export function GitSourcePanel({
   bridge,
   path,
+  workspacePaths,
   refreshToken,
+  historyPageSize,
+  active,
   onOpenFile,
   onNotice,
 }: GitSourcePanelProps) {
+  const pageSize = historyPageSize > 0 ? historyPageSize : DEFAULT_HISTORY_PAGE_SIZE;
   const [state, setState] = useState<PanelState>(INITIAL_STATE);
   const [tab, setTab] = useState<"changes" | "history">("changes");
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Record<ChangeGroup, boolean>>({
+    untracked: false,
+    staged: false,
+    unstaged: false,
+  });
   const loadToken = useRef(0);
+  const amendToken = useRef(0);
+  const hasLoadedRef = useRef(false);
+  const loadedTokenRef = useRef(refreshToken);
 
   const patch = useCallback((next: Partial<PanelState>): void => {
     setState((previous) => ({ ...previous, ...next }));
   }, []);
+
+  const reposCache = useRef<{ key: string; token: number; repos: GitRepo[] } | null>(null);
+  const discoverRepos = useCallback(async (force: boolean): Promise<GitRepo[]> => {
+    const probe = workspacePaths.length ? workspacePaths : [path];
+    if (!bridge.git.repos) return [];
+    const key = probe.join("\u0000");
+    const cached = reposCache.current;
+    if (!force && cached && cached.key === key && cached.token === refreshToken) return cached.repos;
+    try {
+      const repos = await bridge.git.repos(probe);
+      reposCache.current = { key, token: refreshToken, repos };
+      return repos;
+    } catch {
+      return cached?.key === key ? cached.repos : [];
+    }
+  }, [bridge, path, workspacePaths, refreshToken]);
+
+  const fetchPage = useCallback(
+    async (repoRoot: string, page: number): Promise<{ commits: GitRepoCommit[]; hasNext: boolean }> => {
+      const raw = await bridge.git.log(repoRoot, pageSize + 1, page * pageSize);
+      return { commits: raw.slice(0, pageSize), hasNext: raw.length > pageSize };
+    },
+    [bridge, pageSize],
+  );
 
   const load = useCallback(async (): Promise<void> => {
     if (!path) return;
     const token = ++loadToken.current;
     patch({ loading: true, error: "" });
     try {
-      const snapshot = await bridge.git.snapshot(path);
-      const commits = snapshot.inRepo && snapshot.root
-        ? await bridge.git.log(snapshot.root, COMMIT_PAGE_SIZE, 0)
-        : [];
+      const repos = await discoverRepos(false);
+      let selected = state.selectedRepo;
+      if (repos.length > 0) {
+        const normalized = path.replace(/\\/g, "/").toLowerCase();
+        const match = repos.find((repo) => normalized.startsWith(repo.path.replace(/\\/g, "/").toLowerCase()));
+        selected = selected && repos.some((repo) => repo.path === selected)
+          ? selected
+          : (match?.path ?? repos[0].path);
+      }
+      const probe = selected || path;
+      const snapshot = await bridge.git.snapshot(probe);
+      const page = snapshot.inRepo && snapshot.root
+        ? await fetchPage(snapshot.root, 0)
+        : { commits: [], hasNext: false };
       if (token !== loadToken.current) return;
-      patch({ snapshot, commits, loading: false });
+      patch({
+        repos,
+        selectedRepo: selected,
+        snapshot,
+        commits: page.commits,
+        commitPage: 0,
+        hasNextPage: page.hasNext,
+        loading: false,
+      });
     } catch (error) {
       if (token !== loadToken.current) return;
       patch({ loading: false, error: describeGitError(error) });
     }
-  }, [bridge, path, patch]);
+  }, [bridge, path, patch, discoverRepos, state.selectedRepo, fetchPage]);
+
+  // A page-size change from settings must invalidate the loaded window even
+  // while the panel stays mounted. Run before the main load effect so the
+  // guard below sees the reset flag.
+  const pageSizeRef = useRef(pageSize);
+  useEffect(() => {
+    if (pageSizeRef.current === pageSize) return;
+    pageSizeRef.current = pageSize;
+    hasLoadedRef.current = false;
+    setExpanded(null);
+    patch({
+      commits: [],
+      commitPage: 0,
+      hasNextPage: false,
+      details: {},
+      loadingMore: false,
+    });
+  }, [pageSize, patch]);
 
   useEffect(() => {
+    if (!active) return;
+    if (hasLoadedRef.current && loadedTokenRef.current === refreshToken) return;
+    hasLoadedRef.current = true;
+    loadedTokenRef.current = refreshToken;
     void load();
-  }, [load, refreshToken]);
+    // selectedRepo is resolved inside load; re-run only on external triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, load, refreshToken]);
 
   const root = state.snapshot?.inRepo ? state.snapshot.root : "";
   const busy = Boolean(state.busy);
+  const operation = state.snapshot?.operation ?? "";
 
   const runGitAction = useCallback(
     async (label: string, action: () => Promise<void>, reload = true): Promise<void> => {
@@ -103,14 +472,24 @@ export function GitSourcePanel({
         await action();
         if (reload) await load();
       } catch (error) {
-        patch({ error: describeGitError(error) });
-        onNotice("error", describeGitError(error));
+        const text = describeGitError(error);
+        patch({ error: text });
+        onNotice("error", text);
       } finally {
         patch({ busy: "" });
       }
     },
     [busy, load, patch, onNotice],
   );
+
+  const groups = useMemo(() => {
+    const changes = state.snapshot?.changes ?? [];
+    return {
+      untracked: changes.filter((change) => change.untracked),
+      staged: changes.filter((change) => change.staged),
+      unstaged: changes.filter((change) => !change.staged && !change.untracked),
+    };
+  }, [state.snapshot]);
 
   const stage = useCallback(
     (paths: string[]) =>
@@ -128,11 +507,39 @@ export function GitSourcePanel({
     [bridge, root, runGitAction],
   );
 
+  /** Load the HEAD message when amending; clear the draft when unchecked. */
+  const toggleAmend = useCallback(
+    (checked: boolean) => {
+      const token = ++amendToken.current;
+      setAmend(checked);
+      if (!checked) {
+        setMessage("");
+        return;
+      }
+      const head = state.commits[0];
+      if (!root || !head) {
+        setMessage("");
+        return;
+      }
+      setMessage("");
+      void bridge.git.commitDetail(root, head.hash).then(
+        (detail) => {
+          if (token === amendToken.current) setMessage(detail.rawMessage.trim());
+        },
+        () => {
+          if (token === amendToken.current) setMessage("");
+        },
+      );
+    },
+    [bridge, root, state.commits],
+  );
+
   const commit = useCallback(() => {
     const trimmed = message.trim();
     if (!trimmed || !root) return;
     void runGitAction(t("提交中…"), async () => {
       await bridge.git.commit(root, trimmed, amend);
+      amendToken.current += 1;
       setMessage("");
       setAmend(false);
     });
@@ -147,79 +554,216 @@ export function GitSourcePanel({
 
   const push = useCallback(() => {
     void runGitAction(t("正在推送"), async () => {
-      const snapshot = await bridge.git.snapshot(path);
+      const snapshot = await bridge.git.snapshot(state.selectedRepo || path);
       const setUpstream = Boolean(snapshot.inRepo && !snapshot.upstream);
       await bridge.git.push(root, setUpstream, false);
       onNotice("info", t("推送完成"));
     });
-  }, [bridge, root, path, runGitAction, onNotice]);
+  }, [bridge, root, path, state.selectedRepo, runGitAction, onNotice]);
 
-  const openDetail = useCallback(
-    (hash: string) => {
-      if (!root) return;
-      void runGitAction("", async () => {
-        const detail = await bridge.git.commitDetail(root, hash);
-        patch({ detail });
-      }, false);
+  const selectRepo = useCallback(
+    (nextPath: string) => {
+      if (!nextPath || nextPath === state.selectedRepo) return;
+      amendToken.current += 1;
+      hasLoadedRef.current = false;
+      setExpanded(null);
+      setMessage("");
+      setAmend(false);
+      patch({
+        selectedRepo: nextPath,
+        snapshot: null,
+        commits: [],
+        commitPage: 0,
+        hasNextPage: false,
+        details: {},
+        loading: true,
+      });
     },
-    [bridge, root, runGitAction, patch],
+    [state.selectedRepo, patch],
   );
 
-  const staged = useMemo(
-    () => state.snapshot?.changes.filter((change) => change.staged) ?? [],
-    [state.snapshot],
+  const checkout = useCallback(
+    (ref: string) => {
+      if (!ref || ref === state.snapshot?.branch) return;
+      void runGitAction(t("切换分支"), async () => {
+        await bridge.git.checkout(root, ref);
+        onNotice("info", t("已切换到 {0}", ref));
+      });
+    },
+    [bridge, root, runGitAction, onNotice, state.snapshot],
   );
-  const unstaged = useMemo(
-    () => state.snapshot?.changes.filter((change) => !change.staged) ?? [],
-    [state.snapshot],
+
+  const finishOperation = useCallback(
+    (kind: "abort" | "continue") => {
+      void runGitAction(kind === "abort" ? t("中止中") : t("继续中"), async () => {
+        if (kind === "abort") await bridge.git.abort(root);
+        else await bridge.git.continue(root);
+        onNotice("info", kind === "abort" ? t("已中止 Git 操作") : t("已继续 Git 操作"));
+      });
+    },
+    [bridge, root, runGitAction, onNotice],
   );
-  const canCommit = Boolean(root && staged.length > 0 && message.trim() && !busy);
-  const canRemote = Boolean(root && !state.snapshot?.detached && !busy);
+
+  const toggleCommit = useCallback(
+    (hash: string) => {
+      if (expanded === hash) {
+        setExpanded(null);
+        return;
+      }
+      setExpanded(hash);
+      if (!root || state.details[hash]) return;
+      void runGitAction(
+        "",
+        async () => {
+          const detail = await bridge.git.commitDetail(root, hash);
+          patch({ details: { ...state.details, [hash]: detail } });
+        },
+        false,
+      );
+    },
+    [bridge, root, expanded, state.details, patch, runGitAction],
+  );
+
+  const goToPage = useCallback(
+    (page: number) => {
+      if (!root || page < 0 || state.loadingMore || busy) return;
+      patch({ loadingMore: true, error: "" });
+      void fetchPage(root, page)
+        .then(({ commits, hasNext }) => {
+          patch({
+            commits,
+            commitPage: page,
+            hasNextPage: hasNext,
+            details: {},
+            loadingMore: false,
+          });
+          setExpanded(null);
+        })
+        .catch((error) => {
+          patch({ loadingMore: false, error: describeGitError(error) });
+        });
+    },
+    [root, busy, state.loadingMore, fetchPage, patch],
+  );
+
+  const canCommit = Boolean(root && message.trim() && !busy && !operation && (amend || groups.staged.length > 0));
+  const canRemote = Boolean(root && !state.snapshot?.detached && !busy && !operation);
   const hasRemotes = Boolean(state.snapshot?.remotes.length);
+  const repoLabel = state.repos.find((repo) => repo.path === state.selectedRepo);
+  const branchOptions = state.snapshot?.branches ?? [];
+  const currentBranch = state.snapshot?.branch ?? "";
+  const branchChoices = currentBranch && !branchOptions.includes(currentBranch)
+    ? [currentBranch, ...branchOptions]
+    : branchOptions;
 
-  const renderChangeRow = (change: GitSnapshot["changes"][number], isStaged: boolean) => (
-    <li className="git-source-row" key={`${change.path}:${isStaged}`}>
+  const renderChangeRow = (change: GitChange, group: ChangeGroup) => (
+    <li className="git-source-row" key={`${group}:${change.path}`}>
       <button
         type="button"
         className="git-source-row-name"
         title={change.origPath ? `${change.origPath} → ${change.path}` : change.path}
         onClick={() => onOpenFile(joinDocumentPath(root, change.path))}
       >
-        <Icon name={change.kind === "untracked" ? "plus" : change.kind === "deleted" ? "trash" : "file"} size={13} />
+        <Icon name={changeIcon(change)} size={13} />
         <span>{change.path}</span>
+        {change.submodule && <span className="git-source-tag">{t("子模块")}</span>}
       </button>
       <button
         type="button"
         className="git-source-row-action"
-        aria-label={isStaged ? t("取消暂存") : t("暂存")}
-        title={isStaged ? t("取消暂存") : t("暂存")}
-        disabled={busy}
-        onClick={() => (isStaged ? unstage([change.path]) : stage([change.path]))}
+        aria-label={group === "staged" ? t("取消暂存") : t("暂存")}
+        title={group === "staged" ? t("取消暂存") : t("暂存")}
+        disabled={busy || Boolean(operation)}
+        onClick={() => (group === "staged" ? unstage([change.path]) : stage([change.path]))}
       >
-        <Icon name={isStaged ? "restore" : "plus"} size={13} />
+        <Icon name={group === "staged" ? "restore" : "plus"} size={13} />
       </button>
     </li>
   );
 
+  const renderGroup = (group: ChangeGroup, label: string) => {
+    const items = groups[group];
+    if (items.length === 0) return null;
+    const action =
+      group === "staged"
+        ? { label: t("全部取消暂存"), onClick: () => unstage(items.map((item) => item.path)) }
+        : { label: t("全部暂存"), onClick: () => stage(items.map((item) => item.path)) };
+    return (
+      <section className="git-source-group" key={group}>
+        <GroupHeader
+          label={label}
+          count={items.length}
+          collapsed={collapsed[group]}
+          onToggle={() => setCollapsed((prev) => ({ ...prev, [group]: !prev[group] }))}
+          action={action}
+        />
+        {!collapsed[group] && <ul>{items.map((item) => renderChangeRow(item, group))}</ul>}
+      </section>
+    );
+  };
+
   if (state.loading && !state.snapshot) {
-    return <div className="git-source-panel"><p className="placeholder">{t("读取 Git 状态…")}</p></div>;
+    return <div className="git-source-panel" hidden={!active}><p className="placeholder">{t("读取 Git 状态…")}</p></div>;
   }
 
   if (!state.snapshot?.inRepo) {
     return (
-      <div className="git-source-panel">
+      <div className="git-source-panel" hidden={!active}>
+        {state.repos.length > 0 && (
+          <div className="git-source-head">
+            <RepoTreeSelect
+              repos={state.repos}
+              value={state.selectedRepo}
+              title={t("选择仓库")}
+              onChange={selectRepo}
+            />
+          </div>
+        )}
         <p className="placeholder">{t("当前工作区不是 Git 仓库")}</p>
-        {state.error && <p className="sidebar-error">{state.error}</p>}
+        {state.error && <GitError text={state.error} />}
       </div>
     );
   }
 
   return (
-    <div className="git-source-panel">
+    <div className="git-source-panel" hidden={!active}>
       <div className="git-source-head">
         <div className="git-source-repo" title={`${root} · ${state.snapshot.branch || t("无分支")}`}>
-          <Icon name="code" size={14} />
-          <span>{state.snapshot.branch || t("无分支")}</span>
+          <Icon name="folder" size={14} />
+          {state.repos.length > 0 ? (
+            <RepoTreeSelect
+              repos={state.repos}
+              value={state.selectedRepo}
+              title={repoLabel?.path ?? root}
+              disabled={busy}
+              onChange={selectRepo}
+            />
+          ) : (
+            <span>{repoLabel?.name ?? root}</span>
+          )}
+        </div>
+      </div>
+
+      <div className="git-source-branch-row">
+        <div className="git-source-repo">
+          <Icon name="git" size={14} />
+          <select
+            className="git-source-select"
+            aria-label={t("切换分支")}
+            title={`${t("分支")}: ${currentBranch || t("无分支")}`}
+            value={currentBranch}
+            disabled={busy || Boolean(operation) || branchChoices.length === 0}
+            onChange={(event) => checkout(event.target.value)}
+          >
+            {branchChoices.map((branch) => (
+              <option key={branch} value={branch}>{branch}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="git-source-actions-row">
+        <div className="git-source-counts">
           {state.snapshot.ahead > 0 && <span className="git-source-count">↑{state.snapshot.ahead}</span>}
           {state.snapshot.behind > 0 && <span className="git-source-count">↓{state.snapshot.behind}</span>}
         </div>
@@ -232,7 +776,7 @@ export function GitSourcePanel({
             disabled={!canRemote || !hasRemotes}
             onClick={pull}
           >
-            <Icon name="refresh" size={14} />
+            <Icon name="download" size={14} />
           </button>
           <button
             type="button"
@@ -242,22 +786,24 @@ export function GitSourcePanel({
             disabled={!canRemote || !hasRemotes}
             onClick={push}
           >
-            <Icon name="shield" size={14} />
-          </button>
-          <button
-            type="button"
-            className="git-tool-button"
-            aria-label={t("刷新历史")}
-            title={t("刷新历史")}
-            disabled={busy}
-            onClick={() => void load()}
-          >
-            <Icon name="search" size={14} />
+            <Icon name="upload" size={14} />
           </button>
         </div>
       </div>
 
-      {state.error && <p className="sidebar-error">{state.error}</p>}
+      {operation && (
+        <div className="git-source-operation" role="status">
+          <span>{t("正在进行 {0}", operation)}</span>
+          <button type="button" disabled={busy} onClick={() => finishOperation("abort")}>
+            {t("中止")}
+          </button>
+          <button type="button" disabled={busy} onClick={() => finishOperation("continue")}>
+            {t("继续")}
+          </button>
+        </div>
+      )}
+
+      {state.error && <GitError text={state.error} />}
 
       <div className="git-source-tabs" role="tablist" aria-label={t("Git 视图")}>
         <button
@@ -302,8 +848,8 @@ export function GitSourcePanel({
                 <input
                   type="checkbox"
                   checked={amend}
-                  disabled={state.commits.length === 0 || busy}
-                  onChange={(event) => setAmend(event.target.checked)}
+                  disabled={state.commits.length === 0 || busy || Boolean(operation)}
+                  onChange={(event) => toggleAmend(event.target.checked)}
                 />
                 <span>{t("修订上次提交")}</span>
               </label>
@@ -319,53 +865,91 @@ export function GitSourcePanel({
             </div>
           </div>
 
-          {staged.length > 0 && (
-            <section className="git-source-group">
-              <h3>{t("已暂存")} ({staged.length})</h3>
-              <ul>{staged.map((change) => renderChangeRow(change, true))}</ul>
-            </section>
-          )}
-          {unstaged.length > 0 && (
-            <section className="git-source-group">
-              <h3>{t("未暂存")} ({unstaged.length})</h3>
-              <ul>{unstaged.map((change) => renderChangeRow(change, false))}</ul>
-            </section>
-          )}
-          {staged.length === 0 && unstaged.length === 0 && (
+          {renderGroup("untracked", t("未跟踪"))}
+          {renderGroup("staged", t("已暂存"))}
+          {renderGroup("unstaged", t("未暂存"))}
+          {groups.untracked.length === 0 && groups.staged.length === 0 && groups.unstaged.length === 0 && (
             <p className="placeholder git-source-clean">{t("工作区没有变更")}</p>
           )}
+
         </div>
       ) : (
         <div className="git-source-body">
-          {state.detail ? (
-            <div className="git-source-detail">
-              <button type="button" className="git-source-back" onClick={() => patch({ detail: null })}>
-                <Icon name="close" size={13} /> {t("返回全文")}
-              </button>
-              <h3>{state.detail.subject}</h3>
-              <p className="git-source-detail-meta">
-                {state.detail.shortHash} · {state.detail.author} · {state.detail.date}
-              </p>
-              {state.detail.body && <pre className="git-source-detail-body">{state.detail.body}</pre>}
-              {state.detail.files.length > 0 && (
-                <ul className="git-source-detail-files">
-                  {state.detail.files.map((file) => <li key={file}>{file}</li>)}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <ul className="git-source-history">
-              {state.commits.map((commit) => (
-                <li key={commit.hash}>
-                  <button type="button" onClick={() => openDetail(commit.hash)}>
+          <ul className="git-source-history">
+            {state.commits.map((commit) => {
+              const isExpanded = expanded === commit.hash;
+              const detail = isExpanded ? state.details[commit.hash] : null;
+              return (
+                <li className="git-source-commit-item" key={commit.hash}>
+                  <button
+                    type="button"
+                    className={isExpanded ? "git-source-commit-row active" : "git-source-commit-row"}
+                    aria-expanded={isExpanded}
+                    title={commitTooltip(commit)}
+                    onClick={() => toggleCommit(commit.hash)}
+                  >
+                    <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={12} />
                     <span className="git-source-hash">{commit.shortHash}</span>
-                    <span className="git-source-subject">{commit.subject}</span>
+                    <span className="git-source-subject">{commit.subject || commit.shortHash}</span>
                   </button>
+                  {isExpanded && detail && (
+                    <div className="git-source-commit-expand">
+                      {detail.files.length === 0 && (
+                        <p className="placeholder">{t("没有变更文件")}</p>
+                      )}
+                      {detail && detail.files.length > 0 && (
+                        <ul className="git-source-detail-files">
+                          {detail.files.map((file, index) => {
+                            const status = detail.fileChanges?.[index]?.status ?? "";
+                            return (
+                              <li key={`${status}:${file}`}>
+                                <button
+                                  type="button"
+                                  className={`git-source-detail-file git-file-${status.toLowerCase() || "modified"}`}
+                                  title={`${t("文件状态")}: ${status || "M"} · ${file}`}
+                                  onClick={() => onOpenFile(joinDocumentPath(root, file))}
+                                >
+                                  <Icon name={commitFileIcon(status)} size={12} />
+                                  <span>{file}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </li>
-              ))}
-              {state.commits.length === 0 && <p className="placeholder">{t("无提交")}</p>}
-            </ul>
-          )}
+              );
+            })}
+            {state.commits.length === 0 && <p className="placeholder">{t("无提交")}</p>}
+          </ul>
+        </div>
+      )}
+
+      {tab === "history" && (
+        <div className="git-source-pager">
+          <button
+            type="button"
+            className="git-tool-button"
+            aria-label={t("上一页")}
+            title={t("上一页")}
+            disabled={state.commitPage === 0 || state.loadingMore || busy}
+            onClick={() => goToPage(state.commitPage - 1)}
+          >
+            <Icon name="chevron-left" size={14} />
+          </button>
+          <span className="git-source-page-index">{state.commitPage + 1}</span>
+          <button
+            type="button"
+            className="git-tool-button"
+            aria-label={t("下一页")}
+            title={t("下一页")}
+            disabled={!state.hasNextPage || state.loadingMore || busy}
+            onClick={() => goToPage(state.commitPage + 1)}
+          >
+            <Icon name="chevron-right" size={14} />
+          </button>
         </div>
       )}
     </div>

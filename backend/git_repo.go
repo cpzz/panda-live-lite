@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,15 +37,25 @@ var repoRefPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/~^@{}-]{0,119}
 
 // GitChange is one working-tree entry in the repository status.
 type GitChange struct {
-	Path          string `json:"path"`
-	OrigPath      string `json:"origPath,omitempty"`
-	Kind          string `json:"kind"`
-	Staged        bool   `json:"staged"`
-	Unstaged      bool   `json:"unstaged"`
-	Untracked     bool   `json:"untracked"`
-	Conflicted    bool   `json:"conflicted"`
-	IndexStatus   string `json:"indexStatus"`
+	Path           string `json:"path"`
+	OrigPath       string `json:"origPath,omitempty"`
+	Kind           string `json:"kind"`
+	Staged         bool   `json:"staged"`
+	Unstaged       bool   `json:"unstaged"`
+	Untracked      bool   `json:"untracked"`
+	Conflicted     bool   `json:"conflicted"`
+	Submodule      bool   `json:"submodule"`
+	IndexStatus    string `json:"indexStatus"`
 	WorktreeStatus string `json:"worktreeStatus"`
+}
+
+// GitRepo is one repository discovered inside the workspace, including
+// submodules. Submodule repos carry their parent path and relative location.
+type GitRepo struct {
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	Submodule bool   `json:"submodule"`
+	Parent    string `json:"parent,omitempty"`
 }
 
 // GitRemote is a configured remote; URL is the fetch address.
@@ -55,42 +66,52 @@ type GitRemote struct {
 
 // GitSnapshot is the full repository state shown in the source control panel.
 type GitSnapshot struct {
-	InRepo   bool        `json:"inRepo"`
-	Root     string      `json:"root"`
-	Branch   string      `json:"branch"`
-	Detached bool        `json:"detached"`
-	Upstream string      `json:"upstream"`
-	Ahead    int         `json:"ahead"`
-	Behind   int         `json:"behind"`
-	Remotes  []GitRemote `json:"remotes"`
-	Operation string    `json:"operation"`
-	Changes  []GitChange `json:"changes"`
+	InRepo    bool        `json:"inRepo"`
+	Root      string      `json:"root"`
+	Branch    string      `json:"branch"`
+	Detached  bool        `json:"detached"`
+	Upstream  string      `json:"upstream"`
+	Ahead     int         `json:"ahead"`
+	Behind    int         `json:"behind"`
+	Remotes   []GitRemote `json:"remotes"`
+	Branches  []string    `json:"branches"`
+	Operation string      `json:"operation"`
+	Changes   []GitChange `json:"changes"`
 }
 
 // GitRepoCommit is one entry in the repository commit history.
 type GitRepoCommit struct {
-	Hash      string `json:"hash"`
-	ShortHash string `json:"shortHash"`
-	Subject   string `json:"subject"`
-	Author    string `json:"author"`
-	Date      string `json:"date"`
-	Body      string `json:"body,omitempty"`
+	Hash          string `json:"hash"`
+	ShortHash     string `json:"shortHash"`
+	Subject       string `json:"subject"`
+	Author        string `json:"author"`
+	Date          string `json:"date"`
+	CommitterDate string `json:"committerDate,omitempty"`
+	CommitterName string `json:"committerName,omitempty"`
+	Body          string `json:"body,omitempty"`
+}
+
+// GitCommitFile is one changed file in a commit with its change type.
+type GitCommitFile struct {
+	Path   string `json:"path"`
+	Status string `json:"status"`
 }
 
 // GitCommitDetail is a single commit with its full message and changed files.
 type GitCommitDetail struct {
-	Hash       string   `json:"hash"`
-	ShortHash  string   `json:"shortHash"`
-	Subject    string   `json:"subject"`
-	Author     string   `json:"author"`
-	Date       string   `json:"date"`
-	Body       string   `json:"body"`
-	RawMessage string   `json:"rawMessage"`
-	Files      []string `json:"files"`
+	Hash        string          `json:"hash"`
+	ShortHash   string          `json:"shortHash"`
+	Subject     string          `json:"subject"`
+	Author      string          `json:"author"`
+	Date        string          `json:"date"`
+	Body        string          `json:"body"`
+	RawMessage  string          `json:"rawMessage"`
+	Files       []string        `json:"files"`
+	FileChanges []GitCommitFile `json:"fileChanges"`
 }
 
 func emptyGitSnapshot() GitSnapshot {
-	return GitSnapshot{Remotes: []GitRemote{}, Changes: []GitChange{}}
+	return GitSnapshot{Remotes: []GitRemote{}, Branches: []string{}, Changes: []GitChange{}}
 }
 
 // runGitRepo executes a Git command with an explicit timeout and optional
@@ -123,7 +144,7 @@ func runGitRepo(dir string, timeout time.Duration, input string, hasInput bool, 
 	}
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", repoError(errGitTimeout+"Git command timed out")
+		return "", repoError(errGitTimeout + "Git command timed out")
 	}
 	if err != nil {
 		if gitExecMissing(err) {
@@ -192,12 +213,21 @@ func (a *App) GitSnapshot(path string) (GitSnapshot, error) {
 	if err != nil {
 		return emptyGitSnapshot(), err
 	}
+	branchOut, branchErr := runGitRepo(root, gitStatusTimeout, "", false,
+		"for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	snapshot := emptyGitSnapshot()
 	snapshot.InRepo = true
 	snapshot.Root = root
 	snapshot.Branch, snapshot.Detached, snapshot.Upstream, snapshot.Ahead, snapshot.Behind, snapshot.Changes = parseRepoStatus(statusOut)
 	snapshot.Remotes = parseRemoteList(remoteOut)
 	snapshot.Operation = detectRepoOperation(strings.TrimSpace(gitDirOut))
+	if branchErr == nil {
+		for _, line := range strings.Split(branchOut, "\n") {
+			if value := strings.TrimSpace(line); value != "" {
+				snapshot.Branches = append(snapshot.Branches, value)
+			}
+		}
+	}
 	return snapshot, nil
 }
 
@@ -290,6 +320,8 @@ func parseRepoStatus(output string) (string, bool, string, int, int, []GitChange
 		}
 		conflicted := kind == 'u'
 		isRename := kind == '2'
+		// porcelain v2: `1 XY sub mH mI mW hH hI path`; gitlink mode is 160000.
+		submodule := kind == '1' && len(fields) > 4 && (fields[3] == "160000" || fields[4] == "160000")
 		pathIndex := 8
 		if isRename {
 			pathIndex = 9
@@ -304,12 +336,13 @@ func parseRepoStatus(output string) (string, bool, string, int, int, []GitChange
 			continue
 		}
 		change := GitChange{
-			Path: path,
-			Kind: changeKind(indexStatus, worktreeStatus, false, conflicted),
-			Staged: indexStatus != "." && indexStatus != "?",
-			Unstaged: worktreeStatus != ".",
-			Conflicted: conflicted,
-			IndexStatus: indexStatus,
+			Path:           path,
+			Kind:           changeKind(indexStatus, worktreeStatus, false, conflicted),
+			Staged:         indexStatus != "." && indexStatus != "?",
+			Unstaged:       worktreeStatus != ".",
+			Conflicted:     conflicted,
+			Submodule:      submodule,
+			IndexStatus:    indexStatus,
 			WorktreeStatus: worktreeStatus,
 		}
 		if isRename && i+1 < len(tokens) {
@@ -500,7 +533,7 @@ func (a *App) GitLog(root string, limit, skip int) ([]GitRepoCommit, error) {
 	if skip < 0 {
 		skip = 0
 	}
-	format := `--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1e`
+	format := `--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%cn%x1f%cI%x1f%b%x1e`
 	args := []string{"log", "-n", strconv.Itoa(limit), "--skip", strconv.Itoa(skip), format}
 	out, err := runGitRepo(root, time.Duration(loadGitSettings().TimeoutSeconds)*time.Second, "", false, args...)
 	if err != nil {
@@ -524,12 +557,60 @@ func parseRepoLog(output string) []GitRepoCommit {
 		if len(fields) < 5 || fields[0] == "" || fields[1] == "" {
 			continue
 		}
-		commits = append(commits, GitRepoCommit{
+		commit := GitRepoCommit{
 			Hash: fields[0], ShortHash: fields[1], Subject: fields[2],
 			Author: fields[3], Date: fields[4],
-		})
+		}
+		if len(fields) > 5 {
+			commit.CommitterName = fields[5]
+		}
+		if len(fields) > 6 {
+			commit.CommitterDate = fields[6]
+		}
+		if len(fields) > 7 {
+			commit.Body = strings.TrimSpace(fields[7])
+		}
+		commits = append(commits, commit)
 	}
 	return commits
+}
+
+// parseCommitFiles parses `git show --name-status -z` output. Tokens alternate
+// between a status letter and one path, with a second path following R/C.
+func parseCommitFiles(output string) ([]string, []GitCommitFile) {
+	files := make([]string, 0)
+	changes := make([]GitCommitFile, 0)
+	tokens := strings.Split(output, "\x00")
+	for i := 0; i < len(tokens); i++ {
+		raw := strings.TrimSpace(strings.TrimLeft(tokens[i], "\r\n"))
+		if raw == "" {
+			continue
+		}
+		// Rename/copy statuses carry a similarity score, e.g. "R100".
+		if len(raw) > 1 && strings.Trim(raw[1:], "0123456789") != "" {
+			continue
+		}
+		status := strings.ToUpper(raw[:1])
+		if status != "A" && status != "M" && status != "D" && status != "R" && status != "C" && status != "T" {
+			continue
+		}
+		if i+1 >= len(tokens) {
+			break
+		}
+		path := strings.TrimLeft(tokens[i+1], "\r\n")
+		if path == "" {
+			i++
+			continue
+		}
+		files = append(files, path)
+		changes = append(changes, GitCommitFile{Path: path, Status: status})
+		i++
+		// Rename/copy records carry an extra source path right after.
+		if (status == "R" || status == "C") && i+1 < len(tokens) {
+			i++
+		}
+	}
+	return files, changes
 }
 
 // GitCommitDetail returns the full message and files of one commit.
@@ -546,19 +627,13 @@ func (a *App) GitCommitDetail(root, hash string) (GitCommitDetail, error) {
 	}
 	fields := strings.Split(meta, "\x1f")
 	filesOut, err := runGitRepo(root, time.Duration(loadGitSettings().TimeoutSeconds)*time.Second, "", false,
-		"show", "--first-parent", "--root", "--name-only", "-z", "--format=", trimmed)
+		"show", "--first-parent", "--root", "--name-status", "-z", "--format=", trimmed)
 	if err != nil {
 		return GitCommitDetail{}, err
 	}
-	files := make([]string, 0)
-	for _, token := range strings.Split(filesOut, "\x00") {
-		value := strings.TrimSpace(strings.TrimLeft(token, "\r\n"))
-		if value != "" {
-			files = append(files, value)
-		}
-	}
+	files, fileChanges := parseCommitFiles(filesOut)
 	detail := GitCommitDetail{
-		Hash: trimmed, ShortHash: trimmed, Files: files,
+		Hash: trimmed, ShortHash: trimmed, Files: files, FileChanges: fileChanges,
 	}
 	if len(fields) > 0 && fields[0] != "" {
 		detail.Hash = fields[0]
@@ -582,4 +657,163 @@ func (a *App) GitCommitDetail(root, hash string) (GitCommitDetail, error) {
 		detail.RawMessage = fields[6]
 	}
 	return detail, nil
+}
+
+// GitRepos discovers repositories under the given workspace paths. It walks
+// each path up to a bounded depth, picking up nested repositories and gitlink
+// submodules (a `.git` file rather than a directory). Results are unique by
+// clean path and sorted for a stable UI list.
+func (a *App) GitRepos(paths []string) ([]GitRepo, error) {
+	repos := make([]GitRepo, 0)
+	seen := make(map[string]bool)
+	const maxDepth = 6
+	for _, input := range paths {
+		abs, err := filepath.Abs(input)
+		if err != nil {
+			continue
+		}
+		info, statErr := os.Stat(abs)
+		if statErr == nil && !info.IsDir() {
+			abs = filepath.Dir(abs)
+		}
+		_ = filepath.WalkDir(abs, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				if entry != nil && entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !entry.IsDir() {
+				return nil
+			}
+			rel, relErr := filepath.Rel(abs, path)
+			depth := 0
+			if relErr == nil && rel != "." {
+				depth = len(strings.Split(rel, string(filepath.Separator)))
+			}
+			if depth > maxDepth {
+				return filepath.SkipDir
+			}
+			name := entry.Name()
+			if path != abs && (name == ".git" || name == "node_modules" || name == "dist" || name == "build") {
+				return filepath.SkipDir
+			}
+			marker := filepath.Join(path, ".git")
+			markerInfo, markerErr := os.Lstat(marker)
+			if markerErr != nil {
+				return nil
+			}
+			key := filepath.Clean(path)
+			if seen[key] {
+				return nil
+			}
+			seen[key] = true
+			repos = append(repos, GitRepo{
+				Path:      key,
+				Name:      nameForRepo(key, abs),
+				Submodule: !markerInfo.IsDir(),
+				Parent:    parentForRepo(key, abs, markerInfo.IsDir()),
+			})
+			return nil
+		})
+	}
+	sort.Slice(repos, func(i, j int) bool {
+		if repos[i].Submodule != repos[j].Submodule {
+			return !repos[i].Submodule
+		}
+		return repos[i].Path < repos[j].Path
+	})
+	return repos, nil
+}
+
+func nameForRepo(path, root string) string {
+	if filepath.Clean(path) == filepath.Clean(root) {
+		return filepath.Base(path)
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return filepath.Base(path)
+	}
+	return filepath.ToSlash(rel)
+}
+
+func parentForRepo(path, root string, isDir bool) string {
+	if isDir || filepath.Clean(path) == filepath.Clean(root) {
+		return ""
+	}
+	return filepath.Dir(path)
+}
+
+// GitCheckout switches HEAD to a validated local branch or commit reference.
+func (a *App) GitCheckout(root, ref string) (GitSnapshot, error) {
+	trimmed := strings.TrimSpace(ref)
+	if !repoRefPattern.MatchString(trimmed) {
+		return emptyGitSnapshot(), repoError(errGitInvalidRef + "Invalid reference: " + ref)
+	}
+	if _, err := runGitRepo(root, gitStatusTimeout, "", false, "checkout", trimmed); err != nil {
+		return emptyGitSnapshot(), err
+	}
+	return a.GitSnapshot(root)
+}
+
+// GitAbort aborts the in-progress merge, rebase or cherry-pick in root.
+func (a *App) GitAbort(root string) (GitSnapshot, error) {
+	op, err := repoOperation(root)
+	if err != nil {
+		return emptyGitSnapshot(), err
+	}
+	if op == "" {
+		return emptyGitSnapshot(), repoError(errGitOperation + "No Git operation in progress")
+	}
+	args := []string{}
+	switch op {
+	case "merge":
+		args = []string{"merge", "--abort"}
+	case "rebase":
+		args = []string{"rebase", "--abort"}
+	case "cherry-pick":
+		args = []string{"cherry-pick", "--abort"}
+	default:
+		return emptyGitSnapshot(), repoError(errGitOperation + "Unsupported operation: " + op)
+	}
+	if _, err := runGitRepo(root, gitStatusTimeout, "", false, args...); err != nil {
+		return emptyGitSnapshot(), err
+	}
+	return a.GitSnapshot(root)
+}
+
+// GitContinue continues the in-progress merge, rebase or cherry-pick. The
+// editor is disabled via GIT_EDITOR=true in runGitRepo, so no prompt appears.
+func (a *App) GitContinue(root string) (GitSnapshot, error) {
+	op, err := repoOperation(root)
+	if err != nil {
+		return emptyGitSnapshot(), err
+	}
+	if op == "" {
+		return emptyGitSnapshot(), repoError(errGitOperation + "No Git operation in progress")
+	}
+	args := []string{}
+	switch op {
+	case "merge":
+		args = []string{"commit", "--no-edit"}
+	case "rebase":
+		args = []string{"rebase", "--continue"}
+	case "cherry-pick":
+		args = []string{"cherry-pick", "--continue"}
+	default:
+		return emptyGitSnapshot(), repoError(errGitOperation + "Unsupported operation: " + op)
+	}
+	if _, err := runGitRepo(root, gitCommitTimeout, "", false, args...); err != nil {
+		return emptyGitSnapshot(), err
+	}
+	return a.GitSnapshot(root)
+}
+
+func repoOperation(root string) (string, error) {
+	out, err := runGitRepo(root, time.Duration(loadGitSettings().TimeoutSeconds)*time.Second, "", false,
+		"rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	return detectRepoOperation(strings.TrimSpace(out)), nil
 }

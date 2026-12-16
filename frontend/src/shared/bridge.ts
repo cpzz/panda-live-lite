@@ -77,6 +77,14 @@ export interface PandaBridge {
     log(root: string, limit: number, skip: number): Promise<GitRepoCommit[]>;
     /** Return the full message and files of one commit. */
     commitDetail(root: string, hash: string): Promise<GitCommitDetail>;
+    /** Discover all repositories (including submodules) under workspace paths. */
+    repos(paths: string[]): Promise<GitRepo[]>;
+    /** Switch HEAD to a local branch or commit reference. */
+    checkout(root: string, ref: string): Promise<GitSnapshot>;
+    /** Abort the in-progress merge/rebase/cherry-pick. */
+    abort(root: string): Promise<GitSnapshot>;
+    /** Continue the in-progress merge/rebase/cherry-pick. */
+    continue(root: string): Promise<GitSnapshot>;
   };
   session: {
     /** Read the persisted workspace/tab session; null when absent. */
@@ -141,8 +149,17 @@ export interface GitChange {
   unstaged: boolean;
   untracked: boolean;
   conflicted: boolean;
+  submodule: boolean;
   indexStatus: string;
   worktreeStatus: string;
+}
+
+/** A repository discovered in the workspace; submodules carry a parent path. */
+export interface GitRepo {
+  path: string;
+  name: string;
+  submodule: boolean;
+  parent?: string;
 }
 
 /** A configured remote; url is the fetch address. */
@@ -161,6 +178,7 @@ export interface GitSnapshot {
   ahead: number;
   behind: number;
   remotes: GitRemote[];
+  branches: string[];
   operation: string;
   changes: GitChange[];
 }
@@ -172,7 +190,15 @@ export interface GitRepoCommit {
   subject: string;
   author: string;
   date: string;
+  committerDate?: string;
+  committerName?: string;
   body?: string;
+}
+
+/** One changed file in a commit with its change type (A/M/D/R/C/T). */
+export interface GitCommitFile {
+  path: string;
+  status: string;
 }
 
 /** A single commit with its full message and changed files. */
@@ -185,6 +211,7 @@ export interface GitCommitDetail {
   body: string;
   rawMessage: string;
   files: string[];
+  fileChanges: GitCommitFile[];
 }
 
 /** Options for an in-app dialog with custom button labels. */
@@ -420,6 +447,18 @@ function createBridge(): PandaBridge {
       },
       commitDetail(root, hash) {
         return goMain.GitCommitDetail(root, hash);
+      },
+      repos(paths) {
+        return goMain.GitRepos(paths);
+      },
+      checkout(root, ref) {
+        return goMain.GitCheckout(root, ref);
+      },
+      abort(root) {
+        return goMain.GitAbort(root);
+      },
+      continue(root) {
+        return goMain.GitContinue(root);
       },
     },
     session: {

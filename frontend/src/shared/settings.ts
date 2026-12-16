@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ref: "",
     flags: { ignoreWhitespace: false, ignoreBlankLines: false, ignoreCrAtEol: true },
     timeoutSeconds: 5,
-    historyPageSize: 20,
+    historyPageSize: 50,
   },
   privacy: { logLevel: "info" },
 };
