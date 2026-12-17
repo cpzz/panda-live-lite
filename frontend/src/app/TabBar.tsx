@@ -12,6 +12,8 @@ export interface OpenDocument {
   lockOrder?: number;
   /** Unsaved local changes; shown as a dot before the name. */
   dirty?: boolean;
+  /** The backing file disappeared; shown as a warning marker. */
+  missing?: boolean;
 }
 
 /** Locked tabs first, ordered by the sequence in which they were locked. */
@@ -257,6 +259,14 @@ export function TabBar({
                           </span>
                           <span className="tab-menu-name">
                             {document.dirty && <span className="tab-dirty-dot" aria-hidden="true" />}
+                            {document.missing && (
+                              <Icon
+                                name="triangle-alert"
+                                size={11}
+                                className="tab-missing-icon"
+                                aria-label={t("文件已删除")}
+                              />
+                            )}
                             {document.name}
                           </span>
                           {active && <span className="tab-menu-mark">{t("当前")}</span>}
@@ -349,6 +359,14 @@ export function TabBar({
                 title={document.path}
               >
                 {document.dirty && <span className="tab-dirty-dot" aria-label={t("未保存")} />}
+                {document.missing && (
+                  <Icon
+                    name="triangle-alert"
+                    size={12}
+                    className="tab-missing-icon"
+                    aria-label={t("文件已删除")}
+                  />
+                )}
                 {document.name}
               </button>
               <button

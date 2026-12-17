@@ -62,6 +62,7 @@ import {
   type WriteResult,
 } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
+import { WORKSPACE_CHANGED_EVENT, parseWorkspaceChanges } from "./shared/workspace-change";
 import { editorLanguageForPath } from "./shared/languages";
 import { previewTargetForPath } from "./shared/preview-kind";
 import {
@@ -112,13 +113,17 @@ interface DocumentState {
   eol: string;
   encoding: string;
   readOnly: boolean;
+  /** The backing file disappeared; the tab keeps its content until Save As. */
+  missing: boolean;
   conflict: boolean;
   size: number;
   modifiedAt: number;
 }
 
 function isDirty(state: DocumentState | undefined): boolean {
-  return Boolean(state && !state.readOnly && state.content !== state.savedContent);
+  if (!state) return false;
+  if (state.missing) return true;
+  return !state.readOnly && state.content !== state.savedContent;
 }
 
 function documentStateFrom(doc: MarkdownDocument, savedOnce = false): DocumentState {
@@ -130,6 +135,7 @@ function documentStateFrom(doc: MarkdownDocument, savedOnce = false): DocumentSt
     eol: doc.eol,
     encoding: doc.encoding,
     readOnly: doc.readOnly,
+    missing: false,
     conflict: false,
     size: doc.size,
     modifiedAt: doc.modifiedAt,
@@ -146,6 +152,7 @@ function imageDocumentState(): DocumentState {
     eol: "lf",
     encoding: "binary",
     readOnly: true,
+    missing: false,
     conflict: false,
     size: 0,
     modifiedAt: 0,
@@ -225,6 +232,8 @@ function Main() {
   const dropDepthRef = useRef(0);
   const documentPathsRef = useRef(new Map<string, string>());
   const documentWatchersRef = useRef(new Map<string, string>());
+  const workspaceWatcherRef = useRef("");
+  const workspaceWatchGenerationRef = useRef(0);
   const pendingWatchRef = useRef(new Map<string, { generation: number; promise: Promise<string> }>());
   const watchGenerationRef = useRef(new Map<string, number>());
   const reloadSequenceRef = useRef(new Map<string, number>());
@@ -388,7 +397,15 @@ function Main() {
   }, [activePath, activeContent, outlineFormat, gitEnabled]);
 
   const displayDocuments = useMemo(
-    () => documents.map((document) => ({ ...document, dirty: isDirty(docStates.get(document.path)) })),
+    () =>
+      documents.map((document) => {
+        const state = docStates.get(document.path);
+        return {
+          ...document,
+          dirty: isDirty(state),
+          missing: Boolean(state?.missing),
+        };
+      }),
     [documents, docStates],
   );
   const dirtyCount = displayDocuments.filter((document) => document.dirty).length;
@@ -502,6 +519,7 @@ function Main() {
       const oldKey = documentPathKey(path);
       const targetKey = documentPathKey(targetPath);
       sourcePaneRef.current?.forget(path);
+      stopWatchingDocument(path);
       documentPathsRef.current.delete(oldKey);
       documentPathsRef.current.set(targetKey, targetPath);
       reloadSequenceRef.current.delete(oldKey);
@@ -540,6 +558,8 @@ function Main() {
             savedOnce: true,
             hash: result.hash,
             eol,
+            readOnly: false,
+            missing: false,
             conflict: false,
             size: result.size,
             modifiedAt: result.modifiedAt,
@@ -551,24 +571,24 @@ function Main() {
       startWatchingDocument(targetPath);
       setTreeRefreshToken((previous) => previous + 1);
     },
-    [activePath, startWatchingDocument],
+    [activePath, startWatchingDocument, stopWatchingDocument],
   );
 
   /** First save of an untitled tab: open the naming dialog and await its choice. */
   const saveUntitledDocument = useCallback(
     async (path: string): Promise<string | null> => {
       const state = docStatesRef.current.get(path);
-      if (!state || state.readOnly) return null;
+      if (!state || (state.readOnly && !state.missing)) return null;
       if (documents.find((document) => document.path === path)?.locked) return null;
       // A second save while the naming dialog is open cancels the first.
       pendingUntitledSaveRef.current?.resolve(null);
       const choice = await new Promise<{ name: string; directory: string } | null>((resolve) => {
         pendingUntitledSaveRef.current = { sourcePath: path, resolve };
         setNewDocRequest({
-          directory: rootPaths[0] ?? "",
+          directory: state.missing ? path.replace(/[\\/][^\\/]*$/, "") : (rootPaths[0] ?? ""),
           rootPaths,
-          initialName: untitledName(path) || DEFAULT_UNTITLED_NAME,
-          title: "保存文档",
+          initialName: state.missing ? baseName(path) : untitledName(path) || DEFAULT_UNTITLED_NAME,
+          title: state.missing ? t("另存为") : "保存文档",
           submitLabel: "保存",
           keepNameAsTyped: true,
         });
@@ -615,6 +635,10 @@ function Main() {
         return saved !== null;
       }
       const state = docStatesRef.current.get(path);
+      if (state?.missing) {
+        const saved = await saveUntitledDocument(path);
+        return saved !== null;
+      }
       if (!state || state.readOnly || state.content === state.savedContent) return true;
       const eolSetting = settingsRef.current.editor.eol;
       const eol = eolSetting === "preserve" ? state.eol : eolSetting;
@@ -635,6 +659,8 @@ function Main() {
             savedOnce: true,
             hash: result.hash,
             eol,
+            readOnly: false,
+            missing: false,
             conflict: false,
             size: result.size,
             modifiedAt: result.modifiedAt,
@@ -711,10 +737,64 @@ function Main() {
 
   const saveTab = useCallback(
     async (path: string): Promise<string | null> => {
-      if (isUntitledPath(path)) return saveUntitledDocument(path);
+      if (isUntitledPath(path) || docStatesRef.current.get(path)?.missing) {
+        return saveUntitledDocument(path);
+      }
       return (await saveDocument(path)) ? path : null;
     },
     [saveDocument, saveUntitledDocument],
+  );
+
+  /** Keep a deleted file's tab visible and mark it as needing Save As. */
+  const markDocumentMissing = useCallback(
+    (path: string): void => {
+      const key = documentPathKey(path);
+      setDocStates((previous) => {
+        const current = previous.get(path);
+        if (!current || current.missing) return previous;
+        const next = new Map(previous);
+        next.set(path, { ...current, readOnly: true, missing: true });
+        return next;
+      });
+      setUnavailableKeys((previous) => {
+        if (previous.has(key)) return previous;
+        return new Set(previous).add(key);
+      });
+      if (documentPathKey(activePath) === key) setFileStat(null);
+    },
+    [activePath],
+  );
+
+  /** Re-read one open document after an external change, preserving local edits. */
+  const syncDocumentFromDisk = useCallback(
+    (path: string): void => {
+      const key = documentPathKey(path);
+      if (!docStatesRef.current.has(path)) return;
+      const sequence = (reloadSequenceRef.current.get(key) ?? 0) + 1;
+      reloadSequenceRef.current.set(key, sequence);
+      void bridge.fs
+        .readDocument(path)
+        .then((doc) => {
+          if (reloadSequenceRef.current.get(key) !== sequence) return;
+          const current = docStatesRef.current.get(path);
+          if (!current || (doc.hash === current.hash && !current.missing)) return;
+          if (current.missing) {
+            if (current.content !== current.savedContent) handleExternalConflict(path);
+            else applyDocumentState(path, doc);
+            return;
+          }
+          if (isDirty(current)) {
+            handleExternalConflict(path);
+            return;
+          }
+          applyDocumentState(path, doc);
+        })
+        .catch(() => {
+          if (reloadSequenceRef.current.get(key) !== sequence) return;
+          markDocumentMissing(path);
+        });
+    },
+    [applyDocumentState, handleExternalConflict, markDocumentMissing],
   );
 
   /** Ctrl+N creates an in-memory Markdown tab, matching panda-live's untitled documents. */
@@ -734,6 +814,7 @@ function Main() {
           eol: "lf",
           encoding: "utf-8",
           readOnly: false,
+          missing: false,
           conflict: false,
           size: 0,
           modifiedAt: 0,
@@ -771,6 +852,7 @@ function Main() {
                 eol: "lf",
                 encoding: "utf-8",
                 readOnly: false,
+                missing: false,
                 conflict: false,
                 size: 0,
                 modifiedAt: 0,
@@ -794,6 +876,7 @@ function Main() {
                 eol: "lf",
                 encoding: "unknown",
                 readOnly: true,
+                missing: true,
                 conflict: false,
                 size: 0,
                 modifiedAt: 0,
@@ -970,42 +1053,14 @@ function Main() {
       if (!path || !state) return;
 
       if (change.type === "unlink") {
-        if (isDirty(state)) {
-          handleExternalConflict(path);
-          return;
-        }
-        setUnavailableKeys((previous) => {
-          if (previous.has(key)) return previous;
-          return new Set(previous).add(key);
-        });
-        if (documentPathKey(activePath) === key) setFileStat(null);
+        markDocumentMissing(path);
         return;
       }
 
-      const sequence = (reloadSequenceRef.current.get(key) ?? 0) + 1;
-      reloadSequenceRef.current.set(key, sequence);
-      void bridge.fs
-        .readDocument(path)
-        .then((doc) => {
-          if (reloadSequenceRef.current.get(key) !== sequence) return;
-          const current = docStatesRef.current.get(path);
-          if (!current || doc.hash === current.hash) return;
-          if (isDirty(current)) {
-            handleExternalConflict(path);
-            return;
-          }
-          applyDocumentState(path, doc);
-        })
-        .catch(() => {
-          if (reloadSequenceRef.current.get(key) !== sequence) return;
-          setUnavailableKeys((previous) => {
-            if (previous.has(key)) return previous;
-            return new Set(previous).add(key);
-          });
-        });
+      syncDocumentFromDisk(path);
     });
     return () => off();
-  }, [activePath, applyDocumentState, handleExternalConflict]);
+  }, [markDocumentMissing, syncDocumentFromDisk]);
 
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
@@ -1062,8 +1117,11 @@ function Main() {
   useEffect(
     () => () => {
       for (const key of [...documentWatchersRef.current.keys()]) stopWatchingDocument(key);
+      const workspaceId = workspaceWatcherRef.current;
+      workspaceWatcherRef.current = "";
+      if (workspaceId) void bridge.fs.unwatchWorkspace(workspaceId).catch(() => undefined);
     },
-    [stopWatchingDocument],
+    [bridge, stopWatchingDocument],
   );
 
   useEffect(() => {
@@ -1424,6 +1482,93 @@ function Main() {
     },
     [activePath, startWatchingDocument, stopWatchingDocument],
   );
+
+  // One backend watcher covers every workspace root and all open documents.
+  useEffect(() => {
+    if (!restored || rootPaths.length === 0) return;
+    const generation = ++workspaceWatchGenerationRef.current;
+    let disposed = false;
+    void bridge.fs.watchWorkspace(rootPaths).then(
+      (id) => {
+        if (disposed || generation !== workspaceWatchGenerationRef.current) {
+          void bridge.fs.unwatchWorkspace(id).catch(() => undefined);
+          return;
+        }
+        workspaceWatcherRef.current = id;
+      },
+      () => undefined,
+    );
+    return () => {
+      disposed = true;
+      const id = workspaceWatcherRef.current;
+      workspaceWatcherRef.current = "";
+      if (id) void bridge.fs.unwatchWorkspace(id).catch(() => undefined);
+    };
+  }, [bridge, restored, rootPaths]);
+
+  useEffect(() => {
+    const runtime = (window as Window & { runtime?: unknown }).runtime;
+    if (typeof runtime === "undefined") return;
+    const off = EventsOn(WORKSPACE_CHANGED_EVENT, (payload: unknown) => {
+      const changes = parseWorkspaceChanges(payload);
+      if (changes.length === 0) return;
+      setTreeRefreshToken((previous) => previous + 1);
+      setGitRefreshToken((previous) => previous + 1);
+
+      void (async () => {
+        const added = changes.filter((change) => change.type === "add");
+        const handled = new Set<string>();
+        for (const change of changes) {
+          if (change.type !== "unlink") continue;
+          const key = documentPathKey(change.path);
+          const from = documentPathsRef.current.get(key);
+          if (!from || handled.has(key)) continue;
+          const state = docStatesRef.current.get(from);
+          if (!state) continue;
+          let renamed = false;
+          for (const candidate of added) {
+            const candidateKey = documentPathKey(candidate.path);
+            if (baseName(candidate.path) !== baseName(from) || candidateKey === key || handled.has(candidateKey)) {
+              continue;
+            }
+            try {
+              const doc = await bridge.fs.readDocument(candidate.path);
+              if (doc.hash !== state.hash) continue;
+              migrateRenamedPaths([{ from, to: candidate.path }]);
+              setDocStates((previous) => {
+                const current = previous.get(candidate.path);
+                if (!current) return previous;
+                const next = new Map(previous);
+                next.set(candidate.path, { ...current, readOnly: doc.readOnly, missing: false });
+                return next;
+              });
+              setUnavailableKeys((previous) => {
+                if (!previous.has(candidateKey)) return previous;
+                const next = new Set(previous);
+                next.delete(candidateKey);
+                return next;
+              });
+              handled.add(candidateKey);
+              renamed = true;
+              break;
+            } catch {
+              // A same-name file with different content is not this rename.
+            }
+          }
+          if (!renamed) {
+            markDocumentMissing(from);
+            handled.add(key);
+          }
+        }
+        for (const change of changes) {
+          if (change.type === "unlink") continue;
+          const path = documentPathsRef.current.get(documentPathKey(change.path));
+          if (path && !handled.has(documentPathKey(path))) syncDocumentFromDisk(path);
+        }
+      })();
+    });
+    return () => off();
+  }, [bridge, markDocumentMissing, migrateRenamedPaths, syncDocumentFromDisk]);
 
   const renameWorkspaceNode = useCallback(
     async (path: string, isDir: boolean, nextName: string): Promise<void> => {
@@ -2004,7 +2149,7 @@ function Main() {
       <StatusBar
         document={activeDocument}
         fileStat={fileStat}
-        fileUnavailable={unavailableKeys.has(documentPathKey(activePath))}
+        fileUnavailable={Boolean(activeState?.missing) || unavailableKeys.has(documentPathKey(activePath))}
         dirty={activeDirty}
         savedOnce={Boolean(activeState?.savedOnce)}
         lineCount={mode === "preview" || activePreviewTarget?.kind === "image" ? null : countLines(activeContent)}

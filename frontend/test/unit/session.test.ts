@@ -263,6 +263,8 @@ describe("Lite session store", () => {
         rename: vi.fn(async () => "renamed.md"),
         watchDocument: vi.fn(async () => "watch-1"),
         unwatchDocument: vi.fn(async () => undefined),
+        watchWorkspace: vi.fn(async () => "workspace-1"),
+        unwatchWorkspace: vi.fn(async () => undefined),
       },
     });
     const session = parseSession({
@@ -311,6 +313,8 @@ describe("Lite session store", () => {
         classifyDroppedPaths: vi.fn(async () => []),
         watchDocument: vi.fn(async () => "watch-1"),
         unwatchDocument: vi.fn(async () => undefined),
+        watchWorkspace: vi.fn(async () => "workspace-1"),
+        unwatchWorkspace: vi.fn(async () => undefined),
       },
     });
     const session = parseSession({

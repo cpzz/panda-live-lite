@@ -6,8 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
 	goruntime "runtime"
+	"sort"
 	"strings"
 	"sync"
 
@@ -30,22 +30,25 @@ var (
 
 // App is the Wails backend for Panda Live Lite (Markdown viewer and editor).
 type App struct {
-	ctx              context.Context
-	mu               sync.Mutex
-	pendingPaths     []string
-	documentWatchers map[string]*documentWatcher
-	watcherSeq       uint64
-	htmlPreviews     map[string]*htmlPreviewSession
-	unsavedCount     int
-	quitPrompting    bool
-	quitApproved     bool
+	ctx                 context.Context
+	mu                  sync.Mutex
+	pendingPaths        []string
+	documentWatchers    map[string]*documentWatcher
+	watcherSeq          uint64
+	workspaceWatchers   map[string]*workspaceWatcher
+	workspaceWatcherSeq uint64
+	htmlPreviews        map[string]*htmlPreviewSession
+	unsavedCount        int
+	quitPrompting       bool
+	quitApproved        bool
 }
 
 // NewApp creates a new App application struct.
 func NewApp() *App {
 	return &App{
-		documentWatchers: map[string]*documentWatcher{},
-		htmlPreviews:     map[string]*htmlPreviewSession{},
+		documentWatchers:  map[string]*documentWatcher{},
+		workspaceWatchers: map[string]*workspaceWatcher{},
+		htmlPreviews:      map[string]*htmlPreviewSession{},
 	}
 }
 
@@ -230,6 +233,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 
 	if approved {
 		a.stopDocumentWatchers()
+		a.stopWorkspaceWatchers()
 		a.closeAllHtmlPreviews()
 		return false
 	}

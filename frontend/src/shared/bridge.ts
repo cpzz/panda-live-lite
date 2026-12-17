@@ -45,6 +45,10 @@ export interface PandaBridge {
     watchDocument(path: string): Promise<string>;
     /** Stop one document watcher; unknown ids are ignored. */
     unwatchDocument(watchId: string): Promise<void>;
+    /** Subscribe to workspace filesystem events; returns a watch id used to stop it. */
+    watchWorkspace(paths: string[]): Promise<string>;
+    /** Stop one workspace watcher; unknown ids are ignored. */
+    unwatchWorkspace(watchId: string): Promise<void>;
   };
   html: {
     /** Start a loopback preview session serving an HTML document. */
@@ -394,6 +398,12 @@ function createBridge(): PandaBridge {
       },
       unwatchDocument(watchId) {
         return goMain.UnwatchDocument(watchId);
+      },
+      watchWorkspace(paths) {
+        return goMain.WatchWorkspace(paths);
+      },
+      unwatchWorkspace(watchId) {
+        return goMain.UnwatchWorkspace(watchId);
       },
     },
     html: {

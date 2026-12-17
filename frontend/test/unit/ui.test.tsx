@@ -471,6 +471,32 @@ describe("Lite viewer UI", () => {
     expect(element.textContent).not.toMatch(/保存|导出|Git|所见即所得/);
   });
 
+  it("marks a tab whose backing file was deleted while keeping unsaved state", () => {
+    mockTabStripWidth(800, 300);
+    const element = mount(
+      <TabBar
+        documents={[
+          {
+            path: "C:\\docs\\gone.md",
+            name: "gone.md",
+            locked: false,
+            dirty: true,
+            missing: true,
+          },
+        ]}
+        activePath="C:\\docs\\gone.md"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onCloseAll={() => {}}
+        onToggleLock={() => {}}
+        onReorder={() => {}}
+      />,
+    );
+    const warning = element.querySelector<SVGElement>(".tab-item .tab-missing-icon");
+    expect(warning?.getAttribute("aria-label")).toBe("文件已删除");
+    expect(element.querySelector(".tab-item .tab-dirty-dot")).not.toBeNull();
+  });
+
   it("hides the scroll buttons when all tabs fit in the strip", () => {
     mockTabStripWidth(300, 300);
     const element = mount(

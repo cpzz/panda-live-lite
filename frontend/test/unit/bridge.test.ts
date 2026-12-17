@@ -26,6 +26,8 @@ vi.mock("../../wailsjs/go/backend/App", () => ({
   ClassifyDroppedPaths: vi.fn(async () => []),
   WatchDocument: vi.fn(async () => "watch-1"),
   UnwatchDocument: vi.fn(async () => undefined),
+  WatchWorkspace: vi.fn(async () => "workspace-1"),
+  UnwatchWorkspace: vi.fn(async () => undefined),
   OpenExternal: vi.fn(async () => undefined),
   GetFileAssociation: vi.fn(async () => false),
   SetFileAssociation: vi.fn(async () => undefined),
@@ -68,7 +70,9 @@ describe("window.panda bridge", () => {
       "selectGitExecutable",
       "stat",
       "unwatchDocument",
+      "unwatchWorkspace",
       "watchDocument",
+      "watchWorkspace",
       "writeText",
     ]);
     expect(Object.keys(bridge.shell).sort()).toEqual([
@@ -168,6 +172,15 @@ describe("window.panda bridge", () => {
     await bridge.fs.unwatchDocument("watch-1");
     expect(WatchDocument).toHaveBeenCalledWith("D:\\notes\\a.md");
     expect(UnwatchDocument).toHaveBeenCalledWith("watch-1");
+  });
+
+  it("delegates workspace watch lifecycle", async () => {
+    const { WatchWorkspace, UnwatchWorkspace } = await import("../../wailsjs/go/backend/App");
+    const bridge = installBridge();
+    expect(await bridge.fs.watchWorkspace(["D:\\notes"])).toBe("workspace-1");
+    await bridge.fs.unwatchWorkspace("workspace-1");
+    expect(WatchWorkspace).toHaveBeenCalledWith(["D:\\notes"]);
+    expect(UnwatchWorkspace).toHaveBeenCalledWith("workspace-1");
   });
 
   it("persists the session snapshot without exposing document writes", async () => {

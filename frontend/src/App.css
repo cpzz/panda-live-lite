@@ -1217,6 +1217,13 @@ body.resizing * {
   background: var(--accent);
 }
 
+.tab-missing-icon {
+  flex: 0 0 auto;
+  margin: 0 3px;
+  color: var(--danger);
+  vertical-align: -1px;
+}
+
 /* Preview area: horizontal panes with independent tab strips. */
 .preview-area {
   display: flex;

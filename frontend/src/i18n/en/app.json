@@ -147,5 +147,6 @@
   "删除所有最近文件": "Remove all recent files",
   "删除所有": "Remove All",
   "从最近文件移除 {0}": "Remove {0} from recent files",
-  "从最近文件移除": "Remove from recent files"
+  "从最近文件移除": "Remove from recent files",
+  "文件已删除": "File deleted"
 }
