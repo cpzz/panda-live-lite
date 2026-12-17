@@ -23,6 +23,7 @@ interface SidebarProps {
   onAddRoot(): void;
   onRename(path: string, isDir: boolean, newName: string): void;
   onRemoveRoot(path: string): void;
+  onReorderRoots(nextRoots: string[]): void;
   onSelectHeading(item: OutlineItem): void;
   refreshToken: number;
   renamedNode: { from: string; to: string; token: number } | null;
@@ -54,6 +55,7 @@ export function Sidebar({
   onAddRoot,
   onRename,
   onRemoveRoot,
+  onReorderRoots,
   onSelectHeading,
   refreshToken,
   renamedNode,
@@ -118,6 +120,7 @@ export function Sidebar({
           onAddRoot={onAddRoot}
           onRename={onRename}
           onRemoveRoot={onRemoveRoot}
+          onReorderRoots={onReorderRoots}
           refreshToken={refreshToken}
           renamedNode={renamedNode}
           documents={documents}

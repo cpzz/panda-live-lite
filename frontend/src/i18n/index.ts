@@ -279,7 +279,6 @@ const EN: Record<string, string> = {
   图表: "Diagram",
   "图片较大（{0} MB），未自动加载": "Image is large ({0} MB) and was not loaded automatically",
   加载图片: "Load image",
-  "刷新 {0}": "Refresh {0}",
   "SVG 渲染失败：源码无效或不安全": "SVG render failed: invalid or unsafe source",
   "公式渲染失败：{0}": "Formula render failed: {0}",
   "TeX 引用文件不存在：{0}": "TeX include not found: {0}",

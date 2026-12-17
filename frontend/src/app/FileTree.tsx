@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import type { DirectoryEntry, PandaBridge } from "../shared/bridge";
@@ -22,6 +30,8 @@ interface FileTreeProps {
   onAddRoot(): void;
   onRename(path: string, isDir: boolean, newName: string): void;
   onRemoveRoot(path: string): void;
+  /** Persist a new root folder order after a drag. */
+  onReorderRoots(nextRoots: string[]): void;
   /** Increment to reload all workspace directories after an external change. */
   refreshToken: number;
   /** Last completed rename, used to migrate cached directory state. */
@@ -46,6 +56,24 @@ function baseName(path: string): string {
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+/** Move one workspace root before or after another; unrecognized paths are a no-op. */
+export function reorderRoots(
+  paths: string[],
+  from: string,
+  to: string,
+  position: "before" | "after",
+): string[] {
+  if (from === to) return paths;
+  const fromIndex = paths.findIndex((path) => documentPathKey(path) === documentPathKey(from));
+  if (fromIndex < 0) return paths;
+  const next = [...paths];
+  const [moved] = next.splice(fromIndex, 1);
+  const target = next.findIndex((path) => documentPathKey(path) === documentPathKey(to));
+  if (target < 0) return paths;
+  next.splice(position === "before" ? target : target + 1, 0, moved);
+  return next;
 }
 
 /**
@@ -216,6 +244,7 @@ export function FileTree({
   onAddRoot,
   onRename,
   onRemoveRoot,
+  onReorderRoots,
   refreshToken,
   renamedNode,
   documents = [],
@@ -234,6 +263,8 @@ export function FileTree({
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(refreshToken);
   const [menu, setMenu] = useState<PathMenu | null>(null);
+  const [dragRoot, setDragRoot] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<{ root: string; before: boolean } | null>(null);
   /** Inline rename editor; path identifies the single row being edited. */
   const [renaming, setRenaming] = useState<{
     path: string;
@@ -511,6 +542,45 @@ export function FileTree({
     [loadDirectory],
   );
 
+  const dropBefore = (event: ReactDragEvent<HTMLDivElement>): boolean => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientY < rect.top + rect.height / 2;
+  };
+
+  const onRootDragStart = (event: ReactDragEvent<HTMLDivElement>, root: string): void => {
+    setDragRoot(root);
+    setDropHint(null);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", root);
+  };
+
+  const onRootDragOver = (event: ReactDragEvent<HTMLDivElement>, root: string): void => {
+    if (!dragRoot || dragRoot === root) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const before = dropBefore(event);
+    setDropHint((previous) =>
+      previous?.root === root && previous.before === before ? previous : { root, before },
+    );
+  };
+
+  const onRootDrop = (event: ReactDragEvent<HTMLDivElement>, root: string): void => {
+    // External file drops must keep bubbling to the app-level open handler.
+    if (!dragRoot) return;
+    event.preventDefault();
+    const before = dropHint?.root === root ? dropHint.before : dropBefore(event);
+    setDragRoot(null);
+    setDropHint(null);
+    if (dragRoot === root) return;
+    const next = reorderRoots(rootPaths, dragRoot, root, before ? "before" : "after");
+    if (next.some((path, index) => path !== rootPaths[index])) onReorderRoots(next);
+  };
+
+  const onRootDragEnd = (): void => {
+    setDragRoot(null);
+    setDropHint(null);
+  };
+
   // Re-key cached directory state after a rename so the renamed node keeps its
   // expanded children and loaded entries instead of showing a stale empty tree.
   // Declared before the refresh effect so a concurrent token bump sees new keys.
@@ -768,9 +838,25 @@ export function FileTree({
         )}
         {rootPaths.map((root) => {
           const isOpen = expanded.has(root);
+          const dropClass =
+            dragRoot && dropHint?.root === root
+              ? dropHint.before
+                ? " drop-before"
+                : " drop-after"
+              : dragRoot === root
+                ? " dragging"
+                : "";
           return (
             <div key={root} className="tree-root">
-              <div className="tree-row root-row" data-root={root}>
+              <div
+                className={`tree-row root-row${dropClass}`}
+                data-root={root}
+                draggable
+                onDragStart={(event) => onRootDragStart(event, root)}
+                onDragOver={(event) => onRootDragOver(event, root)}
+                onDrop={(event) => onRootDrop(event, root)}
+                onDragEnd={onRootDragEnd}
+              >
                 <button
                   type="button"
                   className="tree-toggle"
@@ -789,15 +875,6 @@ export function FileTree({
                   <Icon name={isOpen ? "folder-open" : "folder"} size={14} />
                   <span className="tree-name">{baseName(root)}</span>
                   {loading.has(root) && <span className="tree-loading">{t("加载中")}…</span>}
-                </button>
-                <button
-                  type="button"
-                  className="tree-action"
-                  aria-label={t("刷新 {0}", root)}
-                  title={t("刷新 {0}", root)}
-                  onClick={() => void refreshRoot(root)}
-                >
-                  <Icon name="refresh" size={12} />
                 </button>
                 <button
                   type="button"

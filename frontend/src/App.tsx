@@ -1984,6 +1984,7 @@ function Main() {
           onAddRoot={() => void pickRoot()}
           onRename={(path, isDir, newName) => void renameWorkspaceNode(path, isDir, newName)}
           onRemoveRoot={(path) => void removeRoot(path)}
+          onReorderRoots={setRootPaths}
           onSelectHeading={jumpToOutline}
           refreshToken={treeRefreshToken}
           renamedNode={renamedNode}

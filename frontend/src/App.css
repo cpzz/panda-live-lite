@@ -1624,6 +1624,22 @@ body.resizing * {
   border-top: 1px solid var(--border);
 }
 
+.root-row[draggable="true"] {
+  cursor: grab;
+}
+
+.root-row.dragging {
+  opacity: 0.45;
+}
+
+.root-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.root-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .root-row .tree-label {
   font-weight: 600;
 }

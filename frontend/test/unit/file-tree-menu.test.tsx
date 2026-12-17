@@ -57,6 +57,7 @@ function renderTree(
     documents?: Array<{ path: string; name: string }>;
     onActivateDocument?: (path: string) => void;
     onRenameUntitled?: (path: string, newName: string) => void;
+    onReorderRoots?: (nextRoots: string[]) => void;
   } = {},
 ): void {
   act(() => {
@@ -71,6 +72,7 @@ function renderTree(
         onAddRoot={vi.fn()}
         onRename={onRename}
         onRemoveRoot={onRemoveRoot}
+        onReorderRoots={options.onReorderRoots ?? vi.fn()}
         refreshToken={0}
         renamedNode={null}
         documents={options.documents}
@@ -437,6 +439,59 @@ describe("FileTree default folder", () => {
     expect(host.querySelectorAll("[data-virtual]")).toHaveLength(0);
     await act(async () => root.click());
     expect(host.querySelectorAll("[data-virtual]")).toHaveLength(2);
+  });
+});
+
+describe("FileTree root ordering", () => {
+  it("makes real root rows draggable and removes the per-root refresh button", async () => {
+    const documents = [{ path: "/loose.md", name: "loose.md" }];
+    renderTree(["/notes", "/other"], "", vi.fn(), vi.fn(), { documents });
+    await flush();
+    const roots = host.querySelectorAll<HTMLElement>("[data-root]");
+    expect(roots).toHaveLength(2);
+    for (const row of roots) expect(row.getAttribute("draggable")).toBe("true");
+    expect(host.querySelector(".root-row .tree-action:not(.tree-more)")).toBeNull();
+    expect(
+      Array.from(host.querySelectorAll(".root-row button")).some((button) =>
+        (button.getAttribute("aria-label") ?? "").includes("刷新"),
+      ),
+    ).toBe(false);
+    const virtual = host.querySelector<HTMLElement>("[data-default-root='true'] .root-row");
+    expect(virtual?.getAttribute("draggable")).toBeNull();
+  });
+
+  it("persists a new root order when a row is dropped on another", async () => {
+    const onReorderRoots = vi.fn();
+    renderTree(["/notes", "/other", "/third"], "", vi.fn(), vi.fn(), {
+      onReorderRoots,
+    });
+    await flush();
+    const rows = host.querySelectorAll<HTMLElement>("[data-root]");
+    const transfer = {
+      data: new Map<string, string>(),
+      effectAllowed: "",
+      dropEffect: "",
+      setData(type: string, value: string) {
+        this.data.set(type, value);
+      },
+      getData(type: string) {
+        return this.data.get(type) ?? "";
+      },
+    };
+    const dragEvent = (type: string, target: HTMLElement): void => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: transfer });
+      Object.defineProperty(event, "clientY", { value: 5 });
+      Object.defineProperty(event, "clientX", { value: 10 });
+      target.getBoundingClientRect = () =>
+        ({ top: 0, height: 40, bottom: 40, left: 0, right: 200, width: 200, x: 0, y: 0 }) as DOMRect;
+      act(() => target.dispatchEvent(event));
+    };
+    dragEvent("dragstart", rows[2]!);
+    dragEvent("dragover", rows[0]!);
+    expect(host.querySelector('[data-root="/notes"]')?.className).toContain("drop-before");
+    dragEvent("drop", rows[0]!);
+    expect(onReorderRoots).toHaveBeenCalledWith(["/third", "/notes", "/other"]);
   });
 });
 

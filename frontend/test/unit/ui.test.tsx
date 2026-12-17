@@ -744,6 +744,7 @@ describe("Lite viewer UI", () => {
         onAddRoot={() => {}}
         onRename={() => {}}
         onRemoveRoot={() => {}}
+        onReorderRoots={() => {}}
         refreshToken={0}
         renamedNode={null}
       />,
@@ -783,6 +784,7 @@ describe("Lite viewer UI", () => {
         onAddRoot={() => {}}
         onRename={() => {}}
         onRemoveRoot={() => {}}
+        onReorderRoots={() => {}}
         refreshToken={0}
         renamedNode={null}
       />,
@@ -810,6 +812,7 @@ describe("Lite viewer UI", () => {
         onRemoveRoot={(path) => {
           removed = path;
         }}
+        onReorderRoots={() => {}}
         refreshToken={0}
         renamedNode={null}
       />,

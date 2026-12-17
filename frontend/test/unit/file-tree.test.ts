@@ -3,6 +3,7 @@ import {
   detachedDocuments,
   parentDirectories,
   refreshPathsForRoot,
+  reorderRoots,
   relativePathToRoot,
   type TreeDocument,
 } from "../../src/app/FileTree";
@@ -103,5 +104,38 @@ describe("refreshPathsForRoot", () => {
 
   it("returns just the root when nothing is expanded", () => {
     expect(refreshPathsForRoot("/home/Notes", [])).toEqual(["/home/Notes"]);
+  });
+});
+
+describe("reorderRoots", () => {
+  const roots = ["D:\\ws\\a", "D:\\ws\\b", "D:\\ws\\c"];
+
+  it("moves a root before another", () => {
+    expect(reorderRoots(roots, "D:\\ws\\c", "D:\\ws\\a", "before")).toEqual([
+      "D:\\ws\\c",
+      "D:\\ws\\a",
+      "D:\\ws\\b",
+    ]);
+  });
+
+  it("moves a root after another", () => {
+    expect(reorderRoots(roots, "D:\\ws\\a", "D:\\ws\\c", "after")).toEqual([
+      "D:\\ws\\b",
+      "D:\\ws\\c",
+      "D:\\ws\\a",
+    ]);
+  });
+
+  it("matches paths case-insensitively", () => {
+    expect(reorderRoots(["D:\\ws\\A", "D:\\ws\\b"], "d:/WS/B", "D:\\ws\\A", "before")).toEqual([
+      "D:\\ws\\b",
+      "D:\\ws\\A",
+    ]);
+  });
+
+  it("returns the original array for the same or unknown root", () => {
+    expect(reorderRoots(roots, "D:\\ws\\a", "D:\\ws\\a", "after")).toBe(roots);
+    expect(reorderRoots(roots, "D:\\ws\\missing", "D:\\ws\\a", "before")).toBe(roots);
+    expect(reorderRoots(roots, "D:\\ws\\a", "D:\\ws\\missing", "before")).toEqual(roots);
   });
 });
