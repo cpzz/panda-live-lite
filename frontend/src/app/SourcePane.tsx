@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, StateEffect } from "@codemirror/state";
 import type { Settings } from "../shared/settings";
 import {
   SourceEditor,
@@ -62,8 +62,9 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<SourceEditor | null>(null);
   const statesRef = useRef(new Map<string, EditorState>());
+  const scrollsRef = useRef(new Map<string, StateEffect<unknown>>());
   const previousPathRef = useRef(activePath);
-  const reloadRef = useRef(reloadToken);
+  const reloadRefsRef = useRef(new Map<string, number>());
   const onChangeRef = useRef(onChange);
   const onSelectionRef = useRef(onSelection);
   const currentRef = useRef({ content, language, readOnly, settings });
@@ -104,6 +105,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     const previous = previousPathRef.current;
     if (previous && previous !== activePath && openPaths.includes(previous)) {
       statesRef.current.set(previous, editor.state);
+      scrollsRef.current.set(previous, editor.captureScroll());
     }
     const stored = statesRef.current.get(activePath);
     if (stored) editor.setState(stored);
@@ -114,6 +116,9 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
         currentRef.current.language,
       );
     }
+    // Restore the scroll captured when leaving this tab. Skipped on first open
+    // (no snapshot yet), so new tabs still start at the top.
+    editor.restoreScroll(scrollsRef.current.get(activePath));
     const { tabSize, insertSpaces, showLineNumbers } = currentRef.current.settings.editor;
     editor.applySettings(tabSize, insertSpaces, showLineNumbers);
     statesRef.current.set(activePath, editor.state);
@@ -121,8 +126,11 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
   }, [activePath]);
 
   useEffect(() => {
-    if (reloadToken === reloadRef.current) return;
-    reloadRef.current = reloadToken;
+    // Track reload tokens per path: switching tabs changes both reloadToken and
+    // activePath, and must not be mistaken for a reload of the incoming tab.
+    const seen = reloadRefsRef.current.get(activePath);
+    reloadRefsRef.current.set(activePath, reloadToken);
+    if (seen === undefined || seen === reloadToken) return;
     const editor = editorRef.current;
     if (!editor) return;
     editor.reset(
@@ -131,6 +139,8 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
       currentRef.current.language,
     );
     statesRef.current.set(activePath, editor.state);
+    // A reload replaces the document, so any captured scroll is stale.
+    scrollsRef.current.delete(activePath);
   }, [reloadToken, activePath]);
 
   useEffect(() => {
@@ -152,7 +162,10 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
       scroller: () => editorRef.current?.scroller ?? null,
       getViewportLineAtRatio: (ratio) => editorRef.current?.getViewportLineAtRatio(ratio) ?? 1,
       revealLineAtRatio: (line, ratio) => editorRef.current?.revealLineAtRatio(line, ratio),
-      forget: (path) => statesRef.current.delete(path),
+      forget: (path) => {
+        statesRef.current.delete(path);
+        scrollsRef.current.delete(path);
+      },
     }),
     [],
   );

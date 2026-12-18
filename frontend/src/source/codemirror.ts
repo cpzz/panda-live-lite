@@ -699,6 +699,23 @@ export class SourceEditor {
     this.applyShowLineNumbers();
   }
 
+  /**
+   * Capture the current vertical scroll as a CodeMirror scroll effect. EditorState
+   * does not carry scroll position, so tab switches must snapshot it separately.
+   */
+  captureScroll(): StateEffect<unknown> {
+    return this.view.scrollSnapshot();
+  }
+
+  /**
+   * Restore a scroll effect captured from this document. Runs after setState so
+   * the effect is measured against the state it was created for.
+   */
+  restoreScroll(snapshot: StateEffect<unknown> | undefined): void {
+    if (!snapshot) return;
+    this.view.dispatch({ effects: snapshot });
+  }
+
   /** Rebuild from new content; used for external reloads that invalidate history. */
   reset(content: string, readOnly: boolean, language: string | null): void {
     this.setState(

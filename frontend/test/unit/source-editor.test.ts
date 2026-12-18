@@ -48,6 +48,24 @@ describe("SourceEditor", () => {
     expect(editor.content).toBe("# first\n");
   });
 
+  it("captures a scroll snapshot and restores it without changing content", () => {
+    const { editor, onChange } = createEditor("line\n".repeat(50));
+    const snapshot = editor.captureScroll();
+    expect(snapshot).toBeTruthy();
+
+    editor.setState(editor.state);
+    editor.restoreScroll(snapshot);
+    expect(editor.content).toBe("line\n".repeat(50));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("ignores an absent scroll snapshot", () => {
+    const { editor, onChange } = createEditor("content\n");
+    expect(() => editor.restoreScroll(undefined)).not.toThrow();
+    expect(editor.content).toBe("content\n");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("edits non-Markdown languages with Shiki highlighting", () => {
     const { editor } = createEditor("const value = 1;\n", false, "typescript");
     expect(editor.content).toBe("const value = 1;\n");
