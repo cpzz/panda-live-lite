@@ -47,6 +47,7 @@ import {
   type TabDropPosition,
 } from "./app/TabBar";
 import { ViewerDialog } from "./app/ViewerDialog";
+import { WorkspaceSearchPanel } from "./app/WorkspaceSearchPanel";
 import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
 import { getLocale, localeTag, t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
@@ -202,6 +203,7 @@ function Main() {
     }
   });
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const [workspaceSearchOpen, setWorkspaceSearchOpen] = useState(false);
   const [restored, setRestored] = useState(false);
   const [maximised, setMaximised] = useState(false);
   const [fileStat, setFileStat] = useState<FileStat | null>(null);
@@ -981,6 +983,21 @@ function Main() {
       }
     },
     [addRoot, startWatchingDocument],
+  );
+
+  /** Open a workspace search hit, jumping to its line in source view. */
+  const openSearchResult = useCallback(
+    (path: string, line: number): void => {
+      setWorkspaceSearchOpen(false);
+      void openPath(path).then(() => {
+        if (gitEnabled) return;
+        if (mode === "wysiwyg" || mode === "preview") changeMode("source");
+        if (line > 0) {
+          window.setTimeout(() => sourcePaneRef.current?.revealLineAtRatio(line, 1 / 3), 0);
+        }
+      });
+    },
+    [openPath, gitEnabled, mode, changeMode],
   );
 
   /** Open a file reported by the Git panel and enable its diff view. */
@@ -1997,6 +2014,7 @@ function Main() {
           gitHistoryPageSize={settings.git.historyPageSize}
           onGitOpenFile={openGitFile}
           onGitNotice={(kind, notice) => noticeStore.showNotice(kind, notice)}
+          onOpenSearch={() => setWorkspaceSearchOpen(true)}
         />
         {sidebarVisible && (
           <div
@@ -2176,6 +2194,15 @@ function Main() {
 
       <ConfirmDialog />
       <PromptDialog />
+
+      {workspaceSearchOpen && (
+        <WorkspaceSearchPanel
+          bridge={bridge}
+          rootPaths={rootPaths}
+          onClose={() => setWorkspaceSearchOpen(false)}
+          onOpenResult={openSearchResult}
+        />
+      )}
 
       <NewDocumentDialog
         bridge={bridge}

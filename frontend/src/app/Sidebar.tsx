@@ -38,6 +38,8 @@ interface SidebarProps {
   gitHistoryPageSize: number;
   onGitOpenFile(path: string): void;
   onGitNotice(kind: "info" | "error", message: string): void;
+  /** Open the standalone workspace search dialog. */
+  onOpenSearch(): void;
 }
 
 /** Left sidebar with workspace, outline and Git tabs. */
@@ -68,6 +70,7 @@ export function Sidebar({
   gitHistoryPageSize,
   onGitOpenFile,
   onGitNotice,
+  onOpenSearch,
 }: SidebarProps) {
   return (
     <aside className="sidebar" hidden={hidden} aria-label={t("边栏")}>
@@ -110,23 +113,37 @@ export function Sidebar({
         </button>
       </div>
       {tab === "files" && !hidden ? (
-        <FileTree
-          bridge={bridge}
-          rootPaths={rootPaths}
-          activePath={activePath}
-          onOpenFile={onOpenFile}
-          onOpenFileDialog={onOpenFileDialog}
-          onNewDocument={onNewDocument}
-          onAddRoot={onAddRoot}
-          onRename={onRename}
-          onRemoveRoot={onRemoveRoot}
-          onReorderRoots={onReorderRoots}
-          refreshToken={refreshToken}
-          renamedNode={renamedNode}
-          documents={documents}
-          onActivateDocument={onActivateDocument}
-          onRenameUntitled={onRenameUntitled}
-        />
+        <>
+          <div className="sidebar-files-toolbar">
+            <button
+              type="button"
+              className="git-tool-button"
+              aria-label={t("工作区搜索")}
+              title={t("工作区搜索")}
+              onClick={onOpenSearch}
+            >
+              <Icon name="search" size={13} />
+              <span>{t("工作区搜索")}</span>
+            </button>
+          </div>
+          <FileTree
+            bridge={bridge}
+            rootPaths={rootPaths}
+            activePath={activePath}
+            onOpenFile={onOpenFile}
+            onOpenFileDialog={onOpenFileDialog}
+            onNewDocument={onNewDocument}
+            onAddRoot={onAddRoot}
+            onRename={onRename}
+            onRemoveRoot={onRemoveRoot}
+            onReorderRoots={onReorderRoots}
+            refreshToken={refreshToken}
+            renamedNode={renamedNode}
+            documents={documents}
+            onActivateDocument={onActivateDocument}
+            onRenameUntitled={onRenameUntitled}
+          />
+        </>
       ) : tab === "outline" && !hidden ? (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />
       ) : null}

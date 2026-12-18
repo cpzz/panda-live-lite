@@ -443,7 +443,9 @@ describe("GitSourcePanel", () => {
     await flush();
 
     expect(logFiltered).toHaveBeenCalled();
-    const filter = logFiltered.mock.calls[logFiltered.mock.calls.length - 1][3];
+    const filter = (logFiltered.mock.calls as unknown[][]).at(-1)?.[3] as {
+      authorOn: boolean; author: string; messageOn: boolean;
+    };
     expect(filter.authorOn).toBe(true);
     expect(filter.author).toBe("alice");
     expect(filter.messageOn).toBe(false);

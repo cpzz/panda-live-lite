@@ -49,6 +49,8 @@ export interface PandaBridge {
     watchWorkspace(paths: string[]): Promise<string>;
     /** Stop one workspace watcher; unknown ids are ignored. */
     unwatchWorkspace(watchId: string): Promise<void>;
+    /** Search file names and contents across selected workspace roots. */
+    searchWorkspace(request: WorkspaceSearchRequest, workspacePaths: string[]): Promise<WorkspaceSearchResult>;
   };
   html: {
     /** Start a loopback preview session serving an HTML document. */
@@ -187,6 +189,39 @@ export interface GitSnapshot {
   branches: string[];
   operation: string;
   changes: GitChange[];
+}
+
+/** Request for a workspace file/content search. */
+export interface WorkspaceSearchRequest {
+  /** Folders to search; empty means all workspace roots. */
+  roots: string[];
+  query: string;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  regex: boolean;
+  namesOnly: boolean;
+  contentOnly: boolean;
+}
+
+/** One line-level content match; column and length are rune offsets. */
+export interface WorkspaceSearchMatch {
+  line: number;
+  column: number;
+  length: number;
+  text: string;
+}
+
+/** One file in a workspace search result. */
+export interface WorkspaceSearchHit {
+  path: string;
+  nameHit: boolean;
+  matches: WorkspaceSearchMatch[];
+}
+
+/** Batched workspace search response. */
+export interface WorkspaceSearchResult {
+  hits: WorkspaceSearchHit[];
+  truncated: boolean;
 }
 
 /** Commit search criteria; each enabled field is combined with AND by git log. */
@@ -421,6 +456,9 @@ function createBridge(): PandaBridge {
       },
       unwatchWorkspace(watchId) {
         return goMain.UnwatchWorkspace(watchId);
+      },
+      searchWorkspace(request, workspacePaths) {
+        return goMain.SearchWorkspace(request, workspacePaths);
       },
     },
     html: {

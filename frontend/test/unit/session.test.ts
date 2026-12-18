@@ -265,6 +265,7 @@ describe("Lite session store", () => {
         unwatchDocument: vi.fn(async () => undefined),
         watchWorkspace: vi.fn(async () => "workspace-1"),
         unwatchWorkspace: vi.fn(async () => undefined),
+        searchWorkspace: vi.fn(async () => ({ hits: [], truncated: false })),
       },
     });
     const session = parseSession({
@@ -315,6 +316,7 @@ describe("Lite session store", () => {
         unwatchDocument: vi.fn(async () => undefined),
         watchWorkspace: vi.fn(async () => "workspace-1"),
         unwatchWorkspace: vi.fn(async () => undefined),
+        searchWorkspace: vi.fn(async () => ({ hits: [], truncated: false })),
       },
     });
     const session = parseSession({
