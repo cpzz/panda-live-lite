@@ -3,6 +3,7 @@ import { localeTag, t } from "../i18n";
 import type {
   GitChange,
   GitCommitDetail,
+  GitLogFilter,
   GitRepo,
   GitRepoCommit,
   GitSnapshot,
@@ -12,6 +13,31 @@ import { joinDocumentPath } from "../utils/paths";
 import { Icon, type IconName } from "./icons";
 
 const DEFAULT_HISTORY_PAGE_SIZE = 50;
+
+const EMPTY_FILTER: GitLogFilter = {
+  author: "",
+  authorOn: false,
+  message: "",
+  messageOn: false,
+  since: "",
+  sinceOn: false,
+  until: "",
+  untilOn: false,
+  commitId: "",
+  commitIdOn: false,
+  caseSensitive: false,
+};
+
+/** True when at least one enabled criterion carries a non-empty value. */
+function hasActiveFilter(filter: GitLogFilter): boolean {
+  return (
+    (filter.authorOn && filter.author.trim() !== "") ||
+    (filter.messageOn && filter.message.trim() !== "") ||
+    (filter.sinceOn && filter.since.trim() !== "") ||
+    (filter.untilOn && filter.until.trim() !== "") ||
+    (filter.commitIdOn && filter.commitId.trim() !== "")
+  );
+}
 
 interface GitSourcePanelProps {
   bridge: PandaBridge;
@@ -339,6 +365,129 @@ function GroupHeader({
   );
 }
 
+interface GitFilterBarProps {
+  filter: GitLogFilter;
+  onPatch(next: Partial<GitLogFilter>): void;
+  onReset(): void;
+  disabled: boolean;
+}
+
+/** One checkbox + input criterion row inside the commit search toolbar. */
+function FilterRow({
+  label,
+  checked,
+  value,
+  placeholder,
+  type = "text",
+  onToggle,
+  onValue,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  value: string;
+  placeholder?: string;
+  type?: string;
+  onToggle(on: boolean): void;
+  onValue(value: string): void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="git-filter-row">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onToggle(event.target.checked)}
+      />
+      <span className="git-filter-label">{label}</span>
+      <input
+        type={type}
+        className="git-filter-input"
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled || !checked}
+        onChange={(event) => onValue(event.target.value)}
+      />
+    </label>
+  );
+}
+
+/** Collapsible commit search toolbar; each criterion is toggled independently. */
+function GitFilterBar({ filter, onPatch, onReset, disabled }: GitFilterBarProps) {
+  return (
+    <div className="git-filter-bar">
+      <div className="git-filter-head">
+        <span>{t("搜索提交")}</span>
+        <button
+          type="button"
+          className="git-tool-button"
+          aria-label={t("清除搜索条件")}
+          title={t("清除搜索条件")}
+          disabled={!hasActiveFilter(filter)}
+          onClick={onReset}
+        >
+          <Icon name="close" size={13} />
+        </button>
+      </div>
+      <FilterRow
+        label={t("提交者")}
+        checked={filter.authorOn}
+        value={filter.author}
+        placeholder={t("按姓名或邮箱")}
+        onToggle={(on) => onPatch({ authorOn: on })}
+        onValue={(author) => onPatch({ author })}
+        disabled={disabled}
+      />
+      <FilterRow
+        label={t("关键字")}
+        checked={filter.messageOn}
+        value={filter.message}
+        placeholder={t("提交信息关键字")}
+        onToggle={(on) => onPatch({ messageOn: on })}
+        onValue={(message) => onPatch({ message })}
+        disabled={disabled}
+      />
+      <FilterRow
+        label={t("起始时间")}
+        checked={filter.sinceOn}
+        value={filter.since}
+        placeholder="2024-01-01"
+        onToggle={(on) => onPatch({ sinceOn: on })}
+        onValue={(since) => onPatch({ since })}
+        disabled={disabled}
+      />
+      <FilterRow
+        label={t("结束时间")}
+        checked={filter.untilOn}
+        value={filter.until}
+        placeholder="2024-12-31"
+        onToggle={(on) => onPatch({ untilOn: on })}
+        onValue={(until) => onPatch({ until })}
+        disabled={disabled}
+      />
+      <FilterRow
+        label={t("提交 ID")}
+        checked={filter.commitIdOn}
+        value={filter.commitId}
+        placeholder={t("完整或部分 commit id")}
+        onToggle={(on) => onPatch({ commitIdOn: on })}
+        onValue={(commitId) => onPatch({ commitId })}
+        disabled={disabled}
+      />
+      <label className="git-filter-row git-filter-case">
+        <input
+          type="checkbox"
+          checked={filter.caseSensitive}
+          disabled={disabled}
+          onChange={(event) => onPatch({ caseSensitive: event.target.checked })}
+        />
+        <span className="git-filter-label">{t("区分大小写")}</span>
+      </label>
+    </div>
+  );
+}
+
 /**
  * Source control panel: repository status, staging, commit/amend, pull/push,
  * branch switching, and a tree-style commit history.
@@ -356,6 +505,8 @@ export function GitSourcePanel({
   const pageSize = historyPageSize > 0 ? historyPageSize : DEFAULT_HISTORY_PAGE_SIZE;
   const [state, setState] = useState<PanelState>(INITIAL_STATE);
   const [tab, setTab] = useState<"changes" | "history">("changes");
+  const [filter, setFilter] = useState<GitLogFilter>(EMPTY_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -391,10 +542,12 @@ export function GitSourcePanel({
 
   const fetchPage = useCallback(
     async (repoRoot: string, page: number): Promise<{ commits: GitRepoCommit[]; hasNext: boolean }> => {
-      const raw = await bridge.git.log(repoRoot, pageSize + 1, page * pageSize);
+      const raw = hasActiveFilter(filter)
+        ? await bridge.git.logFiltered(repoRoot, pageSize + 1, page * pageSize, filter)
+        : await bridge.git.log(repoRoot, pageSize + 1, page * pageSize);
       return { commits: raw.slice(0, pageSize), hasNext: raw.length > pageSize };
     },
-    [bridge, pageSize],
+    [bridge, pageSize, filter],
   );
 
   const load = useCallback(async (): Promise<void> => {
@@ -463,6 +616,28 @@ export function GitSourcePanel({
   const root = state.snapshot?.inRepo ? state.snapshot.root : "";
   const busy = Boolean(state.busy);
   const operation = state.snapshot?.operation ?? "";
+
+  // Re-run the first history page whenever a search criterion changes. The
+  // ref guard avoids an extra fetch on mount, when load() already fetched it.
+  const filterRef = useRef(filter);
+  useEffect(() => {
+    if (filterRef.current === filter) return;
+    filterRef.current = filter;
+    setExpanded(null);
+    if (!root) return;
+    patch({ loadingMore: true, error: "" });
+    void fetchPage(root, 0)
+      .then(({ commits, hasNext }) => {
+        patch({ commits, commitPage: 0, hasNextPage: hasNext, details: {}, loadingMore: false });
+      })
+      .catch((error) => {
+        patch({ loadingMore: false, error: describeGitError(error) });
+      });
+  }, [filter, root, fetchPage, patch]);
+
+  const patchFilter = useCallback((next: Partial<GitLogFilter>): void => {
+    setFilter((previous) => ({ ...previous, ...next }));
+  }, []);
 
   const runGitAction = useCallback(
     async (label: string, action: () => Promise<void>, reload = true): Promise<void> => {
@@ -875,6 +1050,28 @@ export function GitSourcePanel({
         </div>
       ) : (
         <div className="git-source-body">
+          <div className="git-filter-toolbar">
+            <button
+              type="button"
+              className="git-tool-button git-filter-toggle"
+              aria-expanded={filterOpen}
+              aria-label={t("搜索提交")}
+              title={t("搜索提交")}
+              onClick={() => setFilterOpen((open) => !open)}
+            >
+              <Icon name="search" size={14} />
+              <span>{t("搜索提交")}</span>
+              {hasActiveFilter(filter) && <span className="git-filter-active-dot" aria-hidden="true" />}
+            </button>
+          </div>
+          {filterOpen && (
+            <GitFilterBar
+              filter={filter}
+              onPatch={patchFilter}
+              onReset={() => setFilter(EMPTY_FILTER)}
+              disabled={busy}
+            />
+          )}
           <ul className="git-source-history">
             {state.commits.map((commit) => {
               const isExpanded = expanded === commit.hash;

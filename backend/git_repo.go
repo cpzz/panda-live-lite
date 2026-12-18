@@ -525,8 +525,28 @@ func pickGoRemote(remotes []GitRemote) *GitRemote {
 	return nil
 }
 
-// GitLog lists recent repository commits with pagination.
-func (a *App) GitLog(root string, limit, skip int) ([]GitRepoCommit, error) {
+// GitLogFilter carries optional commit search criteria. Each criterion has an
+// enabled flag so the toolbar can toggle conditions independently; enabled
+// criteria are combined with AND by git log. Empty criteria are ignored even
+// when enabled.
+type GitLogFilter struct {
+	Author        string `json:"author"`
+	AuthorOn      bool   `json:"authorOn"`
+	Message       string `json:"message"`
+	MessageOn     bool   `json:"messageOn"`
+	Since         string `json:"since"`
+	SinceOn       bool   `json:"sinceOn"`
+	Until         string `json:"until"`
+	UntilOn       bool   `json:"untilOn"`
+	CommitID      string `json:"commitId"`
+	CommitIDOn    bool   `json:"commitIdOn"`
+	CaseSensitive bool   `json:"caseSensitive"`
+}
+
+// gitLogArgs builds the argument list for a filtered git log. Filter values are
+// passed as separate arguments (never through a shell) and commit ids are
+// validated to be a plain revision so no option can be injected.
+func gitLogArgs(limit, skip int, filter GitLogFilter) []string {
 	if limit < 1 || limit > 200 {
 		limit = 50
 	}
@@ -534,10 +554,45 @@ func (a *App) GitLog(root string, limit, skip int) ([]GitRepoCommit, error) {
 		skip = 0
 	}
 	format := `--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%cn%x1f%cI%x1f%b%x1e`
-	args := []string{"log", "-n", strconv.Itoa(limit), "--skip", strconv.Itoa(skip), format}
+	args := []string{"log", "-n", strconv.Itoa(limit), "--skip", strconv.Itoa(skip)}
+	if !filter.CaseSensitive {
+		args = append(args, "--regexp-ignore-case")
+	}
+	if filter.AuthorOn && strings.TrimSpace(filter.Author) != "" {
+		args = append(args, "--author="+strings.TrimSpace(filter.Author))
+	}
+	if filter.MessageOn && strings.TrimSpace(filter.Message) != "" {
+		args = append(args, "--grep="+strings.TrimSpace(filter.Message))
+	}
+	if filter.SinceOn && strings.TrimSpace(filter.Since) != "" {
+		args = append(args, "--since="+strings.TrimSpace(filter.Since))
+	}
+	if filter.UntilOn && strings.TrimSpace(filter.Until) != "" {
+		args = append(args, "--until="+strings.TrimSpace(filter.Until))
+	}
+	if filter.CommitIDOn && strings.TrimSpace(filter.CommitID) != "" {
+		id := strings.TrimSpace(filter.CommitID)
+		// A commit id is a hex revision, optionally qualified with ^/..@ notation.
+		if refPattern.MatchString(id) {
+			args = append(args, id)
+		}
+	}
+	return append(args, format)
+}
+
+// GitLog lists recent repository commits with pagination.
+func (a *App) GitLog(root string, limit, skip int) ([]GitRepoCommit, error) {
+	return a.GitLogFiltered(root, limit, skip, GitLogFilter{})
+}
+
+// GitLogFiltered lists commits matching the enabled search criteria.
+func (a *App) GitLogFiltered(root string, limit, skip int, filter GitLogFilter) ([]GitRepoCommit, error) {
+	args := gitLogArgs(limit, skip, filter)
 	out, err := runGitRepo(root, time.Duration(loadGitSettings().TimeoutSeconds)*time.Second, "", false, args...)
 	if err != nil {
-		if strings.Contains(err.Error(), "does not have any commits") || strings.Contains(err.Error(), "unknown revision") {
+		if strings.Contains(err.Error(), "does not have any commits") ||
+			strings.Contains(err.Error(), "unknown revision") ||
+			strings.Contains(err.Error(), "bad revision") {
 			return []GitRepoCommit{}, nil
 		}
 		return nil, err

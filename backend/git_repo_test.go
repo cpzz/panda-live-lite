@@ -268,3 +268,84 @@ func TestGitReposDiscoversNested(t *testing.T) {
 		t.Errorf("unexpected repo order: %+v", repos)
 	}
 }
+
+func TestGitLogArgsFilter(t *testing.T) {
+	filter := GitLogFilter{
+		Author: "alice", AuthorOn: true,
+		Message: "fix bug", MessageOn: true,
+		Since: "2024-01-01", SinceOn: true,
+		Until: "2024-12-31", UntilOn: true,
+		CommitID: "abc1234", CommitIDOn: true,
+	}
+	args := gitLogArgs(50, 10, filter)
+	joined := strings.Join(args, "\x00")
+	for _, want := range []string{
+		"--regexp-ignore-case", "--author=alice", "--grep=fix bug",
+		"--since=2024-01-01", "--until=2024-12-31", "abc1234",
+		"-n", "50", "--skip", "10",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("args %v missing %q", args, want)
+		}
+	}
+	// commit id must be a standalone argument, never folded into an option.
+	formatSeen := false
+	for _, arg := range args {
+		if arg == "abc1234" {
+			formatSeen = true
+		}
+	}
+	if !formatSeen {
+		t.Errorf("commit id not passed as its own argument: %v", args)
+	}
+}
+
+func TestGitLogArgsDisabledAndUnsafe(t *testing.T) {
+	// Disabled criteria are omitted even when their value is set.
+	args := gitLogArgs(20, 0, GitLogFilter{Author: "alice", Message: "x", CommitID: "--all", CaseSensitive: true})
+	joined := strings.Join(args, "\x00")
+	for _, unwanted := range []string{"--author=", "--grep=", "--all"} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("disabled/unsafe criterion leaked into args: %v", args)
+		}
+	}
+	// Case-sensitive mode does not add ignore-case.
+	if strings.Contains(joined, "--regexp-ignore-case") {
+		t.Errorf("unexpected ignore-case flag: %v", args)
+	}
+	// Case-insensitive mode adds it.
+	args = gitLogArgs(20, 0, GitLogFilter{CaseSensitive: false})
+	if !strings.Contains(strings.Join(args, "\x00"), "--regexp-ignore-case") {
+		t.Errorf("missing ignore-case flag: %v", args)
+	}
+}
+
+func TestGitLogFilteredAuthor(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	repo := gitTestRepo(t)
+	app := &App{}
+	if err := os.WriteFile(filepath.Join(repo, "note.md"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "note.md")
+	gitTestCommand(t, repo, "-c", "user.name=Alice", "-c", "user.email=alice@example.com", "commit", "-q", "-m", "alice work")
+	if err := os.WriteFile(filepath.Join(repo, "note.md"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "note.md")
+	gitTestCommand(t, repo, "-c", "user.name=Bob", "-c", "user.email=bob@example.com", "commit", "-q", "-m", "bob work")
+
+	filtered, err := app.GitLogFiltered(repo, 20, 0, GitLogFilter{Author: "alice", AuthorOn: true})
+	if err != nil || len(filtered) != 1 {
+		t.Fatalf("filtered log = %+v, %v", filtered, err)
+	}
+	if filtered[0].Author != "Alice" {
+		t.Errorf("unexpected author: %q", filtered[0].Author)
+	}
+	message, err := app.GitLogFiltered(repo, 20, 0, GitLogFilter{Message: "bob", MessageOn: true})
+	if err != nil || len(message) != 1 || message[0].Subject != "bob work" {
+		t.Fatalf("message log = %+v, %v", message, err)
+	}
+}

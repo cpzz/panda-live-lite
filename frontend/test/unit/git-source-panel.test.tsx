@@ -41,6 +41,7 @@ function snapshot(overrides: Partial<GitSnapshot> = {}): GitSnapshot {
 function makeBridge(overrides: {
   snapshot?: ReturnType<typeof vi.fn>;
   log?: ReturnType<typeof vi.fn>;
+  logFiltered?: ReturnType<typeof vi.fn>;
   stage?: ReturnType<typeof vi.fn>;
   unstage?: ReturnType<typeof vi.fn>;
   commit?: ReturnType<typeof vi.fn>;
@@ -55,6 +56,7 @@ function makeBridge(overrides: {
       repos: overrides.repos ?? vi.fn(async () => []),
       snapshot: overrides.snapshot ?? vi.fn(async () => snapshot()),
       log: overrides.log ?? vi.fn(async () => []),
+      logFiltered: overrides.logFiltered ?? vi.fn(async () => []),
       stage: overrides.stage ?? vi.fn(async () => snapshot()),
       unstage: overrides.unstage ?? vi.fn(async () => snapshot()),
       commit: overrides.commit ?? vi.fn(async () => snapshot()),
@@ -402,5 +404,81 @@ describe("GitSourcePanel", () => {
     mount(bridge, true, 0, 20);
     await flush();
     expect(log).toHaveBeenLastCalledWith("/repo", 21, 0);
+  });
+
+  it("keeps the commit search toolbar collapsed until toggled", async () => {
+    mount(makeBridge());
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await flush();
+    expect(host.querySelector(".git-filter-toggle")).not.toBeNull();
+    expect(host.querySelector(".git-filter-bar")).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+    expect(host.querySelector(".git-filter-bar")).not.toBeNull();
+  });
+
+  it("filters history by an independently enabled author criterion", async () => {
+    const logFiltered = vi.fn(async () => []);
+    const log = vi.fn(async () => []);
+    const bridge = makeBridge({ log, logFiltered });
+    mount(bridge);
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+
+    const rows = host.querySelectorAll<HTMLElement>(".git-filter-row");
+    const authorRow = rows[0]!;
+    const checkbox = authorRow.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+    const input = authorRow.querySelector<HTMLInputElement>(".git-filter-input")!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(input, "alice");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => checkbox.click());
+    await flush();
+
+    expect(logFiltered).toHaveBeenCalled();
+    const filter = logFiltered.mock.calls[logFiltered.mock.calls.length - 1][3];
+    expect(filter.authorOn).toBe(true);
+    expect(filter.author).toBe("alice");
+    expect(filter.messageOn).toBe(false);
+  });
+
+  it("falls back to plain log when filters are cleared", async () => {
+    const logFiltered = vi.fn(async () => []);
+    const log = vi.fn(async () => []);
+    const bridge = makeBridge({ log, logFiltered });
+    mount(bridge);
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+
+    const authorRow = host.querySelector<HTMLElement>(".git-filter-row")!;
+    const checkbox = authorRow.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+    const input = authorRow.querySelector<HTMLInputElement>(".git-filter-input")!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(input, "alice");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => checkbox.click());
+    await flush();
+    expect(logFiltered).toHaveBeenCalled();
+
+    const clear = buttonsByLabel("清除搜索条件")[0]!;
+    await act(async () => clear.click());
+    await flush();
+    expect(log).toHaveBeenCalled();
+    const lastFiltered = logFiltered.mock.calls.length;
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+    await flush();
+    expect(logFiltered.mock.calls.length).toBe(lastFiltered);
   });
 });

@@ -3353,6 +3353,79 @@ body.resizing * {
   cursor: default;
 }
 
+.git-filter-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.git-filter-toggle {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.git-filter-active-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.git-filter-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.git-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.git-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.git-filter-row input[type="checkbox"] {
+  flex: 0 0 auto;
+}
+
+.git-filter-label {
+  flex: 0 0 62px;
+  font-size: var(--fs-xs);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.git-filter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+}
+
+.git-filter-input:disabled {
+  opacity: 0.5;
+}
+
 .git-baseline-bar {
   display: flex;
   flex: 0 0 auto;

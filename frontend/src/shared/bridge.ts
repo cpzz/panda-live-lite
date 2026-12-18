@@ -79,6 +79,8 @@ export interface PandaBridge {
     push(root: string, setUpstream: boolean, force: boolean): Promise<GitSnapshot>;
     /** List recent repository commits with pagination. */
     log(root: string, limit: number, skip: number): Promise<GitRepoCommit[]>;
+    /** List commits matching independently enabled search criteria. */
+    logFiltered(root: string, limit: number, skip: number, filter: GitLogFilter): Promise<GitRepoCommit[]>;
     /** Return the full message and files of one commit. */
     commitDetail(root: string, hash: string): Promise<GitCommitDetail>;
     /** Discover all repositories (including submodules) under workspace paths. */
@@ -185,6 +187,21 @@ export interface GitSnapshot {
   branches: string[];
   operation: string;
   changes: GitChange[];
+}
+
+/** Commit search criteria; each enabled field is combined with AND by git log. */
+export interface GitLogFilter {
+  author: string;
+  authorOn: boolean;
+  message: string;
+  messageOn: boolean;
+  since: string;
+  sinceOn: boolean;
+  until: string;
+  untilOn: boolean;
+  commitId: string;
+  commitIdOn: boolean;
+  caseSensitive: boolean;
 }
 
 /** A commit in the repository history. */
@@ -454,6 +471,9 @@ function createBridge(): PandaBridge {
       },
       log(root, limit, skip) {
         return goMain.GitLog(root, limit, skip);
+      },
+      logFiltered(root, limit, skip, filter) {
+        return goMain.GitLogFiltered(root, limit, skip, filter);
       },
       commitDetail(root, hash) {
         return goMain.GitCommitDetail(root, hash);

@@ -370,5 +370,14 @@
   "提交时间": "Commit date",
   "文件状态": "Status",
   "切换失败：{0} 个文件会被覆盖": "Checkout failed: {0} file(s) would be overwritten",
+  "搜索提交": "Search commits",
+  "清除搜索条件": "Clear search filters",
+  "按姓名或邮箱": "By name or email",
+  "关键字": "Keyword",
+  "提交信息关键字": "Commit message keyword",
+  "起始时间": "From",
+  "结束时间": "To",
+  "提交 ID": "Commit ID",
+  "完整或部分 commit id": "Full or partial commit id",
   "{0}…": "{0}…"
 }
