@@ -11,6 +11,18 @@
   margin-top: 0;
 }
 
+/* 末尾块的下外边距会计入滚动容器的 scrollHeight，造成内容未溢出却出现滚动条。 */
+.markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Grid columns are not direct children of .markdown-body, so their trailing
+   block must drop the bottom margin too; otherwise the last embedded html
+   block leaves a visible gap below it. */
+.markdown-body .myst-grid-item > *:last-child {
+  margin-bottom: 0;
+}
+
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3,
@@ -59,9 +71,15 @@
 
 .markdown-body .html-block-frame {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   min-height: 80px;
-  border: 1px solid var(--border);
+  /* Reset the UA default iframe border (2px inset). Under border-box it eats
+     the inner viewport, so a frame sized to the reported content height would
+     always overflow vertically. Outline draws the visual edge without taking
+     layout space. */
+  border: 0;
+  outline: 1px solid var(--border);
   border-radius: 4px;
   background: var(--surface);
 }
@@ -362,11 +380,14 @@
 
 .prose-editor .code-block-highlight pre,
 .prose-editor .code-block-highlight pre.shiki {
-  width: max-content;
-  min-width: 100%;
+  /* 与底层可编辑 pre 同样按容器宽度换行：长行 wrap 后两层行数一致，
+     失焦时高亮层才不会在底部露出空白。 */
+  width: 100%;
+  min-width: 0;
   max-width: none;
   margin: 0;
   overflow: visible;
+  white-space: pre-wrap;
   border-color: transparent;
   /* Shiki 会写内联背景色，这里保持与底层可编辑 pre 同一背景。 */
   background: transparent !important;

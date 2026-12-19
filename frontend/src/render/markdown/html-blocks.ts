@@ -10,25 +10,45 @@ import { onThemeChange, type AppTheme } from "../../services/theme";
 
 /** Minimum and maximum height applied to an embedded html block iframe. */
 const MIN_HEIGHT = 80;
-const MAX_HEIGHT = 1200;
+const MAX_HEIGHT = 4000;
 
 /**
  * The loopback session injects its own bridge script; this reporter sends the
  * rendered content height back so the host can fit each embedded block.
  */
 const HEIGHT_SCRIPT = `<script>(function(){
-  function send(){
+  // The frame is sized to the content, so any residual scrollbar is stale
+  // chrome: hide it visually while keeping wheel scrolling available.
+  var style = document.createElement("style");
+  style.textContent = "html,body{scrollbar-width:none;-ms-overflow-style:none}" +
+    "html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}";
+  (document.head || document.documentElement).appendChild(style);
+  function report(height){
     try {
-      var h = Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement.scrollHeight);
-      window.parent.postMessage({ type: "${MSG_HTML_HEIGHT}", height: h }, "*");
+      window.parent.postMessage({ type: "${MSG_HTML_HEIGHT}", height: height }, "*");
     } catch (e) {}
   }
-  window.addEventListener("load", send);
-  window.addEventListener("resize", send);
-  if (typeof ResizeObserver !== "undefined") {
-    try { new ResizeObserver(send).observe(document.documentElement); } catch (e) {}
+  // Measure the body box only. The root element's scrollHeight is floored by
+  // the iframe viewport, so reusing it after we resize the frame ratchets the
+  // height upward and it can never shrink when the pane widens.
+  function measure(){
+    var body = document.body;
+    if (!body) return;
+    var style = window.getComputedStyle(body);
+    var marginTop = parseFloat(style.marginTop) || 0;
+    var marginBottom = parseFloat(style.marginBottom) || 0;
+    var h = body.getBoundingClientRect().height + marginTop + marginBottom;
+    report(Math.max(0, h));
   }
-  setTimeout(send, 0);
+  window.addEventListener("load", measure);
+  window.addEventListener("resize", measure);
+  // Observe the body, not documentElement: the latter resizes with the frame
+  // and would feed the height back into itself. A pane width change reflows
+  // the body and triggers a fresh measurement.
+  if (typeof ResizeObserver !== "undefined") {
+    try { new ResizeObserver(measure).observe(document.body); } catch (e) {}
+  }
+  setTimeout(measure, 0);
 })();</script>`;
 
 function injectHeightReporter(source: string): string {
@@ -85,7 +105,9 @@ export function mountHtmlBlocks(
     const data = event.data as { type?: string; height?: number; href?: string } | null;
     if (!data || typeof data !== "object") return;
     if (data.type === MSG_HTML_HEIGHT && typeof data.height === "number" && Number.isFinite(data.height)) {
-      const height = Math.round(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, data.height)));
+      // Round up: a fractional content height rounded down leaves the frame
+      // shorter than the content and triggers a non-scrollable scrollbar.
+      const height = Math.ceil(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, data.height)));
       frame.style.height = `${height}px`;
     } else if (data.type === MSG_HTML_READY) {
       postTheme(getTheme());

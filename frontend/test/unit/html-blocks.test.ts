@@ -92,11 +92,54 @@ describe("Markdown embedded html blocks", () => {
     window.dispatchEvent(message(MSG_HTML_HEIGHT, { height: 240 }, frame));
     expect(frame.style.height).toBe("240px");
 
+    // A fractional content height must round up, never down: rounding down
+    // leaves the frame shorter than the content and shows a stuck scrollbar.
+    window.dispatchEvent(message(MSG_HTML_HEIGHT, { height: 240.4 }, frame));
+    expect(frame.style.height).toBe("241px");
+
     window.dispatchEvent(message(MSG_HTML_READY, {}, frame));
     expect(postMessage).toHaveBeenCalledWith({ type: MSG_HTML_THEME, theme: "dark" }, "*");
 
     window.dispatchEvent(message(MSG_HTML_NAVIGATE, { href: "https://example.com" }, frame));
     expect(mocks.openExternal).toHaveBeenCalledWith("https://example.com");
+
+    dispose();
+    host.remove();
+  });
+
+  it("measures the body box without the viewport-floored documentElement height", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;p&gt;hi&lt;/p&gt;");
+    const dispose = mountHtmlBlocks(host, null, () => "light", () => false);
+    await flush();
+
+    const injected = mocks.openSession.mock.calls[0]![1];
+    // documentElement.scrollHeight is floored by the iframe viewport, which
+    // ratchets the height upward and stops it from shrinking on pane widen.
+    expect(injected).not.toContain("documentElement.scrollHeight");
+    expect(injected).toContain("getBoundingClientRect().height");
+    expect(injected).toContain("observe(document.body)");
+    expect(injected).not.toContain("requestAnimationFrame");
+    expect(injected).not.toContain("setTimeout(send, 150)");
+    // Stale scrollbars are hidden inside the frame since its height is fitted
+    // to the content; wheel scrolling still works.
+    expect(injected).toContain("scrollbar-width:none");
+    expect(injected).toContain("::-webkit-scrollbar");
+
+    dispose();
+    host.remove();
+  });
+
+  it("clamps an oversized reported height to the maximum", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;p&gt;hi&lt;/p&gt;");
+    document.body.append(host);
+    const dispose = mountHtmlBlocks(host, null, () => "light", () => false);
+    await flush();
+
+    const frame = host.querySelector<HTMLIFrameElement>(".html-block-frame")!;
+    window.dispatchEvent(message(MSG_HTML_HEIGHT, { height: 9000 }, frame));
+    expect(frame.style.height).toBe("4000px");
 
     dispose();
     host.remove();
