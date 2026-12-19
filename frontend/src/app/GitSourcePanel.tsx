@@ -28,6 +28,19 @@ const EMPTY_FILTER: GitLogFilter = {
   caseSensitive: false,
 };
 
+/** Split a git date criterion into native date and time input values. */
+function splitDateTime(value: string): { date: string; time: string } {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/u.exec(value.trim());
+  if (!match) return { date: value.trim(), time: "" };
+  return { date: match[1], time: match[2] ?? "" };
+}
+
+/** Compose native date/time inputs into the string passed to git --since/--until. */
+function joinDateTime(date: string, time: string): string {
+  if (!date) return "";
+  return time ? `${date} ${time}:00` : date;
+}
+
 /** True when at least one enabled criterion carries a non-empty value. */
 function hasActiveFilter(filter: GitLogFilter): boolean {
   return (
@@ -368,7 +381,8 @@ function GroupHeader({
 interface GitFilterBarProps {
   filter: GitLogFilter;
   onPatch(next: Partial<GitLogFilter>): void;
-  onReset(): void;
+  onSearch(): void;
+  onClose(): void;
   disabled: boolean;
 }
 
@@ -401,34 +415,122 @@ function FilterRow({
         onChange={(event) => onToggle(event.target.checked)}
       />
       <span className="git-filter-label">{label}</span>
+      <span className="git-filter-input-wrap">
+        <input
+          type={type}
+          className="git-filter-input"
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled || !checked}
+          onChange={(event) => onValue(event.target.value)}
+        />
+        {value && !disabled && checked && (
+          <button
+            type="button"
+            className="git-filter-clear"
+            aria-label={t("清除 {0}", label)}
+            title={t("清除")}
+            onClick={(event) => {
+              event.preventDefault();
+              onValue("");
+            }}
+          >
+            <Icon name="close" size={11} />
+          </button>
+        )}
+      </span>
+    </label>
+  );
+}
+
+/** One checkbox + date and time inputs on a single row. */
+function DateTimeRow({
+  label,
+  checked,
+  date,
+  time,
+  onToggle,
+  onDate,
+  onTime,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  date: string;
+  time: string;
+  onToggle(on: boolean): void;
+  onDate(date: string): void;
+  onTime(time: string): void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="git-filter-row git-filter-datetime">
       <input
-        type={type}
-        className="git-filter-input"
-        value={value}
-        placeholder={placeholder}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onToggle(event.target.checked)}
+      />
+      <span className="git-filter-label">{label}</span>
+      <input
+        type="date"
+        className="git-filter-input git-filter-date"
+        value={date}
         disabled={disabled || !checked}
-        onChange={(event) => onValue(event.target.value)}
+        onChange={(event) => onDate(event.target.value)}
+      />
+      <input
+        type="time"
+        className="git-filter-input git-filter-time"
+        value={time}
+        disabled={disabled || !checked || !date}
+        onChange={(event) => onTime(event.target.value)}
       />
     </label>
   );
 }
 
 /** Collapsible commit search toolbar; each criterion is toggled independently. */
-function GitFilterBar({ filter, onPatch, onReset, disabled }: GitFilterBarProps) {
+function GitFilterBar({ filter, onPatch, onSearch, onClose, disabled }: GitFilterBarProps) {
+  // Close the panel on Escape while it is mounted. A capture-phase listener
+  // reaches the event before a focused input's own handlers can stop it.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+
+  const since = splitDateTime(filter.since);
+  const until = splitDateTime(filter.until);
+
   return (
     <div className="git-filter-bar">
       <div className="git-filter-head">
-        <span>{t("搜索提交")}</span>
-        <button
-          type="button"
-          className="git-tool-button"
-          aria-label={t("清除搜索条件")}
-          title={t("清除搜索条件")}
-          disabled={!hasActiveFilter(filter)}
-          onClick={onReset}
-        >
-          <Icon name="close" size={13} />
-        </button>
+        <span>{t("历史提交搜索")}</span>
+        <div className="git-filter-head-actions">
+          <button
+            type="button"
+            className="git-tool-button git-filter-search"
+            aria-label={t("查找")}
+            title={t("查找")}
+            disabled={disabled}
+            onClick={onSearch}
+          >
+            <Icon name="search" size={13} />
+          </button>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="git-tool-button"
+            aria-label={t("关闭历史提交搜索面板")}
+            title={t("关闭历史提交搜索面板")}
+            onClick={onClose}
+          >
+            <Icon name="close" size={13} />
+          </button>
+        </div>
       </div>
       <FilterRow
         label={t("提交者")}
@@ -448,22 +550,24 @@ function GitFilterBar({ filter, onPatch, onReset, disabled }: GitFilterBarProps)
         onValue={(message) => onPatch({ message })}
         disabled={disabled}
       />
-      <FilterRow
+      <DateTimeRow
         label={t("起始时间")}
         checked={filter.sinceOn}
-        value={filter.since}
-        placeholder="2024-01-01"
+        date={since.date}
+        time={since.time}
         onToggle={(on) => onPatch({ sinceOn: on })}
-        onValue={(since) => onPatch({ since })}
+        onDate={(date) => onPatch({ since: joinDateTime(date, since.time) })}
+        onTime={(time) => onPatch({ since: joinDateTime(since.date, time) })}
         disabled={disabled}
       />
-      <FilterRow
+      <DateTimeRow
         label={t("结束时间")}
         checked={filter.untilOn}
-        value={filter.until}
-        placeholder="2024-12-31"
+        date={until.date}
+        time={until.time}
         onToggle={(on) => onPatch({ untilOn: on })}
-        onValue={(until) => onPatch({ until })}
+        onDate={(date) => onPatch({ until: joinDateTime(date, until.time) })}
+        onTime={(time) => onPatch({ until: joinDateTime(until.date, time) })}
         disabled={disabled}
       />
       <FilterRow
@@ -505,7 +609,13 @@ export function GitSourcePanel({
   const pageSize = historyPageSize > 0 ? historyPageSize : DEFAULT_HISTORY_PAGE_SIZE;
   const [state, setState] = useState<PanelState>(INITIAL_STATE);
   const [tab, setTab] = useState<"changes" | "history">("changes");
+  /** Draft criteria edited in the search panel; searching copies them into `search`. */
   const [filter, setFilter] = useState<GitLogFilter>(EMPTY_FILTER);
+  /** Applied criteria; `id` forces a fresh request even when criteria are unchanged. */
+  const [search, setSearch] = useState<{ filter: GitLogFilter; id: number }>({
+    filter: EMPTY_FILTER,
+    id: 0,
+  });
   const [filterOpen, setFilterOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
@@ -542,12 +652,12 @@ export function GitSourcePanel({
 
   const fetchPage = useCallback(
     async (repoRoot: string, page: number): Promise<{ commits: GitRepoCommit[]; hasNext: boolean }> => {
-      const raw = hasActiveFilter(filter)
-        ? await bridge.git.logFiltered(repoRoot, pageSize + 1, page * pageSize, filter)
+      const raw = hasActiveFilter(search.filter)
+        ? await bridge.git.logFiltered(repoRoot, pageSize + 1, page * pageSize, search.filter)
         : await bridge.git.log(repoRoot, pageSize + 1, page * pageSize);
       return { commits: raw.slice(0, pageSize), hasNext: raw.length > pageSize };
     },
-    [bridge, pageSize, filter],
+    [bridge, pageSize, search.filter],
   );
 
   const load = useCallback(async (): Promise<void> => {
@@ -617,12 +727,12 @@ export function GitSourcePanel({
   const busy = Boolean(state.busy);
   const operation = state.snapshot?.operation ?? "";
 
-  // Re-run the first history page whenever a search criterion changes. The
-  // ref guard avoids an extra fetch on mount, when load() already fetched it.
-  const filterRef = useRef(filter);
+  // A search runs only when the user confirms the draft criteria. The ref
+  // guard skips the initial value, which load() already fetched.
+  const searchRef = useRef(search);
   useEffect(() => {
-    if (filterRef.current === filter) return;
-    filterRef.current = filter;
+    if (searchRef.current === search) return;
+    searchRef.current = search;
     setExpanded(null);
     if (!root) return;
     patch({ loadingMore: true, error: "" });
@@ -633,11 +743,15 @@ export function GitSourcePanel({
       .catch((error) => {
         patch({ loadingMore: false, error: describeGitError(error) });
       });
-  }, [filter, root, fetchPage, patch]);
+  }, [search, root, fetchPage, patch]);
 
   const patchFilter = useCallback((next: Partial<GitLogFilter>): void => {
     setFilter((previous) => ({ ...previous, ...next }));
   }, []);
+
+  const runSearch = useCallback((): void => {
+    setSearch((previous) => ({ filter, id: previous.id + 1 }));
+  }, [filter]);
 
   const runGitAction = useCallback(
     async (label: string, action: () => Promise<void>, reload = true): Promise<void> => {
@@ -665,6 +779,16 @@ export function GitSourcePanel({
       unstaged: changes.filter((change) => !change.staged && !change.untracked),
     };
   }, [state.snapshot]);
+
+  // Gitlinks are directories: opening one as a document fails on Windows.
+  const submodulePaths = useMemo(
+    () => new Set(state.repos.filter((repo) => repo.submodule).map((repo) => repoPathKey(repo.path))),
+    [state.repos],
+  );
+  const isSubmoduleDir = useCallback(
+    (path: string): boolean => submodulePaths.has(repoPathKey(path)),
+    [submodulePaths],
+  );
 
   const stage = useCallback(
     (paths: string[]) =>
@@ -836,8 +960,13 @@ export function GitSourcePanel({
       <button
         type="button"
         className="git-source-row-name"
-        title={change.origPath ? `${change.origPath} → ${change.path}` : change.path}
-        onClick={() => onOpenFile(joinDocumentPath(root, change.path))}
+        disabled={change.submodule}
+        title={change.submodule
+          ? `${change.path} · ${t("子模块目录无法作为文档打开")}`
+          : change.origPath ? `${change.origPath} → ${change.path}` : change.path}
+        onClick={() => {
+          if (!change.submodule) onOpenFile(joinDocumentPath(root, change.path));
+        }}
       >
         <Icon name={changeIcon(change)} size={13} />
         <span>{change.path}</span>
@@ -877,11 +1006,12 @@ export function GitSourcePanel({
     );
   };
 
-  if (state.loading && !state.snapshot) {
-    return <div className="git-source-panel" hidden={!active}><p className="placeholder">{t("读取 Git 状态…")}</p></div>;
-  }
+  // Keep the panel skeleton mounted through the initial load so reopening or
+  // refreshing never repaints the sidebar structure. Only the body swaps in a
+  // transient "reading" hint while the snapshot is still unavailable.
+  const initialLoading = state.loading && !state.snapshot;
 
-  if (!state.snapshot?.inRepo) {
+  if (!initialLoading && !state.snapshot?.inRepo) {
     return (
       <div className="git-source-panel" hidden={!active}>
         {state.repos.length > 0 && (
@@ -903,19 +1033,17 @@ export function GitSourcePanel({
   return (
     <div className="git-source-panel" hidden={!active}>
       <div className="git-source-head">
-        <div className="git-source-repo" title={`${root} · ${state.snapshot.branch || t("无分支")}`}>
+        <div className="git-source-repo" title={`${root} · ${state.snapshot?.branch || t("无分支")}`}>
           <Icon name="folder" size={14} />
-          {state.repos.length > 0 ? (
-            <RepoTreeSelect
-              repos={state.repos}
-              value={state.selectedRepo}
-              title={repoLabel?.path ?? root}
-              disabled={busy}
-              onChange={selectRepo}
-            />
-          ) : (
-            <span>{repoLabel?.name ?? root}</span>
-          )}
+          {/* Always render the picker in its final control shape so the header
+              height stays fixed while the first snapshot is loading. */}
+          <RepoTreeSelect
+            repos={state.repos}
+            value={state.selectedRepo}
+            title={repoLabel?.path ?? root}
+            disabled={busy || initialLoading}
+            onChange={selectRepo}
+          />
         </div>
       </div>
 
@@ -933,14 +1061,15 @@ export function GitSourcePanel({
             {branchChoices.map((branch) => (
               <option key={branch} value={branch}>{branch}</option>
             ))}
+            {branchChoices.length === 0 && <option value="">{currentBranch || t("无分支")}</option>}
           </select>
         </div>
       </div>
 
       <div className="git-source-actions-row">
         <div className="git-source-counts">
-          {state.snapshot.ahead > 0 && <span className="git-source-count">↑{state.snapshot.ahead}</span>}
-          {state.snapshot.behind > 0 && <span className="git-source-count">↓{state.snapshot.behind}</span>}
+          {(state.snapshot?.ahead ?? 0) > 0 && <span className="git-source-count">↑{state.snapshot!.ahead}</span>}
+          {(state.snapshot?.behind ?? 0) > 0 && <span className="git-source-count">↓{state.snapshot!.behind}</span>}
         </div>
         <div className="git-source-actions">
           <button
@@ -963,6 +1092,22 @@ export function GitSourcePanel({
           >
             <Icon name="upload" size={14} />
           </button>
+          {tab === "history" && (
+            <>
+              <span className="toolbar-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="git-tool-button git-filter-toggle"
+                aria-expanded={filterOpen}
+                aria-label={t("打开历史提交搜索面板")}
+                title={t("打开历史提交搜索面板")}
+                onClick={() => setFilterOpen((open) => !open)}
+              >
+                <Icon name="search" size={14} />
+                {hasActiveFilter(search.filter) && <span className="git-filter-active-dot" aria-hidden="true" />}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1040,91 +1185,91 @@ export function GitSourcePanel({
             </div>
           </div>
 
-          {renderGroup("untracked", t("未跟踪"))}
-          {renderGroup("staged", t("已暂存"))}
-          {renderGroup("unstaged", t("未暂存"))}
-          {groups.untracked.length === 0 && groups.staged.length === 0 && groups.unstaged.length === 0 && (
-            <p className="placeholder git-source-clean">{t("工作区没有变更")}</p>
+          {initialLoading ? (
+            <p className="placeholder">{t("读取 Git 状态…")}</p>
+          ) : (
+            <>
+              {renderGroup("untracked", t("未跟踪"))}
+              {renderGroup("staged", t("已暂存"))}
+              {renderGroup("unstaged", t("未暂存"))}
+              {groups.untracked.length === 0 && groups.staged.length === 0 && groups.unstaged.length === 0 && (
+                <p className="placeholder git-source-clean">{t("工作区没有变更")}</p>
+              )}
+            </>
           )}
-
         </div>
       ) : (
         <div className="git-source-body">
-          <div className="git-filter-toolbar">
-            <button
-              type="button"
-              className="git-tool-button git-filter-toggle"
-              aria-expanded={filterOpen}
-              aria-label={t("搜索提交")}
-              title={t("搜索提交")}
-              onClick={() => setFilterOpen((open) => !open)}
-            >
-              <Icon name="search" size={14} />
-              <span>{t("搜索提交")}</span>
-              {hasActiveFilter(filter) && <span className="git-filter-active-dot" aria-hidden="true" />}
-            </button>
-          </div>
-          {filterOpen && (
+          {initialLoading && <p className="placeholder">{t("读取 Git 状态…")}</p>}
+          {!initialLoading && filterOpen && (
             <GitFilterBar
               filter={filter}
               onPatch={patchFilter}
-              onReset={() => setFilter(EMPTY_FILTER)}
+              onSearch={runSearch}
+              onClose={() => setFilterOpen(false)}
               disabled={busy}
             />
           )}
-          <ul className="git-source-history">
-            {state.commits.map((commit) => {
-              const isExpanded = expanded === commit.hash;
-              const detail = isExpanded ? state.details[commit.hash] : null;
-              return (
-                <li className="git-source-commit-item" key={commit.hash}>
-                  <button
-                    type="button"
-                    className={isExpanded ? "git-source-commit-row active" : "git-source-commit-row"}
-                    aria-expanded={isExpanded}
-                    title={commitTooltip(commit)}
-                    onClick={() => toggleCommit(commit.hash)}
-                  >
-                    <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={12} />
-                    <span className="git-source-hash">{commit.shortHash}</span>
-                    <span className="git-source-subject">{commit.subject || commit.shortHash}</span>
-                  </button>
-                  {isExpanded && detail && (
-                    <div className="git-source-commit-expand">
-                      {detail.files.length === 0 && (
-                        <p className="placeholder">{t("没有变更文件")}</p>
-                      )}
-                      {detail && detail.files.length > 0 && (
-                        <ul className="git-source-detail-files">
-                          {detail.files.map((file, index) => {
-                            const status = detail.fileChanges?.[index]?.status ?? "";
-                            return (
-                              <li key={`${status}:${file}`}>
-                                <button
-                                  type="button"
-                                  className={`git-source-detail-file git-file-${status.toLowerCase() || "modified"}`}
-                                  title={`${t("文件状态")}: ${status || "M"} · ${file}`}
-                                  onClick={() => onOpenFile(joinDocumentPath(root, file))}
-                                >
-                                  <Icon name={commitFileIcon(status)} size={12} />
-                                  <span>{file}</span>
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-            {state.commits.length === 0 && <p className="placeholder">{t("无提交")}</p>}
-          </ul>
+          {!initialLoading && (
+            <ul className="git-source-history">
+              {state.commits.map((commit) => {
+                const isExpanded = expanded === commit.hash;
+                const detail = isExpanded ? state.details[commit.hash] : null;
+                return (
+                  <li className="git-source-commit-item" key={commit.hash}>
+                    <button
+                      type="button"
+                      className={isExpanded ? "git-source-commit-row active" : "git-source-commit-row"}
+                      aria-expanded={isExpanded}
+                      title={commitTooltip(commit)}
+                      onClick={() => toggleCommit(commit.hash)}
+                    >
+                      <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={12} />
+                      <span className="git-source-hash">{commit.shortHash}</span>
+                      <span className="git-source-subject">{commit.subject || commit.shortHash}</span>
+                    </button>
+                    {isExpanded && detail && (
+                      <div className="git-source-commit-expand">
+                        {detail.files.length === 0 && (
+                          <p className="placeholder">{t("没有变更文件")}</p>
+                        )}
+                        {detail && detail.files.length > 0 && (
+                          <ul className="git-source-detail-files">
+                            {detail.files.map((file, index) => {
+                              const status = detail.fileChanges?.[index]?.status ?? "";
+                              const filePath = joinDocumentPath(root, file);
+                              const blocked = isSubmoduleDir(filePath);
+                              return (
+                                <li key={`${status}:${file}`}>
+                                  <button
+                                    type="button"
+                                    className={`git-source-detail-file git-file-${status.toLowerCase() || "modified"}`}
+                                    disabled={blocked}
+                                    title={blocked
+                                      ? `${file} · ${t("子模块目录无法作为文档打开")}`
+                                      : `${t("文件状态")}: ${status || "M"} · ${file}`}
+                                    onClick={() => onOpenFile(filePath)}
+                                  >
+                                      <Icon name={commitFileIcon(status)} size={12} />
+                                      <span>{file}</span>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+              {state.commits.length === 0 && <p className="placeholder">{t("无提交")}</p>}
+            </ul>
+          )}
         </div>
       )}
 
-      {tab === "history" && (
+      {tab === "history" && !initialLoading && (
         <div className="git-source-pager">
           <button
             type="button"

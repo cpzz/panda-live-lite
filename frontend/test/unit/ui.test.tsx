@@ -733,6 +733,7 @@ describe("Lite viewer UI", () => {
         ),
       },
     } as unknown as PandaBridge;
+    const onOpenSearch = vi.fn();
     const element = mount(
       <FileTree
         bridge={bridge}
@@ -747,6 +748,7 @@ describe("Lite viewer UI", () => {
         onReorderRoots={() => {}}
         refreshToken={0}
         renamedNode={null}
+        onOpenSearch={onOpenSearch}
       />,
     );
     await act(async () => {
@@ -756,9 +758,12 @@ describe("Lite viewer UI", () => {
     const toolbarLabels = [...element.querySelectorAll(".workspace-toolbar button")].map((button) =>
       button.getAttribute("aria-label"),
     );
-    expect(toolbarLabels).toEqual(["新建文档", "打开文件", "添加文件夹"]);
+    expect(toolbarLabels).toEqual(["新建文档", "打开文件", "添加文件夹", "工作区搜索"]);
     const addFolderButton = element.querySelector(".workspace-toolbar button[aria-label='添加文件夹']");
     expect(addFolderButton?.getAttribute("title")).toBe("添加文件夹");
+    expect(element.querySelectorAll(".workspace-toolbar .toolbar-divider")).toHaveLength(1);
+    clickButton(element, "工作区搜索");
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
     expect(element.querySelector(".folder-select")?.querySelectorAll("option")).toHaveLength(3);
     expect(
       [...element.querySelectorAll(".tree-row")].some(

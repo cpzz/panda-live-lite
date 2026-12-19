@@ -78,7 +78,13 @@ async function flush(): Promise<void> {
   });
 }
 
-function mount(bridge: PandaBridge, active = true, refreshToken = 0, pageSize = 50): void {
+function mount(
+  bridge: PandaBridge,
+  active = true,
+  refreshToken = 0,
+  pageSize = 50,
+  onOpenFile = vi.fn(),
+): void {
   act(() => {
     root.render(
       <GitSourcePanel
@@ -88,7 +94,7 @@ function mount(bridge: PandaBridge, active = true, refreshToken = 0, pageSize = 
         refreshToken={refreshToken}
         historyPageSize={pageSize}
         active={active}
-        onOpenFile={vi.fn()}
+        onOpenFile={onOpenFile}
         onNotice={vi.fn()}
       />,
     );
@@ -148,12 +154,13 @@ describe("GitSourcePanel", () => {
     mount(bridge);
     await flush();
     const textarea = host.querySelector<HTMLTextAreaElement>(".git-source-message")!;
+    const commitButton = host.querySelector<HTMLButtonElement>(".git-source-commit-actions .dialog-button")!;
+    expect(commitButton.disabled).toBe(true);
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
     await act(async () => {
       setter?.call(textarea, "commit message");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const commitButton = host.querySelector<HTMLButtonElement>(".git-source-commit-actions .dialog-button")!;
     expect(commitButton.disabled).toBe(false);
     await act(async () => {
       commitButton.click();
@@ -296,6 +303,44 @@ describe("GitSourcePanel", () => {
     expect(host.querySelector(".git-source-detail-file.git-file-d")).not.toBeNull();
   });
 
+  it("does not open submodule directories from commit details", async () => {
+    const onOpenFile = vi.fn();
+    const bridge = makeBridge({
+      repos: vi.fn(async () => [
+        { path: "/repo", name: "repo", submodule: false },
+        { path: "/repo/sub", name: "sub", submodule: true, parent: "/repo" },
+      ]),
+      log: vi.fn(async () => [
+        { hash: "aaa1111", shortHash: "aaa1111", subject: "first", author: "A", date: "2026-01-01" },
+      ]),
+      commitDetail: vi.fn(async () => ({
+        hash: "aaa1111", shortHash: "aaa1111", subject: "first",
+        author: "A", date: "2026-01-01", body: "", rawMessage: "first",
+        files: ["sub", "note.md"],
+        fileChanges: [
+          { path: "sub", status: "M" },
+          { path: "note.md", status: "M" },
+        ],
+      })),
+    });
+    mount(bridge, true, 0, 50, onOpenFile);
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-source-history button")!.click());
+    await flush();
+
+    const files = host.querySelectorAll<HTMLButtonElement>(".git-source-detail-file");
+    expect(files).toHaveLength(2);
+    expect(files[0].disabled).toBe(true);
+    expect(files[1].disabled).toBe(false);
+    await act(async () => files[0].click());
+    expect(onOpenFile).not.toHaveBeenCalled();
+    await act(async () => files[1].click());
+    expect(onOpenFile).toHaveBeenCalledWith("/repo/note.md");
+  });
+
   it("does not expose remote management controls", async () => {
     mount(makeBridge());
     await flush();
@@ -417,6 +462,11 @@ describe("GitSourcePanel", () => {
     expect(host.querySelector(".git-filter-bar")).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
     expect(host.querySelector(".git-filter-bar")).not.toBeNull();
+    const head = host.querySelector(".git-filter-head")!;
+    expect(head.textContent).toContain("历史提交搜索");
+    expect(head.querySelector(".git-filter-search")).not.toBeNull();
+    expect(head.querySelector(".toolbar-divider")).not.toBeNull();
+    expect(buttonsByLabel("关闭历史提交搜索面板")).toHaveLength(1);
   });
 
   it("filters history by an independently enabled author criterion", async () => {
@@ -441,7 +491,10 @@ describe("GitSourcePanel", () => {
     });
     await act(async () => checkbox.click());
     await flush();
+    expect(logFiltered).not.toHaveBeenCalled();
 
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-search")!.click());
+    await flush();
     expect(logFiltered).toHaveBeenCalled();
     const filter = (logFiltered.mock.calls as unknown[][]).at(-1)?.[3] as {
       authorOn: boolean; author: string; messageOn: boolean;
@@ -451,7 +504,45 @@ describe("GitSourcePanel", () => {
     expect(filter.messageOn).toBe(false);
   });
 
-  it("falls back to plain log when filters are cleared", async () => {
+  it("composes date and time inputs into a git date criterion", async () => {
+    const logFiltered = vi.fn(async () => []);
+    mount(makeBridge({ logFiltered }));
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+
+    const sinceRow = host.querySelectorAll<HTMLElement>(".git-filter-row")[2]!;
+    const checkbox = sinceRow.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+    const dateInput = sinceRow.querySelector<HTMLInputElement>("input[type='date']")!;
+    const timeInput = sinceRow.querySelector<HTMLInputElement>("input[type='time']")!;
+    expect(dateInput).not.toBeNull();
+    expect(timeInput).not.toBeNull();
+    expect(timeInput.disabled).toBe(true);
+    await act(async () => checkbox.click());
+    expect(timeInput.disabled).toBe(true);
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const setInput = (input: HTMLInputElement, value: string): void => {
+      setter?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    await act(async () => setInput(dateInput, "2024-01-02"));
+    expect(timeInput.disabled).toBe(false);
+    await act(async () => setInput(timeInput, "08:30"));
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-search")!.click());
+    await flush();
+
+    expect(logFiltered).toHaveBeenCalled();
+    const filter = (logFiltered.mock.calls as unknown[][]).at(-1)?.[3] as {
+      since: string; sinceOn: boolean;
+    };
+    expect(filter.sinceOn).toBe(true);
+    expect(filter.since).toBe("2024-01-02 08:30:00");
+  });
+
+  it("falls back to plain log when a filter input is cleared", async () => {
     const logFiltered = vi.fn(async () => []);
     const log = vi.fn(async () => []);
     const bridge = makeBridge({ log, logFiltered });
@@ -472,15 +563,108 @@ describe("GitSourcePanel", () => {
     });
     await act(async () => checkbox.click());
     await flush();
-    expect(logFiltered).toHaveBeenCalled();
+    expect(logFiltered).not.toHaveBeenCalled();
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-search")!.click());
+    await flush();
+    expect(logFiltered).toHaveBeenCalledTimes(1);
 
-    const clear = buttonsByLabel("清除搜索条件")[0]!;
+    const logCallsBeforeClear = log.mock.calls.length;
+    const clear = authorRow.querySelector<HTMLButtonElement>(".git-filter-clear")!;
+    expect(clear).not.toBeNull();
     await act(async () => clear.click());
     await flush();
-    expect(log).toHaveBeenCalled();
-    const lastFiltered = logFiltered.mock.calls.length;
+    expect(input.value).toBe("");
+    expect(logFiltered).toHaveBeenCalledTimes(1);
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-search")!.click());
+    await flush();
+    expect(log.mock.calls.length).toBeGreaterThan(logCallsBeforeClear);
+    expect(logFiltered).toHaveBeenCalledTimes(1);
+
     await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
     await flush();
-    expect(logFiltered.mock.calls.length).toBe(lastFiltered);
+    expect(logFiltered).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the search toggle only on the history tab, after push and separated by a divider", async () => {
+    mount(makeBridge());
+    await flush();
+    const actions = host.querySelector(".git-source-actions")!;
+    expect(actions.querySelector(".git-filter-toggle")).toBeNull();
+    expect(actions.querySelector(".toolbar-divider")).toBeNull();
+
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    const labels = [...actions.querySelectorAll<HTMLButtonElement>("button")]
+      .map((button) => button.getAttribute("aria-label"));
+    expect(labels).toEqual(["拉取", "推送", "打开历史提交搜索面板"]);
+    const toggle = actions.querySelector<HTMLButtonElement>(".git-filter-toggle")!;
+    expect(toggle.textContent).toBe("");
+    expect(actions.querySelector(".toolbar-divider")).not.toBeNull();
+  });
+
+  it("closes the search panel with the close button and with Escape", async () => {
+    mount(makeBridge());
+    await flush();
+    const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
+      .find((button) => button.textContent === "历史")!;
+    await act(async () => historyTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+    expect(host.querySelector(".git-filter-bar")).not.toBeNull();
+
+    const close = buttonsByLabel("关闭历史提交搜索面板")[0]!;
+    await act(async () => close.click());
+    expect(host.querySelector(".git-filter-bar")).toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>(".git-filter-toggle")!.click());
+    expect(host.querySelector(".git-filter-bar")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(host.querySelector(".git-filter-bar")).toBeNull();
+  });
+
+  it("keeps the panel skeleton mounted while the first snapshot is loading", async () => {
+    let resolveSnapshot!: (value: GitSnapshot) => void;
+    const pending = new Promise<GitSnapshot>((resolve) => { resolveSnapshot = resolve; });
+    const bridge = makeBridge({ snapshot: vi.fn(async () => pending) });
+    act(() => {
+      root.render(
+        <GitSourcePanel
+          bridge={bridge}
+          path="/repo/note.md"
+          workspacePaths={["/repo"]}
+          refreshToken={0}
+          historyPageSize={50}
+          active
+          onOpenFile={vi.fn()}
+          onNotice={vi.fn()}
+        />,
+      );
+    });
+    await flush();
+    expect(host.querySelector(".git-source-head")).not.toBeNull();
+    // The controls keep their final shape while loading, so the header height
+    // does not jump once the snapshot arrives.
+    const repoTrigger = host.querySelector(".git-source-head .git-source-repo-trigger");
+    expect(repoTrigger).not.toBeNull();
+    expect(repoTrigger?.hasAttribute("disabled")).toBe(true);
+    const branchSelect = host.querySelector<HTMLSelectElement>(".git-source-branch-row .git-source-select")!;
+    expect(branchSelect.options).toHaveLength(1);
+    expect(host.querySelector(".git-source-actions-row")).not.toBeNull();
+    expect(host.querySelector(".git-source-tabs")).not.toBeNull();
+    expect(host.querySelector(".git-source-body .placeholder")?.textContent).toContain("读取 Git 状态");
+    expect(host.querySelector(".git-source-commit")?.nextElementSibling?.textContent).toContain("读取 Git 状态");
+    expect(host.querySelector(".git-source-message")).not.toBeNull();
+    const commitButton = host.querySelector<HTMLButtonElement>(".git-source-commit-actions .dialog-button")!;
+    expect(commitButton.textContent).toBe("提交");
+    expect(commitButton.disabled).toBe(true);
+
+    await act(async () => { resolveSnapshot(snapshot()); });
+    await flush();
+    expect(host.querySelector(".git-source-body")?.textContent).not.toContain("读取 Git 状态");
+    expect(host.querySelector(".git-source-message")).not.toBeNull();
+    expect(host.querySelector(".git-source-head .git-source-repo-trigger")).toBe(repoTrigger);
+    expect(host.querySelector(".git-source-branch-row .git-source-select")).toBe(branchSelect);
   });
 });

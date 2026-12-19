@@ -42,6 +42,8 @@ interface FileTreeProps {
   onActivateDocument?(path: string): void;
   /** Rename an in-memory untitled document without touching the disk. */
   onRenameUntitled?(path: string, newName: string): void;
+  /** Open the standalone workspace search dialog. */
+  onOpenSearch?(): void;
 }
 
 function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
@@ -250,6 +252,7 @@ export function FileTree({
   documents = [],
   onActivateDocument,
   onRenameUntitled,
+  onOpenSearch,
 }: FileTreeProps) {
   const [children, setChildren] = useState<Map<string, DirectoryEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -756,6 +759,16 @@ export function FileTree({
             onClick={onAddRoot}
           >
             <Icon name="folder-open" size={16} />
+          </button>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="icon-button toolbar-icon"
+            aria-label={t("工作区搜索")}
+            title={t("工作区搜索")}
+            onClick={onOpenSearch}
+          >
+            <Icon name="search" size={16} />
           </button>
         </div>
       </div>

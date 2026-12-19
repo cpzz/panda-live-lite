@@ -113,37 +113,24 @@ export function Sidebar({
         </button>
       </div>
       {tab === "files" && !hidden ? (
-        <>
-          <div className="sidebar-files-toolbar">
-            <button
-              type="button"
-              className="git-tool-button"
-              aria-label={t("工作区搜索")}
-              title={t("工作区搜索")}
-              onClick={onOpenSearch}
-            >
-              <Icon name="search" size={13} />
-              <span>{t("工作区搜索")}</span>
-            </button>
-          </div>
-          <FileTree
-            bridge={bridge}
-            rootPaths={rootPaths}
-            activePath={activePath}
-            onOpenFile={onOpenFile}
-            onOpenFileDialog={onOpenFileDialog}
-            onNewDocument={onNewDocument}
-            onAddRoot={onAddRoot}
-            onRename={onRename}
-            onRemoveRoot={onRemoveRoot}
-            onReorderRoots={onReorderRoots}
-            refreshToken={refreshToken}
-            renamedNode={renamedNode}
-            documents={documents}
-            onActivateDocument={onActivateDocument}
-            onRenameUntitled={onRenameUntitled}
-          />
-        </>
+        <FileTree
+          bridge={bridge}
+          rootPaths={rootPaths}
+          activePath={activePath}
+          onOpenFile={onOpenFile}
+          onOpenFileDialog={onOpenFileDialog}
+          onNewDocument={onNewDocument}
+          onAddRoot={onAddRoot}
+          onRename={onRename}
+          onRemoveRoot={onRemoveRoot}
+          onReorderRoots={onReorderRoots}
+          refreshToken={refreshToken}
+          renamedNode={renamedNode}
+          documents={documents}
+          onActivateDocument={onActivateDocument}
+          onRenameUntitled={onRenameUntitled}
+          onOpenSearch={onOpenSearch}
+        />
       ) : tab === "outline" && !hidden ? (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />
       ) : null}
