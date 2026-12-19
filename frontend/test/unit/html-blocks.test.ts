@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MSG_HTML_HEIGHT,
+  MSG_HTML_NAVIGATE,
+  MSG_HTML_READY,
+  MSG_HTML_THEME,
+} from "../../src/shared/html-preview-protocol";
+
+const mocks = vi.hoisted(() => ({
+  openSession: vi.fn(async (_path: string, _content: string) => ({
+    id: "block-session-1",
+    url: "http://127.0.0.1:4321/note.html",
+  })),
+  closeSession: vi.fn(async (_id: string) => undefined),
+  openExternal: vi.fn(async (_url: string) => undefined),
+}));
+
+type MockPanda = {
+  html: { openSession: typeof mocks.openSession; closeSession: typeof mocks.closeSession };
+  shell: { openExternal: typeof mocks.openExternal };
+};
+
+let mountHtmlBlocks: typeof import("../../src/render/markdown/html-blocks").mountHtmlBlocks;
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  (globalThis as unknown as { panda: MockPanda }).panda = {
+    html: { openSession: mocks.openSession, closeSession: mocks.closeSession },
+    shell: { openExternal: mocks.openExternal },
+  };
+  ({ mountHtmlBlocks } = await import("../../src/render/markdown/html-blocks"));
+});
+
+afterEach(() => {
+  delete (globalThis as unknown as { panda?: MockPanda }).panda;
+});
+
+function htmlBlock(code: string): string {
+  return `<pre><code class="language-html">${code}</code></pre>`;
+}
+
+async function flush(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function message(type: string, extra: Record<string, unknown>, frame: HTMLIFrameElement): MessageEvent {
+  const event = new MessageEvent("message", { data: { type, ...extra } });
+  Object.defineProperty(event, "source", { value: frame.contentWindow });
+  return event;
+}
+
+describe("Markdown embedded html blocks", () => {
+  it("replaces html fences with sandboxed preview iframes and closes sessions on dispose", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<p>before</p>${htmlBlock("&lt;style&gt;p{color:red}&lt;/style&gt;")}<pre><code class="language-js">let x = 1;</code></pre>`;
+
+    const dispose = mountHtmlBlocks(host, "C:\\docs\\note.md", () => "light", () => false);
+
+    // The code block is replaced synchronously; other fences stay untouched.
+    expect(host.querySelector("code.language-html")).toBeNull();
+    expect(host.querySelector("code.language-js")).not.toBeNull();
+    expect(host.querySelectorAll(".html-block")).toHaveLength(1);
+
+    await flush();
+
+    expect(mocks.openSession).toHaveBeenCalledWith(
+      "C:\\docs\\note.html",
+      expect.stringContaining("<style>p{color:red}</style>"),
+    );
+    const frame = host.querySelector<HTMLIFrameElement>(".html-block-frame");
+    expect(frame).not.toBeNull();
+    expect(frame!.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-forms");
+    expect(frame!.src).toBe("http://127.0.0.1:4321/note.html");
+
+    dispose();
+    dispose(); // idempotent
+    expect(mocks.closeSession).toHaveBeenCalledWith("block-session-1");
+    expect(mocks.closeSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("fits iframe height and forwards theme and external navigation", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;p&gt;hi&lt;/p&gt;");
+    document.body.append(host);
+    const dispose = mountHtmlBlocks(host, null, () => "dark", () => false);
+    await flush();
+
+    const frame = host.querySelector<HTMLIFrameElement>(".html-block-frame")!;
+    const postMessage = vi.spyOn(frame.contentWindow!, "postMessage");
+
+    window.dispatchEvent(message(MSG_HTML_HEIGHT, { height: 240 }, frame));
+    expect(frame.style.height).toBe("240px");
+
+    window.dispatchEvent(message(MSG_HTML_READY, {}, frame));
+    expect(postMessage).toHaveBeenCalledWith({ type: MSG_HTML_THEME, theme: "dark" }, "*");
+
+    window.dispatchEvent(message(MSG_HTML_NAVIGATE, { href: "https://example.com" }, frame));
+    expect(mocks.openExternal).toHaveBeenCalledWith("https://example.com");
+
+    dispose();
+    host.remove();
+  });
+
+  it("restores the original code block when the session cannot open", async () => {
+    mocks.openSession.mockRejectedValueOnce(new Error("session failed"));
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;script&gt;alert(1)&lt;/script&gt;");
+    const dispose = mountHtmlBlocks(host, "note.md", () => "light", () => false);
+    await flush();
+
+    expect(host.querySelector("code.language-html")?.textContent).toContain("<script>");
+    expect(host.querySelector(".html-block-frame")).toBeNull();
+    expect(mocks.closeSession).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("closes a late session when disposed during async open", async () => {
+    let resolveSession: ((value: { id: string; url: string }) => void) | null = null;
+    mocks.openSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSession = resolve;
+        }),
+    );
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;b&gt;late&lt;/b&gt;");
+    const dispose = mountHtmlBlocks(host, "note.md", () => "light", () => false);
+    expect(resolveSession).not.toBeNull();
+    dispose();
+    resolveSession!({ id: "late-session", url: "http://127.0.0.1:4322/note.html" });
+    await flush();
+
+    expect(mocks.closeSession).toHaveBeenCalledWith("late-session");
+    expect(host.querySelector(".html-block-frame")).toBeNull();
+  });
+
+  it("renders every html fence with its own session and iframe", async () => {
+    mocks.openSession
+      .mockImplementationOnce(async () => ({ id: "session-a", url: "http://127.0.0.1:4323/a.html" }))
+      .mockImplementationOnce(async () => ({ id: "session-b", url: "http://127.0.0.1:4324/b.html" }));
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;b&gt;one&lt;/b&gt;") + htmlBlock("&lt;i&gt;two&lt;/i&gt;");
+
+    const dispose = mountHtmlBlocks(host, "note.md", () => "light", () => false);
+    expect(host.querySelectorAll(".html-block")).toHaveLength(2);
+
+    await vi.waitFor(() => expect(host.querySelectorAll(".html-block-frame")).toHaveLength(2));
+    expect(mocks.openSession).toHaveBeenCalledTimes(2);
+    expect(
+      [...host.querySelectorAll<HTMLIFrameElement>(".html-block-frame")].map((frame) => frame.src),
+    ).toEqual(["http://127.0.0.1:4323/a.html", "http://127.0.0.1:4324/b.html"]);
+
+    dispose();
+    expect(mocks.closeSession).toHaveBeenCalledWith("session-a");
+    expect(mocks.closeSession).toHaveBeenCalledWith("session-b");
+  });
+});

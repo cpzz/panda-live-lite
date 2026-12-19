@@ -51,6 +51,21 @@
   margin: 0.9em 0;
 }
 
+/* Live ```html block: sandboxed iframe replaces the original code block. */
+.markdown-body .html-block {
+  margin: 0.9em 0;
+  min-height: 80px;
+}
+
+.markdown-body .html-block-frame {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
 .markdown-body ul,
 .markdown-body ol {
   padding-left: 1.5em;

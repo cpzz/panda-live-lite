@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { highlightCodeBlocks } from "../render/code-highlight";
 import { renderPreviewDiagrams } from "../render/markdown/diagram-preview";
+import { mountHtmlBlocks } from "../render/markdown/html-blocks";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import { t } from "../i18n";
 import { installBridge, type ImageFile } from "../shared/bridge";
@@ -322,8 +323,25 @@ export interface RenderedMarkdownProps {
 export function RenderedMarkdown({ html, filePath, className, onOpenLocalFile }: RenderedMarkdownProps) {
   const hostRef = useRef<HTMLElement>(null);
   const [theme, setTheme] = useState<AppTheme>(resolveTheme);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   useEffect(() => onThemeChange(setTheme), []);
+
+  // Replace ```html fences with sandboxed live previews before highlighting.
+  // Keyed on html/filePath only: a theme change keeps the same DOM (React does
+  // not rewrite innerHTML), so sessions and iframes must survive it. The iframe
+  // bridge reads the latest theme through the ref.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    const dispose = mountHtmlBlocks(host, filePath ?? null, () => themeRef.current, () => cancelled);
+    return () => {
+      cancelled = true;
+      dispose();
+    };
+  }, [html, filePath]);
 
   // Preview enhancement: render diagrams, highlight code blocks, then attach
   // copy buttons. Diagram ids derive from the HTML so theme changes re-render

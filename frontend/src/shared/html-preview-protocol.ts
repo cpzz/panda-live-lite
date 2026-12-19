@@ -8,6 +8,8 @@ export const MSG_HTML_FIT_RESULT = "panda-lite:html-preview:fit-width-result";
 export const MSG_HTML_NAVIGATE = "panda-lite:html-preview:navigate";
 /** Parent to iframe: app theme so documents with data-theme styles can follow. */
 export const MSG_HTML_THEME = "panda-lite:html-preview:theme";
+/** Embedded html fence: iframe reports its content height so the host can fit it. */
+export const MSG_HTML_HEIGHT = "panda-lite:html-preview:height";
 
 /** Gesture actions emitted by the injected iframe script. */
 export type HtmlZoomGesture = "in" | "out" | "reset";
