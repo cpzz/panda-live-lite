@@ -262,7 +262,7 @@ export function PreviewPane({
     );
     const target = headings[index];
     if (!target) return;
-    target.scrollIntoView({ block: "start", behavior: "smooth" });
+    target.scrollIntoView({ block: "start", behavior: "auto" });
     target.classList.add("anchor-target");
     window.setTimeout(() => target.classList.remove("anchor-target"), 900);
   };

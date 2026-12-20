@@ -31,7 +31,7 @@ function hashText(value: string): string {
 function scrollToAnchor(host: HTMLElement, hash: string): boolean {
   const raw = hash.replace(/^#/, "");
   if (!raw) {
-    host.scrollIntoView({ block: "start", behavior: "smooth" });
+    host.scrollIntoView({ block: "start", behavior: "auto" });
     return true;
   }
   let id = raw;
@@ -44,7 +44,7 @@ function scrollToAnchor(host: HTMLElement, hash: string): boolean {
     [...host.querySelectorAll<HTMLElement>("[id]")].find((element) => element.id === id) ??
     globalThis.document.getElementById(id);
   if (!target) return false;
-  target.scrollIntoView({ block: "start", behavior: "smooth" });
+  target.scrollIntoView({ block: "start", behavior: "auto" });
   target.classList.add("anchor-target");
   window.setTimeout(() => target.classList.remove("anchor-target"), 900);
   return true;

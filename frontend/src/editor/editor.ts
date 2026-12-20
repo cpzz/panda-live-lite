@@ -810,7 +810,7 @@ export class PandaEditor {
     if (target === null) return false;
     const dom = this.view.nodeDOM(target);
     if (!(dom instanceof HTMLElement)) return false;
-    dom.scrollIntoView({ block: "center", behavior: "smooth" });
+    dom.scrollIntoView({ block: "center", behavior: "auto" });
     // 高亮用 Decoration，直接改节点 class 会被 ProseMirror 的 DOM 观察还原。
     this.view.dispatch(this.view.state.tr.setMeta(anchorHighlightKey, target));
     if (this.anchorHighlightTimer !== null) window.clearTimeout(this.anchorHighlightTimer);
@@ -849,7 +849,7 @@ export class PandaEditor {
     const element = dom.node.nodeType === 1 ? (dom.node as HTMLElement) : dom.node.parentElement;
     if (!element) return;
     if (ratio === undefined) {
-      element.scrollIntoView({ block: "center", behavior: "smooth" });
+      element.scrollIntoView({ block: "center", behavior: "auto" });
     } else {
       scrollElementToRatio(element, ratio);
     }

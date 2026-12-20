@@ -133,7 +133,7 @@ export function WysiwygPane({
       if (id) {
         editorRef.current?.scrollToAnchorId(id);
       } else {
-        host.scrollTo({ top: 0, behavior: "smooth" });
+        host.scrollTo({ top: 0, behavior: "auto" });
       }
     };
     host.addEventListener("click", onClick);

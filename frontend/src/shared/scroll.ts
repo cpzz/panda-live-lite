@@ -17,14 +17,14 @@ export function scrollElementToRatio(element: HTMLElement, ratio = 1 / 3): void 
     container = container.parentElement;
   }
   if (!container) {
-    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    element.scrollIntoView({ block: "center", behavior: "auto" });
     return;
   }
   const rect = container.getBoundingClientRect();
   const target = element.getBoundingClientRect();
   container.scrollTo({
     top: ratioScrollTop(container.scrollTop, target.top - rect.top, rect.height, ratio),
-    behavior: "smooth",
+    behavior: "auto",
   });
 }
 
