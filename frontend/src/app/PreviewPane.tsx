@@ -4,7 +4,13 @@ import { t } from "../i18n";
 import { renderStandalonePreview } from "../render/standalone-preview";
 import { createTexRenderOptions } from "../render/tex/resources";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
+import {
+  pruneDocumentScrolls,
+  readDocumentScroll,
+  rememberDocumentScroll,
+} from "../shared/document-scroll";
 import type { PreviewTarget } from "../shared/preview-kind";
+import { isEchoScroll } from "../shared/scroll";
 import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
 import type { RecentEntry } from "../shared/session";
 import { HtmlPreviewPane } from "./HtmlPreviewPane";
@@ -77,10 +83,12 @@ export function PreviewPane({
   const pageZoomRef = useRef(pageZoom);
   pageZoomRef.current = pageZoom;
   const handledFindRef = useRef(0);
-  const scrollPositionsRef = useRef(new Map<string, number>());
-  const lastPathRef = useRef(activePath);
-  const lastHtmlRef = useRef(html);
-  const htmlPathRef = useRef("");
+  const activePathRef = useRef(activePath);
+  const previousPathRef = useRef(activePath);
+  const renderedPathRef = useRef("");
+  const restorePendingRef = useRef(false);
+  const restoreEchoRef = useRef<{ top: number; until: number } | undefined>(undefined);
+  activePathRef.current = activePath;
 
   useEffect(() => onThemeChange(setTheme), []);
   // Markdown enhances diagrams in-place on theme change; standalone diagrams
@@ -101,7 +109,7 @@ export function PreviewPane({
 
   useEffect(() => {
     if (!content) {
-      htmlPathRef.current = activePath;
+      renderedPathRef.current = activePath;
       setHtml("");
       setRendering(false);
       setRenderError("");
@@ -129,7 +137,7 @@ export function PreviewPane({
     void render()
       .then((output) => {
         if (cancelled) return;
-        htmlPathRef.current = activePath;
+        renderedPathRef.current = activePath;
         setHtml(output);
         setRendering(false);
         setRenderError("");
@@ -219,34 +227,31 @@ export function PreviewPane({
     return () => scroller.removeEventListener("wheel", onWheel);
   }, [zoomActive, pageZoomActive, isHtml]);
 
-  // Preview panes share one scroller. Remember each tab's offset so switching
-  // back restores it; a file with no stored offset (first open) starts at 0.
+  // Restore before paint. The scroller stays hidden while an async render is
+  // pending, so a tab never shows its first screen and then jumps downward.
+  const contentReady =
+    !activePath || !content || Boolean(renderError) || renderedPathRef.current === activePath;
   useLayoutEffect(() => {
     const scroller = previewRef.current;
     if (!scroller) return;
-    const pathChanged = lastPathRef.current !== activePath;
-    const htmlChanged = lastHtmlRef.current !== html;
-    if (!pathChanged && !htmlChanged) return;
-    // While the async render is pending, html still belongs to the previous
-    // tab. Do not overwrite positions with a transient scroll offset.
-    const staleHtml = htmlPathRef.current !== lastPathRef.current;
-    if (pathChanged && lastPathRef.current && !staleHtml) {
-      scrollPositionsRef.current.set(lastPathRef.current, scroller.scrollTop);
+    const previous = previousPathRef.current;
+    if (previous !== activePath) {
+      rememberDocumentScroll("preview", previous, scroller.scrollTop);
+      restorePendingRef.current = true;
+      scroller.style.visibility = "hidden";
+      previousPathRef.current = activePath;
     }
-    lastPathRef.current = activePath;
-    lastHtmlRef.current = html;
-    const stored = scrollPositionsRef.current.get(activePath);
-    if (htmlPathRef.current === activePath || stored === undefined) {
-      scroller.scrollTop = stored ?? 0;
-    }
-  }, [activePath, html]);
+    if (!restorePendingRef.current || !contentReady) return;
+    const top = readDocumentScroll("preview", activePath) ?? 0;
+    scroller.scrollTop = top;
+    restoreEchoRef.current = { top, until: Date.now() + 150 };
+    scroller.style.visibility = "";
+    restorePendingRef.current = false;
+  }, [activePath, contentReady, html, isHtml, isImage, previewTarget?.kind]);
 
-  // A closed tab loses its saved offset, so reopening it starts from the top.
+  // Closed tabs drop every pane's saved offset, so reopening starts at the top.
   useEffect(() => {
-    const open = new Set(documents.map((document) => document.path));
-    for (const path of scrollPositionsRef.current.keys()) {
-      if (!open.has(path)) scrollPositionsRef.current.delete(path);
-    }
+    pruneDocumentScrolls(documents.map((document) => document.path));
   }, [documents]);
 
   const jumpToHeading = (index: number): void => {
@@ -298,7 +303,16 @@ export function PreviewPane({
         }
         ref={previewRef}
         onScroll={(event) => {
-          if (activePath) scrollPositionsRef.current.set(activePath, event.currentTarget.scrollTop);
+          const top = event.currentTarget.scrollTop;
+          const echo = isEchoScroll(restoreEchoRef.current, top, Date.now());
+          if (echo.echo) {
+            restoreEchoRef.current = echo.keep ? restoreEchoRef.current : undefined;
+            return;
+          }
+          restoreEchoRef.current = undefined;
+          if (restorePendingRef.current) return;
+          const path = activePathRef.current;
+          if (path) rememberDocumentScroll("preview", path, top);
         }}
       >
         {activePath ? (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EditorState } from "prosemirror-state";
 import "../styles/markdown.css";
 import "../styles/editor.css";
@@ -6,7 +6,12 @@ import { PandaEditor } from "../editor/editor";
 import type { PMJson } from "../editor/schema";
 import { parseMarkdown } from "../formats/markdown/parse";
 import { serializeMarkdown } from "../formats/markdown/serialize";
+import {
+  readDocumentScroll,
+  rememberDocumentScroll,
+} from "../shared/document-scroll";
 import { describeError } from "../shared/errors";
+import { isEchoScroll } from "../shared/scroll";
 import type { PandaBridge } from "../shared/bridge";
 import { isUntitledPath } from "../shared/untitled";
 import { resolveRelativePath } from "../utils/paths";
@@ -61,10 +66,13 @@ export function WysiwygPane({
   const savedRef = useRef(new Map<string, SavedWysiwygState>());
   const lastRef = useRef<{
     id: string;
+    path: string;
     revision: number;
     readOnly: boolean;
     hidden: boolean;
   } | null>(null);
+  const restorePendingRef = useRef(false);
+  const restoreEchoRef = useRef<{ top: number; until: number } | undefined>(undefined);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const noticeRef = useRef(onNotice);
@@ -81,6 +89,25 @@ export function WysiwygPane({
       editorRef.current?.destroy();
       editorRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const onScroll = (): void => {
+      const top = host.scrollTop;
+      const echo = isEchoScroll(restoreEchoRef.current, top, Date.now());
+      if (echo.echo) {
+        restoreEchoRef.current = echo.keep ? restoreEchoRef.current : undefined;
+        return;
+      }
+      restoreEchoRef.current = undefined;
+      if (restorePendingRef.current) return;
+      const path = documentRef.current.path;
+      if (path) rememberDocumentScroll("wysiwyg", path, top);
+    };
+    host.addEventListener("scroll", onScroll, { passive: true });
+    return () => host.removeEventListener("scroll", onScroll);
   }, []);
 
   // In-page anchors: clicking a #link scrolls to the matching heading id.
@@ -113,12 +140,28 @@ export function WysiwygPane({
     return () => host.removeEventListener("click", onClick);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    if (document.format !== "markdown") return;
+    if (document.format !== "markdown") {
+      if (restorePendingRef.current) {
+        host.style.visibility = "";
+        restorePendingRef.current = false;
+      }
+      return;
+    }
 
     let editor = editorRef.current;
+    const previous = lastRef.current;
+    const pathChanged = Boolean(previous && previous.id !== document.id);
+    const becameVisible = Boolean(previous && previous.hidden && !hidden);
+    if (!hidden && (!editor || pathChanged || becameVisible)) {
+      host.style.visibility = "hidden";
+      restorePendingRef.current = true;
+    }
+    if (previous && !previous.hidden && previous.path) {
+      rememberDocumentScroll("wysiwyg", previous.path, host.scrollTop);
+    }
     if (!editor) {
       if (hidden) return;
       editor = new PandaEditor({
@@ -174,15 +217,12 @@ export function WysiwygPane({
       editorRef.current = editor;
       lastRef.current = {
         id: document.id,
+        path: document.path,
         revision: document.revision,
         readOnly: document.readOnly,
         hidden,
       };
-      return;
-    }
-
-    const previous = lastRef.current;
-    if (previous && previous.id !== document.id) {
+    } else if (previous && previous.id !== document.id) {
       savedRef.current.set(previous.id, { state: editor.state, revision: previous.revision });
       const saved = savedRef.current.get(document.id);
       if (saved && saved.revision === document.revision && !hidden) {
@@ -204,10 +244,19 @@ export function WysiwygPane({
 
     lastRef.current = {
       id: document.id,
+      path: document.path,
       revision: document.revision,
       readOnly: document.readOnly,
       hidden,
     };
+
+    if (!hidden && restorePendingRef.current) {
+      const top = readDocumentScroll("wysiwyg", document.path) ?? 0;
+      host.scrollTop = top;
+      restoreEchoRef.current = { top, until: Date.now() + 150 };
+      host.style.visibility = "";
+      restorePendingRef.current = false;
+    }
   }, [bridge, document.id, document.revision, document.readOnly, document.content, document.format, hidden]);
 
   // Toolbar host is supplied by a callback ref; move the block toolbar once mounted.

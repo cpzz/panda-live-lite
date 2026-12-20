@@ -1,5 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type { EditorState, StateEffect } from "@codemirror/state";
+import {
+  forgetDocumentScroll,
+  pruneDocumentScrolls,
+  readDocumentScroll,
+  rememberDocumentScroll,
+} from "../shared/document-scroll";
+import { isEchoScroll } from "../shared/scroll";
 import type { Settings } from "../shared/settings";
 import {
   SourceEditor,
@@ -65,6 +72,8 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
   const statesRef = useRef(new Map<string, EditorState>());
   const scrollsRef = useRef(new Map<string, StateEffect<unknown>>());
   const previousPathRef = useRef(activePath);
+  const activePathRef = useRef(activePath);
+  const restoreEchoRef = useRef<{ top: number; until: number } | undefined>(undefined);
   const reloadRefsRef = useRef(new Map<string, number>());
   const onChangeRef = useRef(onChange);
   const onSelectionRef = useRef(onSelection);
@@ -72,9 +81,10 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
 
   onChangeRef.current = onChange;
   onSelectionRef.current = onSelection;
+  activePathRef.current = activePath;
   currentRef.current = { content, language, readOnly, settings };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const initial = currentRef.current;
@@ -91,7 +101,21 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     });
     editorRef.current = editor;
     statesRef.current.set(activePath, editor.state);
+    const scroller = editor.scroller;
+    const onScroll = (): void => {
+      const top = scroller.scrollTop;
+      const echo = isEchoScroll(restoreEchoRef.current, top, Date.now());
+      if (echo.echo) {
+        restoreEchoRef.current = echo.keep ? restoreEchoRef.current : undefined;
+        return;
+      }
+      restoreEchoRef.current = undefined;
+      const path = activePathRef.current;
+      if (path) rememberDocumentScroll("source", path, top);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      scroller.removeEventListener("scroll", onScroll);
       editor.destroy();
       editorRef.current = null;
       statesRef.current.clear();
@@ -100,13 +124,14 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
     const previous = previousPathRef.current;
     if (previous && previous !== activePath && openPaths.includes(previous)) {
       statesRef.current.set(previous, editor.state);
       scrollsRef.current.set(previous, editor.captureScroll());
+      rememberDocumentScroll("source", previous, editor.scroller.scrollTop);
     }
     const stored = statesRef.current.get(activePath);
     if (stored) editor.setState(stored);
@@ -120,6 +145,14 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     // Restore the scroll captured when leaving this tab. Skipped on first open
     // (no snapshot yet), so new tabs still start at the top.
     editor.restoreScroll(scrollsRef.current.get(activePath));
+    const remembered = readDocumentScroll("source", activePath);
+    if (remembered !== undefined && Math.abs(editor.scroller.scrollTop - remembered) > 1) {
+      editor.scroller.scrollTop = remembered;
+    }
+    restoreEchoRef.current = {
+      top: editor.scroller.scrollTop,
+      until: Date.now() + 150,
+    };
     const { tabSize, insertSpaces, showLineNumbers } = currentRef.current.settings.editor;
     editor.applySettings(tabSize, insertSpaces, showLineNumbers);
     statesRef.current.set(activePath, editor.state);
@@ -142,7 +175,12 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
     statesRef.current.set(activePath, editor.state);
     // A reload replaces the document, so any captured scroll is stale.
     scrollsRef.current.delete(activePath);
+    forgetDocumentScroll("source", activePath);
   }, [reloadToken, activePath]);
+
+  useEffect(() => {
+    pruneDocumentScrolls(openPaths);
+  }, [openPaths]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -167,6 +205,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
       forget: (path) => {
         statesRef.current.delete(path);
         scrollsRef.current.delete(path);
+        forgetDocumentScroll("source", path);
       },
     }),
     [],

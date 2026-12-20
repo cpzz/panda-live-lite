@@ -155,4 +155,32 @@ describe("preview scroll positions", () => {
     await settle("B content");
     expect(scroller().scrollTop).toBe(70);
   });
+
+  it("hides the scroller until the incoming tab is ready to be positioned", async () => {
+    const resolvers = new Map<string, () => void>();
+    vi.mocked(renderMarkdownToHtml).mockImplementation(
+      (content: string) =>
+        new Promise<string>((resolve) => {
+          resolvers.set(content, () => resolve(`<p>${content}</p>`));
+        }),
+    );
+    const settle = async (content: string): Promise<void> => {
+      await act(async () => {
+        resolvers.get(content)!();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+
+    mount(<PreviewPane {...props(documents[0]!.path, "A content")} />);
+    await settle("A content");
+    expect(scroller().style.visibility).toBe("");
+
+    render(<PreviewPane {...props(documents[1]!.path, "B content")} />);
+    await flushRender();
+    expect(scroller().style.visibility).toBe("hidden");
+
+    await settle("B content");
+    expect(scroller().style.visibility).toBe("");
+  });
 });

@@ -123,4 +123,32 @@ describe("WysiwygPane", () => {
     act(() => root!.render(render("# Changed In Source\n", false)));
     expect(element.querySelector("h1")?.textContent).toBe("Changed In Source");
   });
+
+  it("restores the saved scroll offset when switching tabs", () => {
+    const render = (path: string, content: string) => (
+      <WysiwygPane
+        bridge={testBridge()}
+        document={{ ...doc, id: path, path, content }}
+        hidden={false}
+        searchRequest={null}
+        jump={null}
+        onChange={() => undefined}
+      />
+    );
+    const first = "C:/docs/wysiwyg-scroll-a.md";
+    const second = "C:/docs/wysiwyg-scroll-b.md";
+    const element = mount(render(first, "# Scroll A\n\nA content.\n"));
+    const host = element.querySelector<HTMLElement>(".wysiwyg-host")!;
+    act(() => {
+      host.scrollTop = 140;
+      host.dispatchEvent(new Event("scroll"));
+    });
+
+    act(() => root!.render(render(second, "# Scroll B\n\nB content.\n")));
+    expect(host.scrollTop).toBe(0);
+
+    act(() => root!.render(render(first, "# Scroll A\n\nA content.\n")));
+    expect(host.scrollTop).toBe(140);
+    expect(host.style.visibility).toBe("");
+  });
 });
