@@ -14,6 +14,7 @@ import {
   VIEWER_ZOOM_MIN as ZOOM_MIN,
   VIEWER_ZOOM_STEP as ZOOM_STEP,
   clampViewerZoom,
+  resolveInitialZoom,
   type ViewerZoomMode as ZoomMode,
 } from "../shared/viewer-zoom";
 import { Icon } from "./icons";
@@ -57,6 +58,7 @@ export function ViewerDialog({ svg, imageSrc, imageAlt, title, onClose }: Viewer
   const [dragging, setDragging] = useState(false);
   const [maximized, setMaximized] = useState(true);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; baseX: number; baseY: number } | null>(null);
+  const initialFitDoneRef = useRef(false);
   const contentKey = imageSrc ?? svg ?? "";
   const natural = useMemo(
     () => (imageSrc ? imageNaturalWidth : svgNaturalWidth(svg ?? "")),
@@ -156,6 +158,24 @@ export function ViewerDialog({ svg, imageSrc, imageAlt, title, onClose }: Viewer
   useEffect(() => {
     dialogRef.current?.focus();
   }, []);
+
+  // On open, fit the content into the viewport when its natural width is
+  // larger, i.e. min(natural width, viewport width). Images report their
+  // natural width on load, so this runs once that value becomes available.
+  // The "default" button still restores full natural size on demand.
+  useEffect(() => {
+    if (initialFitDoneRef.current || !(natural > 0)) return;
+    const viewport = bodyRef.current;
+    if (!viewport) return;
+    const style = getComputedStyle(viewport);
+    const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+    const available = viewport.clientWidth - padding;
+    if (!(available > 0)) return;
+    initialFitDoneRef.current = true;
+    const initial = resolveInitialZoom(natural, available);
+    setZoom(initial.zoom);
+    setMode(initial.mode);
+  }, [natural]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;

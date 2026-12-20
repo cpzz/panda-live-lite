@@ -283,17 +283,18 @@
   font-weight: 600;
 }
 
-/* 图片放大入口与图表块统一为悬停按钮：包裹层承担宽度约束与按钮定位上下文。 */
+/* 图片放大入口与图表块统一为悬停按钮：包裹层承担宽度约束与按钮定位上下文。
+   内容按固有宽度显示，最多缩放到页面宽度，即 min(固有宽度, 页面宽度)。 */
 .markdown-body .image-viewer-host {
   position: relative;
   display: inline-block;
-  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  max-width: 100%;
   vertical-align: bottom;
 }
 
 .markdown-body img {
   width: auto;
-  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  max-width: 100%;
   height: auto;
   border-radius: 6px;
 }
@@ -1026,9 +1027,8 @@
   padding: 4px 20px 20px;
 }
 
-/* 内嵌 PlantUML/Mermaid 渲染 SVG 与内嵌图片共用「Markdown 图片最大宽度」：
-   按百分比封顶内容区宽度，小图保持自然尺寸；与「图表适配宽度」设置无关。
-   背景块跟随图表自然宽度（max-content 收缩包裹），不撑满内容区。 */
+/* 内嵌 PlantUML/Mermaid 渲染 SVG 与内嵌图片一致：按固有宽度显示，最多缩放到
+   页面宽度，即 min(固有宽度, 页面宽度)；背景块跟随图表自然宽度收缩包裹。 */
 .preview-pane {
   container-type: inline-size;
 }
@@ -1036,7 +1036,7 @@
 .markdown-body .preview-diagram.diagram-svg-preview {
   box-sizing: border-box;
   width: max-content;
-  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  max-width: 100%;
   margin: 0.9em 0;
 }
 
