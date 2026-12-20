@@ -50,6 +50,27 @@ export function ratioMargin(height: number, ratio = 1 / 3): number {
   return Math.min(Math.max(0, height * ratio), Math.max(0, height - 1));
 }
 
+/**
+ * True when a target box already intersects the viewport, leaving `edgeRatio`
+ * of the viewport free at both ends. Using intersection rather than the top
+ * edge keeps a tall element that covers the viewport counted as visible.
+ * Mode switches use this to skip repositioning an already-visible target,
+ * which avoids a visible jump.
+ */
+export function isBoxVisible(
+  offset: number,
+  height: number,
+  scrollTop: number,
+  viewportHeight: number,
+  edgeRatio = 0.1,
+): boolean {
+  if (viewportHeight <= 0) return false;
+  const margin = viewportHeight * Math.min(0.49, Math.max(0, edgeRatio));
+  const top = offset - scrollTop;
+  const bottom = top + height;
+  return top < viewportHeight - margin && bottom > margin;
+}
+
 /** 当前滚动位置在可滚动范围中的比例；内容未溢出时返回 null。 */
 export function elementScrollRatio(element: HTMLElement): number | null {
   const max = element.scrollHeight - element.clientHeight;
@@ -143,6 +164,26 @@ export function nearestAnchorForViewportTop(
     }
   }
   return best;
+}
+
+/**
+ * Decide whether a scroll event is the echo of a programmatic scrollTop write.
+ *
+ * A single write can emit several scroll events, so the pending entry is kept
+ * for the whole window: any position close to the written target is echo. A
+ * real user scroll moves away from the target and expires the entry.
+ */
+export function isEchoScroll(
+  pending: { top: number; until: number } | undefined,
+  currentTop: number,
+  now: number,
+  tolerance = 2,
+): { echo: boolean; keep: boolean } {
+  if (!pending) return { echo: false, keep: false };
+  if (now > pending.until || Math.abs(currentTop - pending.top) > tolerance) {
+    return { echo: false, keep: false };
+  }
+  return { echo: true, keep: true };
 }
 
 /**

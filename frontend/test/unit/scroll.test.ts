@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   elementScrollRatio,
+  isBoxVisible,
+  isEchoScroll,
   monotonicAnchorIndices,
   nearestAnchorForLine,
   nearestAnchorForViewportTop,
@@ -54,5 +56,54 @@ describe("split-view scroll helpers", () => {
       { start: 2, end: 2, top: 10, bottom: 30 },
     ];
     expect(monotonicAnchorIndices(noisy)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("target box visibility", () => {
+  // 400px viewport, 10% edge margin => visible band (40, 360).
+  const viewport = 400;
+
+  it("treats a box fully inside the viewport as visible", () => {
+    expect(isBoxVisible(120, 30, 0, viewport)).toBe(true);
+  });
+
+  it("treats a box below or above the viewport as not visible", () => {
+    expect(isBoxVisible(420, 30, 0, viewport)).toBe(false);
+    expect(isBoxVisible(100, 30, 200, viewport)).toBe(false);
+  });
+
+  it("counts a tall box covering the viewport as visible", () => {
+    expect(isBoxVisible(0, 1000, 0, viewport)).toBe(true);
+  });
+
+  it("ignores a box touching only the edge margin", () => {
+    expect(isBoxVisible(10, 20, 0, viewport)).toBe(false);
+    expect(isBoxVisible(370, 20, 0, viewport)).toBe(false);
+  });
+
+  it("returns false for a zero-height viewport", () => {
+    expect(isBoxVisible(0, 30, 0, 0)).toBe(false);
+  });
+});
+
+describe("split-view echo suppression", () => {
+  const pending = { top: 300, until: 1000 };
+
+  it("keeps echoing every event near the written target within the window", () => {
+    expect(isEchoScroll(pending, 300, 900)).toEqual({ echo: true, keep: true });
+    expect(isEchoScroll(pending, 301, 950)).toEqual({ echo: true, keep: true });
+    expect(isEchoScroll(pending, 299, 999)).toEqual({ echo: true, keep: true });
+  });
+
+  it("drops the echo when a real scroll moves away from the target", () => {
+    expect(isEchoScroll(pending, 320, 900)).toEqual({ echo: false, keep: false });
+  });
+
+  it("drops the echo when the window expires", () => {
+    expect(isEchoScroll(pending, 300, 1001)).toEqual({ echo: false, keep: false });
+  });
+
+  it("has no echo when nothing is pending", () => {
+    expect(isEchoScroll(undefined, 300, 900)).toEqual({ echo: false, keep: false });
   });
 });

@@ -48,6 +48,17 @@ import {
 } from "./app/TabBar";
 import { ViewerDialog } from "./app/ViewerDialog";
 import { WorkspaceSearchPanel } from "./app/WorkspaceSearchPanel";
+import {
+  collectPreviewAnchors,
+  headingIndexForLine,
+  isHeadingVisibleInWysiwyg,
+  isLineVisibleInPreview,
+  lineForHeadingIndex,
+  previewLineAtRatio,
+  revealLineInPreview,
+  VIEW_ANCHOR_RATIO,
+  wysiwygHeadingAtRatio,
+} from "./app/view-position";
 import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
 import { getLocale, localeTag, t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
@@ -68,8 +79,8 @@ import { editorLanguageForPath } from "./shared/languages";
 import { previewTargetForPath } from "./shared/preview-kind";
 import {
   elementScrollRatio,
+  isEchoScroll,
   LineAnchorGeometry,
-  monotonicAnchorIndices,
   nearestAnchorForLine,
   nearestAnchorForViewportTop,
   ratioScrollTop,
@@ -248,6 +259,8 @@ function Main() {
   const appRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
   const sourcePaneRef = useRef<SourcePaneHandle>(null);
+  // Logical scroll position (source line) captured across a mode switch.
+  const pendingModeRestoreRef = useRef<{ path: string; line: number } | null>(null);
   const pendingFocusPathRef = useRef<string | null>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
 
@@ -337,12 +350,36 @@ function Main() {
       return next;
     });
   };
+  // Read the current mode's viewport as a source line, so the same place can be
+  // restored after switching. WYSIWYG has no source-line map, so it goes through
+  // the nearest heading ordinal.
+  const captureViewLine = useCallback(
+    (from: ViewMode): number | null => {
+      if (from === "source" || from === "split") {
+        return sourcePaneRef.current?.getViewportLineAtRatio(VIEW_ANCHOR_RATIO) ?? null;
+      }
+      if (from === "preview") {
+        const scroller = workspaceRef.current?.querySelector<HTMLElement>(".preview-scroll");
+        return scroller ? previewLineAtRatio(scroller) : null;
+      }
+      const host = workspaceRef.current?.querySelector<HTMLElement>(".wysiwyg-host");
+      if (!host) return null;
+      const index = wysiwygHeadingAtRatio(host);
+      return index === null ? null : lineForHeadingIndex(outline, index);
+    },
+    [outline],
+  );
+
   const changeMode = useCallback(
     (next: ViewMode): void => {
       if (!activePath) return;
       if (!previewAvailable && next !== "source") return;
       if (next === "wysiwyg" && !wysiwygAvailable) return;
       const key = documentPathKey(activePath);
+      if (next !== mode) {
+        const line = captureViewLine(mode);
+        if (line !== null) pendingModeRestoreRef.current = { path: key, line };
+      }
       setGitStates((previous) => {
         const current = previous.get(key);
         if (!current?.enabled) return previous;
@@ -357,7 +394,7 @@ function Main() {
         return updated;
       });
     },
-    [previewAvailable, wysiwygAvailable, activePath],
+    [previewAvailable, wysiwygAvailable, activePath, mode, captureViewLine],
   );
 
   const jumpToOutline = (item: OutlineItem): void => {
@@ -1248,32 +1285,8 @@ function Main() {
     const expected = new Map<Pane, { top: number; until: number }>();
     const panes: Record<Pane, HTMLElement> = { source, preview };
 
-    const readAnchors = (): { elements: HTMLElement[]; anchors: LineAnchorGeometry[] } => {
-      const elements = [...preview.querySelectorAll<HTMLElement>("[data-src-line]")].filter(
-        (element) => {
-          const rect = element.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0 && !element.parentElement?.closest("[data-src-line]");
-        },
-      );
-      const hostRect = preview.getBoundingClientRect();
-      const scrollTop = preview.scrollTop;
-      const candidates = elements.map((element) => {
-        const rect = element.getBoundingClientRect();
-        const start = Number(element.dataset.srcLine);
-        const end = Number(element.dataset.srcEndLine ?? element.dataset.srcLine);
-        return {
-          start: Number.isFinite(start) ? start : 1,
-          end: Number.isFinite(end) ? end : start,
-          top: rect.top - hostRect.top + scrollTop,
-          bottom: rect.bottom - hostRect.top + scrollTop,
-        };
-      });
-      const indices = monotonicAnchorIndices(candidates);
-      return {
-        elements: indices.map((index) => elements[index]!),
-        anchors: indices.map((index) => candidates[index]!),
-      };
-    };
+    const readAnchors = (): { elements: HTMLElement[]; anchors: LineAnchorGeometry[] } =>
+      collectPreviewAnchors(preview);
 
     const writeScroll = (pane: Pane, top: number): void => {
       const host = panes[pane];
@@ -1282,11 +1295,14 @@ function Main() {
       expected.set(pane, { top: host.scrollTop, until: performance.now() + echoMs });
     };
 
+    // A single programmatic scrollTop write can emit several scroll events
+    // (CodeMirror virtual scrolling re-measures after layout). Treat any position
+    // close to the written target as echo for the whole window; a real scroll
+    // moves away from the target. This stops the two panes ping-ponging.
     const isEcho = (pane: Pane): boolean => {
-      const pending = expected.get(pane);
-      if (!pending) return false;
-      expected.delete(pane);
-      return performance.now() <= pending.until && Math.abs(panes[pane].scrollTop - pending.top) <= 2;
+      const result = isEchoScroll(expected.get(pane), panes[pane].scrollTop, performance.now());
+      if (!result.keep) expected.delete(pane);
+      return result.echo;
     };
 
     const apply = (from: Pane): void => {
@@ -1346,6 +1362,37 @@ function Main() {
       window.removeEventListener("pointerdown", clearEcho, true);
     };
   }, [mode, activePath, activeContent]);
+
+  // Restore the captured logical position after a mode switch. The incoming
+  // pane is hidden until this render commits, so defer one frame to let it lay
+  // out. Each target mode consumes the same source-line anchor.
+  useEffect(() => {
+    const pending = pendingModeRestoreRef.current;
+    if (!pending || pending.path !== documentPathKey(activePath)) return;
+    pendingModeRestoreRef.current = null;
+    const line = pending.line;
+    const frame = requestAnimationFrame(() => {
+      if (mode === "source" || mode === "split") {
+        const source = sourcePaneRef.current;
+        if (source && !source.isLineVisible(line)) {
+          source.revealLineAtRatio(line, VIEW_ANCHOR_RATIO);
+        }
+      } else if (mode === "preview") {
+        const scroller = workspaceRef.current?.querySelector<HTMLElement>(".preview-scroll");
+        if (scroller && !isLineVisibleInPreview(scroller, line)) revealLineInPreview(scroller, line);
+      } else {
+        // WYSIWYG has no source-line map; land on the nearest preceding heading.
+        const index = headingIndexForLine(outline, line);
+        const host = workspaceRef.current?.querySelector<HTMLElement>(".wysiwyg-host");
+        if (!host || !isHeadingVisibleInWysiwyg(host, index)) {
+          setWysiwygJump({ index, token: Date.now() });
+        }
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+    // outline is read at restore time; mode/activePath drive the effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, activePath]);
 
   const openFile = async (): Promise<void> => {
     try {
@@ -2143,7 +2190,7 @@ function Main() {
               previewTarget={activePreviewTarget}
               mathSignature={mathSignature}
               findToken={findToken}
-              annotateSource={mode === "split"}
+              annotateSource
               hidden={mode === "source" || mode === "wysiwyg" || gitEnabled}
               onFindDismiss={() => {}}
               onOpenLocalFile={onOpenLocalFile}

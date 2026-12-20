@@ -48,7 +48,7 @@ import {
 import { tags } from "@lezer/highlight";
 import type { SyntaxNode } from "@lezer/common";
 import { t } from "../i18n";
-import { ratioMargin } from "../shared/scroll";
+import { isBoxVisible, ratioMargin } from "../shared/scroll";
 import {
   createSearchPanel,
   openRequestField,
@@ -777,6 +777,25 @@ export class SourceEditor {
     const max = Math.max(0, scroller.scrollHeight - viewportHeight);
     const target = Math.min(max, Math.max(0, scroller.scrollTop + offset - yMargin));
     if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
+  }
+
+  /** Whether a source line already intersects the visible editor viewport. */
+  isLineVisible(line: number): boolean {
+    const state = this.view.state;
+    const lineInfo = state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
+    const scroller = this.view.scrollDOM;
+    const viewportHeight = scroller.clientHeight;
+    if (viewportHeight <= 0) return false;
+    const block = this.view.lineBlockAt(lineInfo.from);
+    // offset is relative to the scroller viewport top; isBoxVisible expects a
+    // scroll-content coordinate, so add scrollTop before passing it in.
+    const viewportOffset = block.top + this.view.documentTop - scroller.getBoundingClientRect().top;
+    return isBoxVisible(
+      scroller.scrollTop + viewportOffset,
+      block.bottom - block.top,
+      scroller.scrollTop,
+      viewportHeight,
+    );
   }
 
   destroy(): void {

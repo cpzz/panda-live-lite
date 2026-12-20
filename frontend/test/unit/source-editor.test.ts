@@ -66,6 +66,13 @@ describe("SourceEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("reports a line as not visible when the editor has no layout", () => {
+    const { editor } = createEditor("line\n".repeat(50));
+    // jsdom gives the scroller zero height, so no line can be visible.
+    expect(editor.isLineVisible(1)).toBe(false);
+    expect(editor.isLineVisible(999)).toBe(false);
+  });
+
   it("edits non-Markdown languages with Shiki highlighting", () => {
     const { editor } = createEditor("const value = 1;\n", false, "typescript");
     expect(editor.content).toBe("const value = 1;\n");
