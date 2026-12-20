@@ -43,4 +43,9 @@ describe("WYSIWYG code block wrap alignment", () => {
     expect(editable).toContain("line-height: 1.6");
     expect(highlight).toContain("line-height: 1.6");
   });
+
+  it("shows inline copy buttons on WYSIWYG node hover", () => {
+    const visibility = ruleBodies(".prose-editor .code-block-node:hover .copy-button-inline,");
+    expect(visibility).toContain("opacity: 1");
+  });
 });

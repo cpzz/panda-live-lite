@@ -65,6 +65,7 @@
 
 /* Live ```html block: sandboxed iframe replaces the original code block. */
 .markdown-body .html-block {
+  position: relative;
   margin: 0.9em 0;
   min-height: 80px;
 }
@@ -141,6 +142,8 @@
 }
 
 .markdown-body .code-block:hover .preview-copy,
+.markdown-body .html-block:hover .preview-copy,
+.markdown-body .preview-diagram:hover .preview-copy,
 .preview-copy:focus-visible,
 .preview-copy.copied {
   opacity: 1;
@@ -152,6 +155,19 @@
 
 .preview-copy.copied {
   color: var(--accent);
+}
+
+/* Editor node headers use the same button in place instead of floating. */
+.preview-copy.copy-button-inline {
+  position: static;
+  opacity: 0.75;
+}
+
+.prose-editor .code-block-node:hover .copy-button-inline,
+.prose-editor .diagram-node:hover .copy-button-inline,
+.copy-button-inline:focus-visible,
+.copy-button-inline.copied {
+  opacity: 1;
 }
 
 /* 「放大查看」按钮：悬停图表块/图片时出现在右上角，二者共用。 */
@@ -190,6 +206,13 @@
 .prose-editor .image-node > .diagram-expand {
   top: -8px;
   right: -8px;
+}
+
+/* The copy button keeps the standard top-right slot. Place the enlarge
+   button beside it so the two controls never overlap. */
+.markdown-body .preview-diagram > .diagram-expand {
+  top: -24px;
+  right: 38px;
 }
 
 /* 大图占位未加载时无有效 img 可放大，隐藏按钮避免无效点击。
@@ -451,6 +474,9 @@
   top: 7px;
   right: 8px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .prose-editor .code-lang-select {

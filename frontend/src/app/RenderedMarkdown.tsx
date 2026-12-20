@@ -6,17 +6,12 @@ import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import { t } from "../i18n";
 import { installBridge, type ImageFile } from "../shared/bridge";
 import { sanitizeDiagramSvg } from "../render/diagram/sanitize";
+import { attachCopyButtons, removeCopyButtons } from "../shared/copy-button";
 import { attachViewerExpandButton } from "../shared/viewer-events";
 import { isExternalResource, resolveRelativePath } from "../utils/paths";
 import "../styles/markdown.css";
 
 const bridge = installBridge();
-
-/** Copy-button icon: matches the global linear icon style. */
-const COPY_ICON =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>';
-const CHECK_ICON =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>';
 
 /** Stable short hash of a string, used to key diagram render slots. */
 function hashText(value: string): string {
@@ -26,54 +21,6 @@ function hashText(value: string): string {
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(36);
-}
-
-/** Remove existing copy buttons (cleanup before re-enhancement). */
-function removeCopyButtons(host: HTMLElement): void {
-  for (const existing of [...host.querySelectorAll(".preview-copy")]) existing.remove();
-}
-
-/**
- * Code-block copy button: hover-visible at the top-right outside the code box.
- * The button hangs on the outer .code-block wrapper so it does not scroll
- * together with the code.
- */
-function attachCopyButtons(host: HTMLElement): void {
-  for (const pre of [...host.querySelectorAll("pre")]) {
-    const code = pre.querySelector("code");
-    if (!code) continue;
-    let wrapper = pre.parentElement;
-    if (!wrapper || !wrapper.classList.contains("code-block")) {
-      wrapper = globalThis.document.createElement("div");
-      wrapper.className = "code-block";
-      pre.replaceWith(wrapper);
-      wrapper.append(pre);
-    }
-    const button = globalThis.document.createElement("button");
-    button.type = "button";
-    button.className = "preview-copy";
-    button.setAttribute("aria-label", t("复制代码"));
-    button.title = t("复制代码");
-    button.innerHTML = COPY_ICON;
-    button.addEventListener("click", () => {
-      void navigator.clipboard
-        .writeText(code.innerText.replace(/\n$/, ""))
-        .then(() => {
-          button.innerHTML = CHECK_ICON;
-          button.classList.add("copied");
-          button.title = t("已复制");
-          window.setTimeout(() => {
-            button.innerHTML = COPY_ICON;
-            button.classList.remove("copied");
-            button.title = t("复制代码");
-          }, 1200);
-        })
-        .catch(() => {
-          button.title = t("复制失败");
-        });
-    });
-    wrapper.append(button);
-  }
 }
 
 /**

@@ -78,7 +78,8 @@ function virtualHtmlPath(filePath: string | null, index: number): string {
  * dispose function and must call it when the host is replaced or unmounted.
  *
  * Placeholders are installed synchronously so later preview enhancements
- * (Shiki highlighting, copy buttons) never see the original code blocks.
+ * (Shiki highlighting) never see the original code blocks. The raw fence
+ * source is kept on the placeholder for the copy button.
  */
 export function mountHtmlBlocks(
   host: HTMLElement,
@@ -140,13 +141,15 @@ export function mountHtmlBlocks(
   const blocks = [...host.querySelectorAll<HTMLPreElement>("pre")].filter(isHtmlCodeBlock);
   const placeholders = blocks.map((pre, index) => {
     const code = pre.firstElementChild as HTMLElement;
+    const source = (code.textContent ?? "").replace(/\n$/, "");
     const placeholder = document.createElement("div");
     placeholder.className = "html-block";
+    placeholder.dataset.copySource = source;
     pre.replaceWith(placeholder);
     return {
       placeholder,
       original: pre.outerHTML,
-      source: (code.textContent ?? "").replace(/\n$/, ""),
+      source,
       path: virtualHtmlPath(filePath, index),
     };
   });

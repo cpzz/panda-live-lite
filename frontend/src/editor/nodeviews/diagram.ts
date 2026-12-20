@@ -8,6 +8,7 @@ import {
 import type { DiagramKind } from "../../render/diagram/types";
 import { t } from "../../i18n";
 import { problemStore } from "../../services/problem-store";
+import { createCopyButton } from "../../shared/copy-button";
 import { openViewer } from "../../shared/viewer-events";
 
 /**
@@ -80,7 +81,11 @@ export class DiagramNodeView implements NodeView {
       if (!this.lastSvg) return;
       openViewer({ kind: "svg", svg: this.lastSvg });
     });
-    actions.append(this.toggleButton, this.expandButton);
+    actions.append(
+      createCopyButton(() => this.source.replace(/\n$/, ""), { inline: true }),
+      this.toggleButton,
+      this.expandButton,
+    );
     this.header.append(label, actions);
 
     this.body = document.createElement("div");

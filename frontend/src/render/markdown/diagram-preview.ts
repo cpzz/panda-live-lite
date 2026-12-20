@@ -51,7 +51,9 @@ export async function renderPreviewDiagrams(
       const host = document.createElement("div");
       host.className = "preview-diagram diagram-svg-preview";
       host.dataset.kind = "svg";
-      const clean = sanitizeDiagramSvg(code.textContent ?? "");
+      const raw = code.textContent ?? "";
+      host.dataset.copySource = raw.replace(/\n$/, "");
+      const clean = sanitizeDiagramSvg(raw);
       if (clean) {
         host.innerHTML = clean;
       } else {
@@ -69,6 +71,7 @@ export async function renderPreviewDiagrams(
     host.dataset.kind = kind;
     // Preserve source so theme changes can re-render.
     host.dataset.source = code.textContent ?? "";
+    host.dataset.copySource = (code.textContent ?? "").replace(/\n$/, "");
     host.textContent = t("正在渲染图表…");
     pre.replaceWith(host);
   }

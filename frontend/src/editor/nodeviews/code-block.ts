@@ -3,6 +3,7 @@ import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view"
 import { t } from "../../i18n";
 import { highlightCodeToHtml } from "../../render/code-highlight";
 import { onThemeChange, resolveTheme, type AppTheme } from "../../services/theme";
+import { createCopyButton } from "../../shared/copy-button";
 import { upgradeNativeSelect, type NativeThemedSelect } from "../themed-select";
 
 /**
@@ -98,7 +99,10 @@ export class CodeBlockNodeView implements NodeView {
       );
       this.view.focus();
     });
-    this.header.append(this.select);
+    this.header.append(
+      this.select,
+      createCopyButton(() => this.node.textContent.replace(/\n$/, ""), { inline: true }),
+    );
     this.themedSelect = upgradeNativeSelect(this.select);
     this.dom.append(this.header);
 

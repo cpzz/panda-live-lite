@@ -61,6 +61,9 @@ describe("Markdown embedded html blocks", () => {
     expect(host.querySelector("code.language-html")).toBeNull();
     expect(host.querySelector("code.language-js")).not.toBeNull();
     expect(host.querySelectorAll(".html-block")).toHaveLength(1);
+    expect(host.querySelector<HTMLElement>(".html-block")?.dataset.copySource).toBe(
+      "<style>p{color:red}</style>",
+    );
 
     await flush();
 

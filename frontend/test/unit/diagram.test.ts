@@ -75,6 +75,7 @@ describe("svg fences", () => {
     const preview = host.querySelector<HTMLElement>(".preview-diagram");
     expect(preview).not.toBeNull();
     expect(preview!.classList.contains("diagram-svg-preview")).toBe(true);
+    expect(preview!.dataset.copySource).toContain("<svg");
     expect(preview!.querySelector("svg rect")).not.toBeNull();
     expect(preview!.querySelector("script")).toBeNull();
     expect(preview!.querySelector("a[href]")).toBeNull();
@@ -91,6 +92,17 @@ describe("svg fences", () => {
     const preview = host.querySelector<HTMLElement>(".preview-diagram");
     expect(preview?.classList.contains("preview-diagram-error")).toBe(true);
     host.remove();
+  });
+
+  it("keeps the original fence source for the copy button", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<pre><code class="language-mermaid">graph TD\n  A --&gt; B\n</code></pre>';
+
+    await renderPreviewDiagrams(host, "copy-source", () => true);
+
+    const preview = host.querySelector<HTMLElement>(".preview-diagram");
+    expect(preview?.dataset.kind).toBe("mermaid");
+    expect(preview?.dataset.copySource).toBe("graph TD\n  A --> B");
   });
 });
 
