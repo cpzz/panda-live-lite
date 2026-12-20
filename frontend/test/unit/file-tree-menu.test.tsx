@@ -440,6 +440,50 @@ describe("FileTree default folder", () => {
     await act(async () => root.click());
     expect(host.querySelectorAll("[data-virtual]")).toHaveLength(2);
   });
+
+  it("reveals the active detached document when switching tabs", async () => {
+    const scrollTo = vi.fn();
+    const originalScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scrollTo;
+    try {
+      // Start with no active file, fold the default folder, then activate a
+      // detached document via its tab.
+      renderTree(["/notes"], "", vi.fn(), vi.fn(), { documents });
+      await flush();
+      await settle();
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>("[data-default-root] .tree-toggle")!.click();
+      });
+      expect(host.querySelectorAll("[data-virtual]")).toHaveLength(0);
+      scrollTo.mockClear();
+
+      renderTree(["/notes"], "/outside/loose.md", vi.fn(), vi.fn(), { documents });
+      await flush();
+      await settle();
+      expect(host.querySelectorAll("[data-virtual]")).toHaveLength(2);
+      expect(
+        host.querySelector(`[data-path="/outside/loose.md"]`)?.className,
+      ).toContain("active");
+      expect(scrollTo).toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollTo = originalScrollTo;
+    }
+  });
+
+  it("reveals an active untitled draft from the default folder", async () => {
+    const scrollTo = vi.fn();
+    const originalScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scrollTo;
+    try {
+      renderTree(["/notes"], "untitled:/draft.md", vi.fn(), vi.fn(), { documents });
+      await flush();
+      await settle();
+      expect(host.querySelector(`[data-path="untitled:/draft.md"]`)?.className).toContain("active");
+      expect(scrollTo).toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollTo = originalScrollTo;
+    }
+  });
 });
 
 describe("FileTree root ordering", () => {

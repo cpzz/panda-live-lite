@@ -258,6 +258,8 @@ export function FileTree({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [defaultExpanded, setDefaultExpanded] = useState(true);
   const virtualDocuments = detachedDocuments(documents, rootPaths);
+  const virtualDocumentsRef = useRef(virtualDocuments);
+  virtualDocumentsRef.current = virtualDocuments;
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   /** Bumped on every error so repeated identical messages restart the dismiss timer. */
@@ -499,7 +501,27 @@ export function FileTree({
     const owner = rootPathsRef.current.find((root) =>
       normalizePath(activePath).startsWith(`${normalizePath(root)}/`),
     );
-    if (!owner) return;
+    if (!owner) {
+      // Detached documents live in the virtual "default" folder, which has no
+      // disk directory to load. Expand it and reveal the active row there.
+      const isVirtual = virtualDocumentsRef.current.some(
+        (doc) => documentPathKey(doc.path) === documentPathKey(activePath),
+      );
+      if (isVirtual) {
+        setDefaultExpanded(true);
+        requestAnimationFrame(() => {
+          if (!cancelled) {
+            scrollToRow(
+              (row) =>
+                documentPathKey(row.dataset["path"] ?? "") === documentPathKey(activePath),
+            );
+          }
+        });
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
     const dirs = parentDirectories(owner, activePath);
     void (async () => {
       for (const dir of dirs) await loadDirectory(dir);
