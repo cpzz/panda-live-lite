@@ -35,4 +35,10 @@ describe("copy button layout", () => {
     expect(expand).toContain("top: -24px");
     expect(expand).toContain("right: 38px");
   });
+
+  it("shows the clear button on WYSIWYG code block hover with a danger hover color", () => {
+    const visibility = ruleBodies(".prose-editor .code-block-node:hover .code-clear-button,");
+    expect(visibility).toContain("opacity: 1");
+    expect(ruleBodies(".code-clear-button:hover:not(:disabled) {")).toContain("var(--danger)");
+  });
 });

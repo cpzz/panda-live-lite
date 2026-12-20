@@ -2,6 +2,7 @@ import type { Node as PMNode } from "prosemirror-model";
 import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { t } from "../../i18n";
 import { highlightCodeToHtml } from "../../render/code-highlight";
+import { confirmDialog } from "../../services/confirm-dialog";
 import { onThemeChange, resolveTheme, type AppTheme } from "../../services/theme";
 import { createCopyButton } from "../../shared/copy-button";
 import { upgradeNativeSelect, type NativeThemedSelect } from "../themed-select";
@@ -44,6 +45,38 @@ const LANGUAGES = [
 /** 高亮防抖：连续输入时只在停顿后重新着色。 */
 const HIGHLIGHT_DELAY = 120;
 
+/** Trash icon for the clear-content button, matching the copy button style. */
+const CLEAR_ICON =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>';
+
+/**
+ * Create the clear-content button. The confirmation happens before any
+ * document change so cancelling leaves the code block untouched.
+ */
+function createClearButton(onClear: () => void, isReadOnly: () => boolean): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "code-clear-button";
+  button.setAttribute("aria-label", t("清除代码块内容"));
+  button.title = t("清除代码块内容");
+  button.innerHTML = CLEAR_ICON;
+  button.disabled = isReadOnly();
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void confirmDialog(t("确定清除该代码块的内容吗？此操作无法撤销。"), {
+      title: t("清除代码块内容"),
+      confirmText: t("清除"),
+      cancelText: t("取消"),
+      danger: true,
+    }).then((confirmed) => {
+      if (confirmed) onClear();
+    });
+  });
+  return button;
+}
+
 /**
  * 代码块 NodeView：右上角语言选择，主体为可编辑的 `<pre><code>`；
  * 未聚焦时用 Shiki 高亮层覆盖显示（聚焦后隐藏，保证光标与选区可读）。
@@ -54,6 +87,7 @@ export class CodeBlockNodeView implements NodeView {
   readonly contentDOM: HTMLElement;
   private readonly header: HTMLElement;
   private readonly select: HTMLSelectElement;
+  private readonly clearButton: HTMLButtonElement;
   private readonly pre: HTMLPreElement;
   private readonly highlight: HTMLElement;
   private node: PMNode;
@@ -99,9 +133,11 @@ export class CodeBlockNodeView implements NodeView {
       );
       this.view.focus();
     });
+    this.clearButton = createClearButton(() => this.clearContent(), this.isReadOnly);
     this.header.append(
       this.select,
       createCopyButton(() => this.node.textContent.replace(/\n$/, ""), { inline: true }),
+      this.clearButton,
     );
     this.themedSelect = upgradeNativeSelect(this.select);
     this.dom.append(this.header);
@@ -147,6 +183,7 @@ export class CodeBlockNodeView implements NodeView {
     this.node = node;
     this.renderLanguage(String(node.attrs["language"] ?? ""));
     this.select.disabled = this.isReadOnly();
+    this.clearButton.disabled = this.isReadOnly();
     this.scheduleHighlight();
     return true;
   }
@@ -169,6 +206,17 @@ export class CodeBlockNodeView implements NodeView {
   ignoreMutation(mutation: ViewMutationRecord): boolean {
     if (mutation.type === "selection") return false;
     return !this.contentDOM.contains(mutation.target);
+  }
+
+  /** Remove the code block body only; language, meta and the node itself stay. */
+  private clearContent(): void {
+    if (this.isReadOnly()) return;
+    const pos = this.getPos();
+    if (pos == null) return;
+    const node = this.view.state.doc.nodeAt(pos);
+    if (!node || node.type.name !== "code_block" || node.content.size === 0) return;
+    this.view.dispatch(this.view.state.tr.delete(pos + 1, pos + node.nodeSize - 1));
+    this.view.focus();
   }
 
   private renderLanguage(language: string): void {

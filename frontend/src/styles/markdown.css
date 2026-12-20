@@ -170,6 +170,39 @@
   opacity: 1;
 }
 
+/* Clear-content button in the WYSIWYG code block header. */
+.code-clear-button {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  opacity: 0.75;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.prose-editor .code-block-node:hover .code-clear-button,
+.code-clear-button:focus-visible {
+  opacity: 1;
+}
+
+.code-clear-button:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.code-clear-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* 「放大查看」按钮：悬停图表块/图片时出现在右上角，二者共用。 */
 .diagram-expand {
   position: absolute;
