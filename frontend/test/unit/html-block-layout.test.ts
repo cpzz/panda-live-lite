@@ -34,4 +34,9 @@ describe("embedded html block layout", () => {
     const body = ruleBodies(".markdown-body .myst-grid-item > *:last-child {");
     expect(body).toContain("margin-bottom: 0");
   });
+
+  it("lets file drops reach the host document while dragging over an embedded frame", () => {
+    const body = ruleBodies(".app-main.dragging .markdown-body .html-block-frame {");
+    expect(body).toContain("pointer-events: none");
+  });
 });

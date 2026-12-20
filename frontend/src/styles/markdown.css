@@ -85,6 +85,12 @@
   background: var(--surface);
 }
 
+/* While a file is dragged over the app, the drop must reach the host document
+   so Wails can resolve local paths. Otherwise the iframe swallows the event. */
+.app-main.dragging .markdown-body .html-block-frame {
+  pointer-events: none;
+}
+
 .markdown-body ul,
 .markdown-body ol {
   padding-left: 1.5em;

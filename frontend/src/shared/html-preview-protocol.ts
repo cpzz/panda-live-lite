@@ -10,6 +10,10 @@ export const MSG_HTML_NAVIGATE = "panda-lite:html-preview:navigate";
 export const MSG_HTML_THEME = "panda-lite:html-preview:theme";
 /** Embedded html fence: iframe reports its content height so the host can fit it. */
 export const MSG_HTML_HEIGHT = "panda-lite:html-preview:height";
+/** Embedded html fence: a file is being dragged over the iframe. */
+export const MSG_HTML_FILE_DRAG = "panda-lite:html-preview:file-drag";
+/** DOM event on the host window after an embedded iframe reports a file drag. */
+export const HTML_FILE_DRAG_EVENT = "panda-lite:html-file-drag";
 
 /** Gesture actions emitted by the injected iframe script. */
 export type HtmlZoomGesture = "in" | "out" | "reset";

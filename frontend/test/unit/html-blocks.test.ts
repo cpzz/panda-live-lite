@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  HTML_FILE_DRAG_EVENT,
+  MSG_HTML_FILE_DRAG,
   MSG_HTML_HEIGHT,
   MSG_HTML_NAVIGATE,
   MSG_HTML_READY,
@@ -106,6 +108,12 @@ describe("Markdown embedded html blocks", () => {
     window.dispatchEvent(message(MSG_HTML_NAVIGATE, { href: "https://example.com" }, frame));
     expect(mocks.openExternal).toHaveBeenCalledWith("https://example.com");
 
+    const onFileDrag = vi.fn();
+    window.addEventListener(HTML_FILE_DRAG_EVENT, onFileDrag);
+    window.dispatchEvent(message(MSG_HTML_FILE_DRAG, {}, frame));
+    expect(onFileDrag).toHaveBeenCalledTimes(1);
+    window.removeEventListener(HTML_FILE_DRAG_EVENT, onFileDrag);
+
     dispose();
     host.remove();
   });
@@ -128,6 +136,10 @@ describe("Markdown embedded html blocks", () => {
     // to the content; wheel scrolling still works.
     expect(injected).toContain("scrollbar-width:none");
     expect(injected).toContain("::-webkit-scrollbar");
+    // File dragover inside the frame is reported so the host can let the drop
+    // reach the host document, where Wails resolves local paths.
+    expect(injected).toContain('"dragover"');
+    expect(injected).toContain(MSG_HTML_FILE_DRAG);
 
     dispose();
     host.remove();

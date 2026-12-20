@@ -1,5 +1,7 @@
 import { installBridge, type HtmlPreviewSession } from "../../shared/bridge";
 import {
+  HTML_FILE_DRAG_EVENT,
+  MSG_HTML_FILE_DRAG,
   MSG_HTML_HEIGHT,
   MSG_HTML_NAVIGATE,
   MSG_HTML_READY,
@@ -28,6 +30,15 @@ const HEIGHT_SCRIPT = `<script>(function(){
       window.parent.postMessage({ type: "${MSG_HTML_HEIGHT}", height: height }, "*");
     } catch (e) {}
   }
+  // A file drop inside this frame never bubbles to the host document, where
+  // Wails resolves local paths. Tell the host so it can make the frame
+  // pointer-transparent for the remainder of the drag.
+  window.addEventListener("dragover", function(e){
+    if (!e.dataTransfer) return;
+    var types = e.dataTransfer.types;
+    if (!types || Array.prototype.indexOf.call(types, "Files") < 0) return;
+    try { window.parent.postMessage({ type: "${MSG_HTML_FILE_DRAG}" }, "*"); } catch (e) {}
+  }, true);
   // Measure the body box only. The root element's scrollHeight is floored by
   // the iframe viewport, so reusing it after we resize the frame ratchets the
   // height upward and it can never shrink when the pane widens.
@@ -114,6 +125,8 @@ export function mountHtmlBlocks(
       postTheme(getTheme());
     } else if (data.type === MSG_HTML_NAVIGATE && typeof data.href === "string") {
       void bridge.shell.openExternal(data.href).catch(() => undefined);
+    } else if (data.type === MSG_HTML_FILE_DRAG) {
+      window.dispatchEvent(new Event(HTML_FILE_DRAG_EVENT));
     }
   };
   window.addEventListener("message", onMessage);

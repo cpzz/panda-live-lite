@@ -74,6 +74,7 @@ import {
   type WriteResult,
 } from "./shared/bridge";
 import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-change";
+import { HTML_FILE_DRAG_EVENT } from "./shared/html-preview-protocol";
 import { WORKSPACE_CHANGED_EVENT, parseWorkspaceChanges } from "./shared/workspace-change";
 import { editorLanguageForPath } from "./shared/languages";
 import { previewTargetForPath } from "./shared/preview-kind";
@@ -243,6 +244,7 @@ function Main() {
   );
 
   const dropDepthRef = useRef(0);
+  const dropTimerRef = useRef<number | null>(null);
   const documentPathsRef = useRef(new Map<string, string>());
   const documentWatchersRef = useRef(new Map<string, string>());
   const workspaceWatcherRef = useRef("");
@@ -1082,6 +1084,28 @@ function Main() {
     }, false);
     return () => OnFileDropOff();
   }, [addRoot, openPath]);
+
+  // An embedded HTML iframe swallows file drops before Wails can resolve the
+  // local paths. Its bridge reports file dragover, so activate the drop state
+  // and let CSS make the frame pointer-transparent for the rest of the drag.
+  useEffect(() => {
+    const onHtmlFileDrag = (): void => {
+      dropDepthRef.current = Math.max(1, dropDepthRef.current);
+      setDropActive(true);
+      if (dropTimerRef.current !== null) window.clearTimeout(dropTimerRef.current);
+      // A drag cancelled over the iframe never produces a host drop event.
+      dropTimerRef.current = window.setTimeout(() => {
+        dropDepthRef.current = 0;
+        dropTimerRef.current = null;
+        setDropActive(false);
+      }, 8000);
+    };
+    window.addEventListener(HTML_FILE_DRAG_EVENT, onHtmlFileDrag);
+    return () => {
+      window.removeEventListener(HTML_FILE_DRAG_EVENT, onHtmlFileDrag);
+      if (dropTimerRef.current !== null) window.clearTimeout(dropTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const runtime = (window as Window & { runtime?: unknown }).runtime;
@@ -2015,6 +2039,10 @@ function Main() {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "copy";
+          if (dropTimerRef.current !== null) {
+            window.clearTimeout(dropTimerRef.current);
+            dropTimerRef.current = null;
+          }
         }}
         onDragLeave={(event) => {
           if (!event.dataTransfer.types.includes("Files")) return;
@@ -2025,6 +2053,10 @@ function Main() {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
           dropDepthRef.current = 0;
+          if (dropTimerRef.current !== null) {
+            window.clearTimeout(dropTimerRef.current);
+            dropTimerRef.current = null;
+          }
           setDropActive(false);
         }}
       >
