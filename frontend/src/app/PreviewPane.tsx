@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderMarkdownToHtml } from "../formats/markdown/preview";
+import type { OutlineItem } from "../formats/outline";
 import { t } from "../i18n";
 import { renderStandalonePreview } from "../render/standalone-preview";
 import { createTexRenderOptions } from "../render/tex/resources";
@@ -15,6 +16,7 @@ import { VIEWER_ZOOM_STEP } from "../shared/viewer-zoom";
 import type { RecentEntry } from "../shared/session";
 import { HtmlPreviewPane } from "./HtmlPreviewPane";
 import { ImagePreviewPane } from "./ImagePreviewPane";
+import { PdfPreview } from "./PdfPreview";
 import { PreviewSearchPanel } from "./PreviewSearchPanel";
 import { RenderedMarkdown } from "./RenderedMarkdown";
 import type { StandaloneZoomController } from "./useStandaloneZoom";
@@ -33,6 +35,10 @@ interface PreviewPaneProps {
   findSeed?: string;
   /** Increment to close the find panel (unsupported views). */
   findDismissToken?: number;
+  /** File mtime used to reload binary PDF previews after external changes. */
+  pdfMtimeMs?: number;
+  /** PDF bookmarks reported by the viewer for the sidebar outline. */
+  onPdfOutline?(items: OutlineItem[]): void;
   /** Annotate block elements with source lines for split-view scrolling. */
   annotateSource: boolean;
   hidden: boolean;
@@ -62,6 +68,8 @@ export function PreviewPane({
   findToken,
   findSeed,
   findDismissToken = 0,
+  pdfMtimeMs = 0,
+  onPdfOutline = () => undefined,
   annotateSource,
   hidden,
   onFindDismiss,
@@ -103,11 +111,13 @@ export function PreviewPane({
   const renderTheme = previewTarget && previewTarget.kind !== "markdown" ? theme : "light";
   const isHtml = previewTarget?.kind === "html";
   const isImage = previewTarget?.kind === "image";
+  const isPdf = previewTarget?.kind === "pdf";
   const isStandalone = Boolean(
     previewTarget &&
       previewTarget.kind !== "markdown" &&
       previewTarget.kind !== "html" &&
-      previewTarget.kind !== "image",
+      previewTarget.kind !== "image" &&
+      previewTarget.kind !== "pdf",
   );
   const zoomActive = Boolean(isStandalone && zoom?.enabled);
   const pageZoomActive = Boolean(
@@ -131,7 +141,7 @@ export function PreviewPane({
     const render = async (): Promise<string> => {
       // HTML uses an iframe session and images load binary bytes; neither is
       // rendered through the text pipeline.
-      if (isHtml || isImage) return "";
+      if (isHtml || isImage || isPdf) return "";
       if (previewTarget && previewTarget.kind !== "markdown") {
         return renderStandalonePreview(content, previewTarget, {
           id: `standalone:${activePath}`,
@@ -166,6 +176,7 @@ export function PreviewPane({
     renderTheme,
     isHtml,
     isImage,
+    isPdf,
   ]);
 
   useEffect(() => {
@@ -299,7 +310,7 @@ export function PreviewPane({
   return (
     <section className="preview-pane" hidden={hidden}>
       {renderError && <div className="app-error">{renderError}</div>}
-      {findOpen && (
+      {findOpen && !isPdf && !isImage && (
         <PreviewSearchPanel
           containerRef={previewRef}
           contentKey={html}
@@ -337,6 +348,8 @@ export function PreviewPane({
             ) : null
           ) : isImage ? (
             pageZoom ? <ImagePreviewPane path={activePath} zoom={pageZoom} /> : null
+          ) : isPdf ? (
+            <PdfPreview path={activePath} mtimeMs={pdfMtimeMs} onOutline={onPdfOutline} />
           ) : rendering && !html && !renderError ? (
             <div className="preview-loading" role="status">
               {previewTarget?.kind === "diagram" ? t("正在渲染图表…") : `${t("加载中")}…`}

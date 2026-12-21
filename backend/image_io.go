@@ -29,16 +29,20 @@ type SaveImageResult struct {
 	Path string `json:"path"`
 }
 
-// ReadBase64 reads any file as base64 plus its extension-derived MIME type.
-// It is used by the WYSIWYG image node to inline relative-path images.
+// ReadBase64 reads a supported image or PDF as base64 plus its
+// extension-derived MIME type. It is used by the WYSIWYG image node to inline
+// relative-path images and by standalone PDF previews to load document bytes.
 func (a *App) ReadBase64(path string) (ImageFile, error) {
 	if path == "" {
-		return ImageFile{}, errors.New("empty image path")
+		return ImageFile{}, errors.New("empty path")
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	mimeType, ok := imageExtMIME[ext]
 	if !ok {
-		return ImageFile{}, fmt.Errorf("unsupported image type: %s", ext)
+		mimeType, ok = pdfExtMIME[ext]
+	}
+	if !ok {
+		return ImageFile{}, fmt.Errorf("unsupported file type: %s", ext)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

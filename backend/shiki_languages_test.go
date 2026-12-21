@@ -38,7 +38,7 @@ func TestIsEditableTextPath(t *testing.T) {
 			t.Errorf("isEditableTextPath(%q) = false, want true", path)
 		}
 	}
-	for _, path := range []string{"photo.png", "icon.ico", "animation.gif"} {
+	for _, path := range []string{"photo.png", "icon.ico", "animation.gif", "report.pdf"} {
 		if isEditableTextPath(path) {
 			t.Errorf("isEditableTextPath(%q) = true, want false", path)
 		}

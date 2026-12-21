@@ -64,8 +64,10 @@ export interface OutlineItem {
   /** Nesting level, 1 is the outermost. */
   level: number;
   text: string;
-  /** 1-based source line. */
+  /** 1-based source line; 0 for page-based formats such as PDF. */
   line: number;
+  /** 1-based PDF page for outline entries that navigate by page. */
+  page?: number;
   kind: OutlineKind;
   symbol: OutlineSymbol;
 }

@@ -91,8 +91,20 @@ func TestReadBase64(t *testing.T) {
 		t.Fatalf("data = %q", decoded)
 	}
 
+	pdfPath := filepath.Join(dir, "report.pdf")
+	if err := os.WriteFile(pdfPath, []byte("%PDF-1.7"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdfResult, err := app.ReadBase64(pdfPath)
+	if err != nil {
+		t.Fatalf("ReadBase64(pdf): %v", err)
+	}
+	if pdfResult.Mime != "application/pdf" {
+		t.Fatalf("pdf mime = %q", pdfResult.Mime)
+	}
+
 	if _, err := app.ReadBase64(filepath.Join(dir, "note.txt")); err == nil {
-		t.Fatal("expected error for non-image path")
+		t.Fatal("expected error for unsupported file path")
 	}
 	if _, err := app.ReadBase64(""); err == nil {
 		t.Fatal("expected error for empty path")

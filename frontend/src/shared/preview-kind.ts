@@ -6,6 +6,7 @@ export type PreviewTarget =
   | { kind: "markdown" }
   | { kind: "html" }
   | { kind: "image" }
+  | { kind: "pdf" }
   | { kind: "svg" }
   | { kind: "diagram"; diagram: DiagramKind }
   | { kind: "tex" }
@@ -17,6 +18,9 @@ const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "i
 
 /** HTML extensions rendered as a full page in a sandboxed iframe. */
 const HTML_EXTENSIONS = new Set(["html", "htm", "xhtml"]);
+
+/** Binary PDF extensions opened as read-only preview documents. */
+const PDF_EXTENSIONS = new Set(["pdf"]);
 
 /** Kinds that use the standalone HTML-string preview pipeline. */
 export type StandalonePreviewKind = Extract<
@@ -50,6 +54,7 @@ export function previewTargetForPath(path: string): PreviewTarget | null {
   if (isMarkdownPath(path)) return { kind: "markdown" };
   const extension = extensionOf(path);
   if (IMAGE_EXTENSIONS.has(extension)) return { kind: "image" };
+  if (PDF_EXTENSIONS.has(extension)) return { kind: "pdf" };
   if (HTML_EXTENSIONS.has(extension)) return { kind: "html" };
   if (extension === "svg") return { kind: "svg" };
   const diagram = diagramKindForPath(path);

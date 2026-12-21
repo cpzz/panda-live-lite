@@ -78,7 +78,7 @@ import { DOCUMENT_CHANGED_EVENT, parseDocumentChange } from "./shared/document-c
 import { HTML_FILE_DRAG_EVENT } from "./shared/html-preview-protocol";
 import { WORKSPACE_CHANGED_EVENT, parseWorkspaceChanges } from "./shared/workspace-change";
 import { editorLanguageForPath } from "./shared/languages";
-import { previewTargetForPath } from "./shared/preview-kind";
+import { previewTargetForPath, type PreviewTarget } from "./shared/preview-kind";
 import {
   elementScrollRatio,
   isEchoScroll,
@@ -107,7 +107,7 @@ import {
   SIDEBAR_WIDTH_KEY,
 } from "./utils/sidebar-width";
 import { activePathAfterClose } from "./utils/tabs";
-import { VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
+import { jumpPdfPage, VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
 import "./App.css";
 
@@ -156,8 +156,8 @@ function documentStateFrom(doc: MarkdownDocument, savedOnce = false): DocumentSt
   };
 }
 
-/** Binary images have no editable text; keep a read-only placeholder tab state. */
-function imageDocumentState(): DocumentState {
+/** Binary documents (images, PDFs) have no editable text; keep a read-only placeholder tab state. */
+function binaryDocumentState(): DocumentState {
   return {
     content: "",
     savedContent: "",
@@ -171,6 +171,11 @@ function imageDocumentState(): DocumentState {
     size: 0,
     modifiedAt: 0,
   };
+}
+
+/** Binary preview targets bypass the text pipeline and file watcher. */
+function isBinaryPreviewTarget(target: PreviewTarget | null): boolean {
+  return target?.kind === "image" || target?.kind === "pdf";
 }
 
 function baseName(path: string): string {
@@ -302,7 +307,10 @@ function Main() {
     activePreviewTarget?.kind === "html" ||
     activePreviewTarget?.kind === "image";
   const standalonePreviewActive = Boolean(
-    activePreviewTarget && !pageKind && activePreviewTarget.kind !== undefined,
+    activePreviewTarget &&
+      !pageKind &&
+      activePreviewTarget.kind !== "pdf" &&
+      activePreviewTarget.kind !== undefined,
   );
   const standaloneZoom = useStandaloneZoom(
     standaloneZoomKey,
@@ -407,6 +415,15 @@ function Main() {
 
   const jumpToOutline = (item: OutlineItem): void => {
     if (!activePath) return;
+    if (item.page && activePreviewTarget?.kind === "pdf") {
+      const jump = (): void => jumpPdfPage(item.page ?? 1);
+      if (mode === "preview") jump();
+      else {
+        changeMode("preview");
+        window.setTimeout(jump, 0);
+      }
+      return;
+    }
     if (mode === "wysiwyg") {
       setWysiwygJump({ index: item.index, token: Date.now() });
       return;
@@ -428,20 +445,25 @@ function Main() {
     window.setTimeout(() => sourcePaneRef.current?.revealLineAtRatio(item.line, 1 / 3), 0);
   };
 
-  // Rebuild the outline from source text, debounced. Any format with a declared
-  // extractor gets an outline; unsupported or binary formats clear it.
+  // Rebuild the outline from source text, debounced. PDF bookmarks are supplied
+  // asynchronously by the PDF viewer; unsupported or binary formats clear it.
   const outlineFormat = useMemo(
     () => (activePath ? outlineFormatForPath(activePath) : null),
     [activePath],
   );
   useEffect(() => {
+    if (activePreviewTarget?.kind === "pdf") return;
     if (!activePath || !outlineFormat || gitEnabled) {
       setOutline([]);
       return;
     }
     const timer = setTimeout(() => setOutline(buildOutline(activeContent, outlineFormat)), 200);
     return () => clearTimeout(timer);
-  }, [activePath, activeContent, outlineFormat, gitEnabled]);
+  }, [activePath, activeContent, outlineFormat, gitEnabled, activePreviewTarget]);
+
+  useEffect(() => {
+    if (activePreviewTarget?.kind === "pdf") setOutline([]);
+  }, [activePath, activePreviewTarget]);
 
   const displayDocuments = useMemo(
     () =>
@@ -906,8 +928,8 @@ function Main() {
               },
             ] as const;
           }
-          if (previewTargetForPath(document.path)?.kind === "image") {
-            return [document.path, imageDocumentState()] as const;
+          if (isBinaryPreviewTarget(previewTargetForPath(document.path))) {
+            return [document.path, binaryDocumentState()] as const;
           }
           try {
             return [document.path, documentStateFrom(await bridge.fs.readDocument(document.path))] as const;
@@ -946,7 +968,7 @@ function Main() {
       setActivePath(restoredSession.session.activePath);
       lockSequenceRef.current = maxLockOrder(restoredSession.session.documents);
       for (const document of restoredSession.session.documents) {
-        if (!isUntitledPath(document.path) && previewTargetForPath(document.path)?.kind !== "image") {
+        if (!isUntitledPath(document.path) && !isBinaryPreviewTarget(previewTargetForPath(document.path))) {
           startWatchingDocument(document.path);
         }
       }
@@ -999,8 +1021,8 @@ function Main() {
         const targetPath = documentPathsRef.current.get(key) ?? canonical;
         documentPathsRef.current.set(key, targetPath);
         if (!docStatesRef.current.has(targetPath)) {
-          if (previewTargetForPath(canonical)?.kind === "image") {
-            setDocStates((previous) => new Map(previous).set(targetPath, imageDocumentState()));
+          if (isBinaryPreviewTarget(previewTargetForPath(canonical))) {
+            setDocStates((previous) => new Map(previous).set(targetPath, binaryDocumentState()));
           } else {
             const doc = await bridge.fs.readDocument(canonical);
             setDocStates((previous) => new Map(previous).set(targetPath, documentStateFrom(doc)));
@@ -1021,7 +1043,7 @@ function Main() {
           );
         }
         setActivePath(targetPath);
-        if (previewTargetForPath(targetPath)?.kind !== "image") startWatchingDocument(targetPath);
+        if (!isBinaryPreviewTarget(previewTargetForPath(targetPath))) startWatchingDocument(targetPath);
         if (folderHint) addRoot(folderHint);
       } catch (err) {
         noticeStore.showNotice("error", err instanceof Error ? err.message : String(err));
@@ -1252,7 +1274,7 @@ function Main() {
   }, []);
 
   // Switching into a view that cannot be searched closes any open find panel.
-  const unsupportedView = gitEnabled || activePreviewTarget?.kind === "image";
+  const unsupportedView = gitEnabled || isBinaryPreviewTarget(activePreviewTarget);
   const wasUnsupportedRef = useRef(unsupportedView);
   useEffect(() => {
     if (unsupportedView && !wasUnsupportedRef.current) dismissFind();
@@ -1294,7 +1316,7 @@ function Main() {
       }
       if ((key === "f" || key === "h") && !event.defaultPrevented) {
         event.preventDefault();
-        const unsupported = gitEnabled || activePreviewTarget?.kind === "image";
+        const unsupported = gitEnabled || isBinaryPreviewTarget(activePreviewTarget);
         if (unsupported) {
           dismissFind();
           return;
@@ -2307,6 +2329,8 @@ function Main() {
               findToken={findToken}
               findSeed={findSeed}
               findDismissToken={findDismissToken}
+              pdfMtimeMs={fileStat?.modifiedAt ?? 0}
+              onPdfOutline={setOutline}
               annotateSource
               hidden={mode === "source" || mode === "wysiwyg" || gitEnabled}
               onFindDismiss={() => {}}
@@ -2335,8 +2359,8 @@ function Main() {
         fileUnavailable={Boolean(activeState?.missing) || unavailableKeys.has(documentPathKey(activePath))}
         dirty={activeDirty}
         savedOnce={Boolean(activeState?.savedOnce)}
-        lineCount={mode === "preview" || activePreviewTarget?.kind === "image" ? null : countLines(activeContent)}
-        cursor={mode === "preview" || activePreviewTarget?.kind === "image" ? null : selection}
+        lineCount={mode === "preview" || isBinaryPreviewTarget(activePreviewTarget) ? null : countLines(activeContent)}
+        cursor={mode === "preview" || isBinaryPreviewTarget(activePreviewTarget) ? null : selection}
         zoomControls={standaloneZoom.enabled ? standaloneZoom : pageZoom.enabled ? pageZoom : null}
         gitControls={activeState && !isUntitledPath(activePath) ? {
           enabled: gitEnabled,

@@ -3,6 +3,9 @@ import { t } from "../i18n";
 /** Event used to request the enlarged viewer for images and diagram SVGs. */
 export const VIEWER_OPEN_EVENT = "panda-live-lite:viewer-open";
 
+/** Event used to jump a PDF preview to a 1-based page (e.g. from the outline). */
+export const PDF_PAGE_JUMP_EVENT = "panda-live-lite:pdf-jump-page";
+
 /** Payload for the enlarged viewer: image src/alt or sanitized SVG string. */
 export type ViewerOpenDetail =
   | { kind: "image"; src: string; alt?: string }
@@ -10,6 +13,10 @@ export type ViewerOpenDetail =
 
 export function openViewer(detail: ViewerOpenDetail): void {
   window.dispatchEvent(new CustomEvent(VIEWER_OPEN_EVENT, { detail }));
+}
+
+export function jumpPdfPage(page: number): void {
+  window.dispatchEvent(new CustomEvent(PDF_PAGE_JUMP_EVENT, { detail: page }));
 }
 
 const EXPAND_ICON =

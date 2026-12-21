@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { clampViewerZoom } from "../../src/app/ViewerDialog";
-import { attachViewerExpandButton, openViewer, VIEWER_OPEN_EVENT } from "../../src/shared/viewer-events";
+import {
+  attachViewerExpandButton,
+  jumpPdfPage,
+  openViewer,
+  PDF_PAGE_JUMP_EVENT,
+  VIEWER_OPEN_EVENT,
+} from "../../src/shared/viewer-events";
 
 describe("viewer zoom bounds", () => {
   it("clamps to 30–1000%", () => {
@@ -65,5 +71,16 @@ describe("viewer expand button", () => {
     openViewer({ kind: "svg", svg: "<svg></svg>" });
     window.removeEventListener(VIEWER_OPEN_EVENT, onOpen);
     expect(received).toEqual([{ kind: "svg", svg: "<svg></svg>" }]);
+  });
+
+  it("jumpPdfPage dispatches a 1-based page request", () => {
+    const received: unknown[] = [];
+    const onJump = (event: Event): void => {
+      received.push((event as CustomEvent).detail);
+    };
+    window.addEventListener(PDF_PAGE_JUMP_EVENT, onJump);
+    jumpPdfPage(7);
+    window.removeEventListener(PDF_PAGE_JUMP_EVENT, onJump);
+    expect(received).toEqual([7]);
   });
 });

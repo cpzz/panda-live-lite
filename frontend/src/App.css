@@ -4323,3 +4323,131 @@ body.resizing * {
   color: inherit;
   border-radius: var(--radius-2xs);
 }
+
+.pdf-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-toolbar {
+  gap: 6px;
+}
+
+.pdf-toolbar .icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pdf-page-jump,
+.pdf-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-zoom-controls {
+  margin-left: auto;
+}
+
+.pdf-toolbar input {
+  width: 58px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl, 5px);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-toolbar .pdf-page-jump input {
+  width: 52px;
+}
+
+.pdf-viewer {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-muted);
+  scrollbar-gutter: stable;
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-inline: auto;
+}
+
+.pdf-page {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.pdf-page-label {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.pdf-viewer.pdf-invert .pdf-page {
+  background: #1b1b1b;
+  border-color: #3a3a3a;
+}
+
+.pdf-viewer.pdf-invert canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  color: transparent;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  --total-scale-factor: 1;
+  --min-font-size: 1;
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+
+.pdf-text-layer span {
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  color: transparent;
+  user-select: text;
+  -webkit-user-select: text;
+  transform-origin: 0 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-text-layer .markedContent {
+  display: contents;
+}

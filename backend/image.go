@@ -34,6 +34,11 @@ var bitmapExtMIME = map[string]string{
 	".ico":  "image/x-icon",
 }
 
+// pdfExtMIME lists binary PDF documents opened as read-only previews.
+var pdfExtMIME = map[string]string{
+	".pdf": "application/pdf",
+}
+
 // ImageFile carries an image payload for inline display in the renderer.
 type ImageFile struct {
 	Mime string `json:"mime"`
@@ -52,10 +57,17 @@ func isBitmapPath(path string) bool {
 	return ok
 }
 
+// isPdfPath reports whether the path is a binary PDF document.
+func isPdfPath(path string) bool {
+	_, ok := pdfExtMIME[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
 // isOpenablePath reports whether a path can be opened as a document: an
-// editable text file (including names without a known extension) or a bitmap.
+// editable text file (including names without a known extension), a bitmap,
+// or a PDF preview.
 func isOpenablePath(path string) bool {
-	return isEditableTextPath(path) || isBitmapPath(path)
+	return isEditableTextPath(path) || isBitmapPath(path) || isPdfPath(path)
 }
 
 // ReadImageFile reads an image as base64 for inline <img src="data:..."> use.
