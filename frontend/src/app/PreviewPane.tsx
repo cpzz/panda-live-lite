@@ -29,6 +29,10 @@ interface PreviewPaneProps {
   previewTarget?: PreviewTarget | null;
   mathSignature: string;
   findToken: number;
+  /** Selected text carried from a Ctrl+F/H request. */
+  findSeed?: string;
+  /** Increment to close the find panel (unsupported views). */
+  findDismissToken?: number;
   /** Annotate block elements with source lines for split-view scrolling. */
   annotateSource: boolean;
   hidden: boolean;
@@ -56,6 +60,8 @@ export function PreviewPane({
   previewTarget,
   mathSignature,
   findToken,
+  findSeed,
+  findDismissToken = 0,
   annotateSource,
   hidden,
   onFindDismiss,
@@ -83,6 +89,7 @@ export function PreviewPane({
   const pageZoomRef = useRef(pageZoom);
   pageZoomRef.current = pageZoom;
   const handledFindRef = useRef(0);
+  const lastFindDismissRef = useRef(findDismissToken);
   const activePathRef = useRef(activePath);
   const previousPathRef = useRef(activePath);
   const renderedPathRef = useRef("");
@@ -166,6 +173,13 @@ export function PreviewPane({
     handledFindRef.current = findToken;
     setFindOpen(true);
   }, [findToken]);
+
+  // 切换到不支持查找的视图时关闭面板。
+  useEffect(() => {
+    if (findDismissToken === lastFindDismissRef.current) return;
+    lastFindDismissRef.current = findDismissToken;
+    setFindOpen(false);
+  }, [findDismissToken]);
 
   // Measure the usable pane width; fit-width follows split drags and resizes.
   useLayoutEffect(() => {
@@ -290,6 +304,7 @@ export function PreviewPane({
           containerRef={previewRef}
           contentKey={html}
           requestToken={findToken}
+          seed={findSeed}
           onClose={closeFind}
         />
       )}

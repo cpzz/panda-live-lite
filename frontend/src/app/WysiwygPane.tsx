@@ -37,6 +37,8 @@ interface WysiwygPaneProps {
   document: WysiwygDocument;
   hidden: boolean;
   searchRequest: SearchRequest | null;
+  /** Increment to close the find panel (unsupported views). */
+  findDismissToken?: number;
   jump: { index: number; token: number } | null;
   onChange(content: string): void;
   onNotice?(message: string): void;
@@ -54,6 +56,7 @@ export function WysiwygPane({
   document,
   hidden,
   searchRequest,
+  findDismissToken = 0,
   jump,
   onChange,
   onNotice,
@@ -280,7 +283,10 @@ export function WysiwygPane({
       </div>
       <SearchPanel
         editor={editorRef.current}
-        request={hidden ? null : searchRequest}
+        request={searchRequest}
+        readOnly={document.readOnly}
+        documentKey={`${document.id}:${document.revision}`}
+        dismissToken={findDismissToken}
         onClose={() => undefined}
       />
       <div className="wysiwyg-host" ref={hostRef} />

@@ -16,6 +16,7 @@
   "清除": "Clear",
   "清除代码块内容": "Clear code block content",
   "确定清除该代码块的内容吗？此操作无法撤销。": "Clear this code block's content? This cannot be undone.",
+  "输入行号或 行:列": "Enter a line number or line:column",
   "折叠": "Fold",
   "展开": "Unfold",
   "剪切": "Cut",

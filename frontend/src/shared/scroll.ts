@@ -41,6 +41,31 @@ export function ratioScrollTop(
   return Math.max(0, scrollTop + elementOffsetFromTop - containerHeight * ratio);
 }
 
+/** 计算让目标矩形在滚动容器中居中的 scrollTop。 */
+export function centeredScrollTop(
+  scrollTop: number,
+  rectOffsetFromTop: number,
+  containerHeight: number,
+  rectHeight: number,
+): number {
+  return Math.max(0, scrollTop + rectOffsetFromTop - (containerHeight - rectHeight) / 2);
+}
+
+/** 把已测量的矩形滚到容器中央，只写容器自身，不带动外层页面。 */
+export function centerRectInContainer(
+  container: HTMLElement,
+  rect: { top: number; height: number; width?: number },
+): void {
+  if (rect.height === 0 && rect.width === 0) return;
+  const hostRect = container.getBoundingClientRect();
+  container.scrollTop = centeredScrollTop(
+    container.scrollTop,
+    rect.top - hostRect.top,
+    container.clientHeight,
+    rect.height,
+  );
+}
+
 /**
  * CodeMirror `scrollIntoView({ y: "start", yMargin })` 的 margin：让目标行
  * 落在视口高度的 ratio 处。与 ratioScrollTop 同一套 1/3 语义，拆出便于测试。

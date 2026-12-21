@@ -25,6 +25,8 @@ export interface SourcePaneHandle {
   getViewportLineAtRatio(ratio?: number): number;
   revealLineAtRatio(line: number, ratio?: number): void;
   isLineVisible(line: number): boolean;
+  /** Jump to a source line (1-based) and optional column. */
+  gotoLine(line: number, column?: number): void;
   /** Drop the saved editor state for a closed tab. */
   forget(path: string): void;
 }
@@ -202,6 +204,7 @@ export const SourcePane = forwardRef<SourcePaneHandle, SourcePaneProps>(function
       getViewportLineAtRatio: (ratio) => editorRef.current?.getViewportLineAtRatio(ratio) ?? 1,
       revealLineAtRatio: (line, ratio) => editorRef.current?.revealLineAtRatio(line, ratio),
       isLineVisible: (line) => editorRef.current?.isLineVisible(line) ?? false,
+      gotoLine: (line, column) => editorRef.current?.gotoLine(line, column),
       forget: (path) => {
         statesRef.current.delete(path);
         scrollsRef.current.delete(path);

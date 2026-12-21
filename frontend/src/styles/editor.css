@@ -322,3 +322,13 @@
   color: var(--diff-del-fg);
   text-decoration: line-through;
 }
+
+.prose-editor .search-match {
+  border-radius: 2px;
+  background: var(--search-match);
+}
+
+.prose-editor .search-match-active {
+  background: var(--search-match-active);
+  box-shadow: 0 0 0 1px var(--accent);
+}

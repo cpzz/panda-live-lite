@@ -761,6 +761,22 @@ export class SourceEditor {
   }
 
   /**
+   * Jump the cursor to `line` (1-based) and optional `column`, scrolling the
+   * position into view. Out-of-range values are clamped to the document.
+   */
+  gotoLine(line: number, column = 1): void {
+    const state = this.view.state;
+    const target = state.doc.line(Math.min(Math.max(1, Math.floor(line)), state.doc.lines));
+    const columnClamped = Math.min(Math.max(1, Math.floor(column)), target.length + 1);
+    const pos = target.from + columnClamped - 1;
+    this.view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+    });
+    this.view.focus();
+  }
+
+  /**
    * Scroll the source to a line at the given viewport ratio without touching the
    * selection. Writing scrollTop synchronously lets the split-view echo check
    * match the exact target instead of a timing window.

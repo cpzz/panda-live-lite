@@ -106,6 +106,17 @@ describe("SourceEditor", () => {
     expect(open.querySelector("path")?.getAttribute("d")).toBe("m6 9 6 6 6-6");
     expect(closed.querySelector("path")?.getAttribute("d")).toBe("m9 18 6-6-6-6");
   });
+
+  it("jumps to a line and column, clamping out-of-range values", () => {
+    const { editor, onSelection } = createEditor("one\ntwo\nthree\n");
+    editor.gotoLine(2, 2);
+    const info = onSelection.mock.calls.at(-1)?.[0];
+    expect(info).toEqual({ line: 2, column: 2 });
+
+    editor.gotoLine(999, 999);
+    // "one\ntwo\nthree\n" has a trailing empty line; clamping lands there.
+    expect(onSelection.mock.calls.at(-1)?.[0]).toEqual({ line: 4, column: 1 });
+  });
 });
 
 describe("foldRangesForText", () => {

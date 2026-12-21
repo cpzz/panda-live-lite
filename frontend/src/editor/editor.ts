@@ -859,13 +859,17 @@ export class PandaEditor {
     }
   }
 
+  /** 当前插件状态对应的计数（从 1 开始）。 */
+  private searchCount(): { active: number; total: number } {
+    const state = getSearchState(this.view);
+    const total = state?.ranges.length ?? 0;
+    return { active: total > 0 ? (state?.active ?? 0) + 1 : 0, total };
+  }
+
   /** 查找：返回当前匹配序号（从 1 开始）与总数。见 doc/design.md §11.5。 */
   search(term: string, options: SearchOptions): { active: number; total: number } {
-    const state = setSearch(this.view, term, options);
-    return {
-      active: state.ranges.length > 0 ? state.active + 1 : 0,
-      total: state.ranges.length,
-    };
+    setSearch(this.view, term, options);
+    return this.searchCount();
   }
 
   findNext(direction: 1 | -1): { active: number; total: number } {
@@ -874,12 +878,24 @@ export class PandaEditor {
     return { active: index >= 0 ? index + 1 : 0, total: state?.ranges.length ?? 0 };
   }
 
-  replaceCurrent(replacement: string): number {
-    return replaceCurrentMatch(this.view, replacement);
+  /** 替换当前匹配；只读文档不写入。返回替换后的计数与当前位置。 */
+  replaceCurrent(replacement: string): { active: number; total: number } {
+    const before = getSearchState(this.view);
+    if (this.readOnly || !before || before.ranges.length === 0) {
+      return { active: 0, total: before?.ranges.length ?? 0 };
+    }
+    replaceCurrentMatch(this.view, replacement);
+    return this.searchCount();
   }
 
-  replaceAll(replacement: string): number {
-    return replaceAllMatches(this.view, replacement);
+  /** 替换全部；只读文档不写入。返回替换后的计数与当前位置。 */
+  replaceAll(replacement: string): { active: number; total: number } {
+    const before = getSearchState(this.view);
+    if (this.readOnly || !before || before.ranges.length === 0) {
+      return { active: 0, total: before?.ranges.length ?? 0 };
+    }
+    replaceAllMatches(this.view, replacement);
+    return this.searchCount();
   }
 
   clearSearch(): void {

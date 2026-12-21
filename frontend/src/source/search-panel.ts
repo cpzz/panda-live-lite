@@ -141,12 +141,13 @@ export class SearchPanel implements Panel {
       this.query.regexp,
       () => this.commit({ regexp: !this.query.regexp }),
     );
-    this.prevButton = iconButton("previous", findIconSvg("previous"), t("上一个"), () => findPrevious(view));
-    this.nextButton = iconButton("next", findIconSvg("next"), t("下一个"), () => findNext(view));
-    const close = iconButton("close", findIconSvg("close"), t("关闭"), () => {
-      closeSearchPanel(view);
-      view.focus();
-    });
+    this.prevButton = iconButton(
+      "previous",
+      findIconSvg("previous"),
+      t("上一个（Shift+Enter）"),
+      () => findPrevious(view),
+    );
+    this.nextButton = iconButton("next", findIconSvg("next"), t("下一个（Enter）"), () => findNext(view));
     findRow.append(
       this.toggleReplace,
       this.searchField.wrap,
@@ -156,7 +157,6 @@ export class SearchPanel implements Panel {
       this.regexToggle,
       this.prevButton,
       this.nextButton,
-      close,
     );
 
     this.replaceRow = document.createElement("div");

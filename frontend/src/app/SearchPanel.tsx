@@ -9,11 +9,24 @@ interface SearchPanelProps {
   editor: PandaEditor | null;
   /** 查找/替换请求；token 递增表示重新聚焦，mode 决定是否显示替换行。 */
   request: SearchRequest | null;
+  /** 只读文档禁用替换。 */
+  readOnly: boolean;
+  /** 文档标识；切换标签后 editor.reset 会清空插件状态，需要重新计算匹配。 */
+  documentKey: string;
+  /** 递增时关闭面板（切换到不支持查找的视图）。 */
+  dismissToken: number;
   onClose(): void;
 }
 
 /** WYSIWYG 查找替换面板：匹配高亮由 ProseMirror 插件提供。见 doc/design.md §11.5。 */
-export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
+export function SearchPanel({
+  editor,
+  request,
+  readOnly,
+  documentKey,
+  dismissToken,
+  onClose,
+}: SearchPanelProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<SearchMode>("find");
   const [term, setTerm] = useState("");
@@ -26,6 +39,7 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
   const pendingFocusRef = useRef(false);
   /** 已消费的请求 token；模式切换导致 request 变为 null 再恢复时不重放。 */
   const handledTokenRef = useRef(0);
+  const lastDismissRef = useRef(dismissToken);
 
   useEffect(() => {
     if (!request) return;
@@ -35,7 +49,8 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
     if (request.editorMode && request.editorMode !== "wysiwyg") return;
     if (request.surface && request.surface !== "wysiwyg") return;
     setOpen(true);
-    setMode(request.mode);
+    // 只读文档不展开替换行。
+    setMode(request.mode === "replace" && !readOnly ? "replace" : "find");
     // 选中的文本作为查找源；没有选区时保留上一次的查找词。
     if (request.seed) setTerm(request.seed);
     if (request.replacement !== undefined) setReplacement(request.replacement);
@@ -59,12 +74,25 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
     }
   };
 
-  // 模式切换时 request 变为 null：关闭面板，避免切回该模式时重新出现。
+  // 切换到不支持查找的视图时关闭面板。
   useEffect(() => {
-    if (request || !open) return;
+    if (dismissToken === lastDismissRef.current) return;
+    lastDismissRef.current = dismissToken;
     editor?.clearSearch();
     setOpen(false);
-  }, [request, open, editor]);
+  }, [dismissToken, editor]);
+
+  // 切换文档后 editor.reset 清空了搜索插件状态，重新计算匹配与计数。
+  // 模式/标签切换不改变 request token，面板与查找词保持不变。
+  useEffect(() => {
+    if (!open || !editor) return;
+    const timer = setTimeout(() => {
+      setInfo(editor.search(term, options));
+    }, 120);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [open, editor, term, options, documentKey]);
 
   // Esc 不依赖输入框焦点：窗口任意位置都能关闭查找面板。
   useEffect(() => {
@@ -78,16 +106,6 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, editor]);
-
-  useEffect(() => {
-    if (!open || !editor) return;
-    const timer = setTimeout(() => {
-      setInfo(editor.search(term, options));
-    }, 120);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [open, editor, term, options]);
 
   if (!open) return null;
 
@@ -106,10 +124,9 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (!editor) return;
-      // 查找框 Enter 跳到下一个匹配；替换框 Enter 替换当前匹配。
+      // 查找框 Enter 跳到下一个匹配；替换框 Enter 替换当前匹配并前进到下一个。
       if (event.target === replaceInputRef.current) {
-        editor.replaceCurrent(replacement);
-        setInfo(editor.search(term, options));
+        if (!readOnly) setInfo(editor.replaceCurrent(replacement));
       } else {
         setInfo(editor.findNext(event.shiftKey ? -1 : 1));
       }
@@ -124,12 +141,15 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
           className="find-toggle"
           aria-label={mode === "replace" ? t("收起替换") : t("展开替换")}
           aria-expanded={mode === "replace"}
+          disabled={readOnly}
           title={
-            mode === "replace"
-              ? t("收起替换（Ctrl+F）")
-              : navigator.platform.startsWith("Mac")
-                ? t("展开替换")
-                : t("展开替换（Ctrl+H）")
+            readOnly
+              ? t("当前文档只读")
+              : mode === "replace"
+                ? t("收起替换（Ctrl+F）")
+                : navigator.platform.startsWith("Mac")
+                  ? t("展开替换")
+                  : t("展开替换（Ctrl+H）")
           }
           onClick={() => {
             const next = mode === "replace" ? "find" : "replace";
@@ -250,11 +270,10 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
             className="find-icon"
             aria-label={t("替换")}
             title={t("替换（Enter）")}
-            disabled={info.total === 0}
+            disabled={info.total === 0 || readOnly}
             onClick={() => {
-              if (!editor) return;
-              editor.replaceCurrent(replacement);
-              setInfo(editor.search(term, options));
+              if (!editor || readOnly) return;
+              setInfo(editor.replaceCurrent(replacement));
             }}
           >
             <Icon name="replace" size={14} />
@@ -264,11 +283,10 @@ export function SearchPanel({ editor, request, onClose }: SearchPanelProps) {
             className="find-icon"
             aria-label={t("全部替换")}
             title={t("全部替换")}
-            disabled={info.total === 0}
+            disabled={info.total === 0 || readOnly}
             onClick={() => {
-              if (!editor) return;
-              editor.replaceAll(replacement);
-              setInfo(editor.search(term, options));
+              if (!editor || readOnly) return;
+              setInfo(editor.replaceAll(replacement));
             }}
           >
             <Icon name="replace-all" size={14} />

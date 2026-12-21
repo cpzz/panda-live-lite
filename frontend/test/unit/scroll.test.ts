@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  centeredScrollTop,
   elementScrollRatio,
   isBoxVisible,
   isEchoScroll,
@@ -24,6 +25,11 @@ describe("split-view scroll helpers", () => {
     expect(ratioScrollTop(10, -50, 300, 1 / 3)).toBe(0);
     expect(ratioMargin(300, 1 / 3)).toBe(100);
     expect(ratioMargin(10, 1 / 3)).toBeCloseTo(10 / 3);
+  });
+
+  it("centers a measured rect inside its scroll container", () => {
+    expect(centeredScrollTop(200, 500, 400, 20)).toBe(510);
+    expect(centeredScrollTop(0, 10, 400, 20)).toBe(0);
   });
 
   it("reads and writes scroll ratios within the valid range", () => {

@@ -64,6 +64,7 @@ import { getLocale, localeTag, t } from "./i18n";
 import { mathOptionsSignature } from "./services/math-settings";
 import { noticeStore, type NoticeKind } from "./services/notice-store";
 import type { SearchMode } from "./services/search";
+import { promptStore } from "./services/prompt";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import {
@@ -228,6 +229,9 @@ function Main() {
   const [reloadTokens, setReloadTokens] = useState<Map<string, number>>(new Map());
   const [findToken, setFindToken] = useState(0);
   const [findMode, setFindMode] = useState<SearchMode>("find");
+  const [findSeed, setFindSeed] = useState<string | undefined>(undefined);
+  /** Increment to dismiss all find panels (unsupported views). */
+  const [findDismissToken, setFindDismissToken] = useState(0);
   const [wysiwygJump, setWysiwygJump] = useState<{ index: number; token: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newDocRequest, setNewDocRequest] = useState<NewDocumentRequest | null>(null);
@@ -261,6 +265,8 @@ function Main() {
   const appRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
   const sourcePaneRef = useRef<SourcePaneHandle>(null);
+  // Which pane owns the find panel in split mode, tracked from pointer and keyboard focus.
+  const findSurfaceRef = useRef<"source" | "preview" | "wysiwyg">("source");
   // Logical scroll position (source line) captured across a mode switch.
   const pendingModeRestoreRef = useRef<{ path: string; line: number } | null>(null);
   const pendingFocusPathRef = useRef<string | null>(null);
@@ -1237,8 +1243,43 @@ function Main() {
     return () => window.clearTimeout(timer);
   }, [restored, rootPaths, documents, activePath, drafts, recent]);
 
+  // Ctrl+F/H open the find panel on the focused pane: source in source mode,
+  // source or preview in split mode (by focus), preview/wysiwyg otherwise.
+  // Unsupported views (Git, image) dismiss all panels instead of opening one.
+  const dismissFind = useCallback((): void => {
+    sourcePaneRef.current?.closeSearch();
+    setFindDismissToken((previous) => previous + 1);
+  }, []);
+
+  // Switching into a view that cannot be searched closes any open find panel.
+  const unsupportedView = gitEnabled || activePreviewTarget?.kind === "image";
+  const wasUnsupportedRef = useRef(unsupportedView);
   useEffect(() => {
+    if (unsupportedView && !wasUnsupportedRef.current) dismissFind();
+    wasUnsupportedRef.current = unsupportedView;
+  }, [unsupportedView, dismissFind]);
+
+  useEffect(() => {
+    /** Single-line selected text (≤100 chars) carried into the find box. */
+    const selectedSeed = (): string | undefined => {
+      const text = window.getSelection()?.toString() ?? "";
+      if (!text || text.length > 100 || /[\r\n]/.test(text)) return undefined;
+      return text;
+    };
+    /** Record which pane owns find in split mode; used by the next Ctrl+F/H/G. */
+    const trackSurface = (target: EventTarget | null): void => {
+      const element = target instanceof Element ? target : null;
+      if (element?.closest(".source-editor")) findSurfaceRef.current = "source";
+      else if (element?.closest(".wysiwyg-host")) findSurfaceRef.current = "wysiwyg";
+      else if (element?.closest(".preview-pane")) findSurfaceRef.current = "preview";
+    };
+
+    const onPointerDown = (event: PointerEvent): void => {
+      trackSurface(event.target);
+    };
+
     const onKeyDown = (event: KeyboardEvent): void => {
+      trackSurface(document.activeElement);
       if (!event.ctrlKey && !event.metaKey) return;
       const key = event.key.toLowerCase();
       if (key === "n") {
@@ -1251,30 +1292,66 @@ function Main() {
         if (activePath) void saveDocument(activePath);
         return;
       }
-      if (key === "f" && !event.defaultPrevented) {
+      if ((key === "f" || key === "h") && !event.defaultPrevented) {
         event.preventDefault();
-        if (mode === "preview") setFindToken((previous) => previous + 1);
-        else if (mode === "wysiwyg") {
-          setFindMode("find");
-          setFindToken((previous) => previous + 1);
-        } else sourcePaneRef.current?.openSearch();
+        const unsupported = gitEnabled || activePreviewTarget?.kind === "image";
+        if (unsupported) {
+          dismissFind();
+          return;
+        }
+        const replace = key === "h";
+        // Which pane should own the panel.
+        const surface = mode === "split" ? findSurfaceRef.current : mode;
+        if (surface === "source" || (surface === "wysiwyg" && !wysiwygAvailable)) {
+          // CodeMirror opens its own panel and reads the selection itself.
+          sourcePaneRef.current?.openSearch(replace);
+          return;
+        }
+        const seed = selectedSeed();
+        setFindSeed(seed);
+        // Preview find is read-only: Ctrl+H is equivalent to Ctrl+F there.
+        setFindMode(replace && surface !== "preview" ? "replace" : "find");
+        setFindToken((previous) => previous + 1);
       }
-      if (key === "h" && !event.defaultPrevented) {
+      if (key === "g" && !event.defaultPrevented && (mode === "source" || mode === "split")) {
+        if (gitEnabled || (mode === "split" && findSurfaceRef.current !== "source")) return;
         event.preventDefault();
-        if (mode === "preview") setFindToken((previous) => previous + 1);
-        else if (mode === "wysiwyg") {
-          setFindMode("replace");
-          setFindToken((previous) => previous + 1);
-        } else sourcePaneRef.current?.openSearch(true);
+        void promptStore
+          .ask({
+            title: t("跳转到行"),
+            label: t("输入行号或 行:列"),
+            initial: "",
+            confirmText: t("跳转"),
+          })
+          .then((value) => {
+            if (!value) return;
+            const match = /^(\d+)(?::(\d+))?$/.exec(value.trim());
+            if (!match) return;
+            sourcePaneRef.current?.gotoLine(Number(match[1]), match[2] ? Number(match[2]) : 1);
+          });
       }
       if (key === "d" && event.shiftKey) {
         event.preventDefault();
         toggleGit();
       }
     };
+    window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePath, mode, saveDocument, createUntitledDocument, toggleGit]);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [
+    activePath,
+    mode,
+    gitEnabled,
+    activePreviewTarget,
+    wysiwygAvailable,
+    saveDocument,
+    createUntitledDocument,
+    toggleGit,
+    dismissFind,
+  ]);
 
   useEffect(() => {
     if (!noticesOpen) return;
@@ -2167,9 +2244,15 @@ function Main() {
                 hidden={mode !== "wysiwyg" || gitEnabled}
                 searchRequest={
                   findToken > 0
-                    ? { mode: findMode, token: findToken, editorMode: "wysiwyg" }
+                    ? {
+                        mode: findMode,
+                        token: findToken,
+                        editorMode: "wysiwyg",
+                        seed: findSeed,
+                      }
                     : null
                 }
+                findDismissToken={findDismissToken}
                 jump={wysiwygJump}
                 onChange={(content) => {
                   setDocStates((previous) => {
@@ -2222,6 +2305,8 @@ function Main() {
               previewTarget={activePreviewTarget}
               mathSignature={mathSignature}
               findToken={findToken}
+              findSeed={findSeed}
+              findDismissToken={findDismissToken}
               annotateSource
               hidden={mode === "source" || mode === "wysiwyg" || gitEnabled}
               onFindDismiss={() => {}}

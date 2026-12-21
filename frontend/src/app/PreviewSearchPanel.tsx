@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { t } from "../i18n";
-import { buildSearchRegex, DEFAULT_SEARCH_OPTIONS, findMatches, type SearchOptions } from "../services/search";
+import { buildSearchRegex, DEFAULT_SEARCH_OPTIONS, type SearchOptions } from "../services/search";
+import { findTextRanges } from "../shared/dom-find";
+import { centerRectInContainer } from "../shared/scroll";
 import { Icon } from "./icons";
 
 const ALL_HIGHLIGHT = "panda-lite-preview-search";
@@ -42,6 +44,8 @@ interface PreviewSearchPanelProps {
   contentKey: string;
   /** Incremented token from Ctrl+F; a new token reopens and focuses the panel. */
   requestToken: number;
+  /** Selected text from Ctrl+F/H, carried into the query on a new request. */
+  seed?: string;
   onClose(): void;
 }
 
@@ -50,6 +54,7 @@ export function PreviewSearchPanel({
   containerRef,
   contentKey,
   requestToken,
+  seed,
   onClose,
 }: PreviewSearchPanelProps) {
   const [open, setOpen] = useState(false);
@@ -65,10 +70,12 @@ export function PreviewSearchPanel({
   useEffect(() => {
     if (requestToken === 0 || requestToken === handledTokenRef.current) return;
     handledTokenRef.current = requestToken;
+    // 选中文本带入查找框；没有选区时保留上一次的查找词。
+    if (seed) setTerm(seed);
     setOpen(true);
     if (inputRef.current) inputRef.current.focus();
     else pendingFocusRef.current = true;
-  }, [requestToken]);
+  }, [requestToken, seed]);
 
   const focusInput = (el: HTMLInputElement | null): void => {
     inputRef.current = el;
@@ -90,18 +97,7 @@ export function PreviewSearchPanel({
         clearHighlights();
         return;
       }
-      const found: Range[] = [];
-      const walker = window.document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const parent = node.parentElement;
-        if (!parent || parent.closest("script, style, .preview-copy")) continue;
-        for (const match of findMatches(node.nodeValue ?? "", term, options)) {
-          const range = window.document.createRange();
-          range.setStart(node, match.start);
-          range.setEnd(node, match.end);
-          found.push(range);
-        }
-      }
+      const found = findTextRanges(host, term, options);
       setRanges(found);
       setActive(0);
       const api = highlightApi();
@@ -119,7 +115,9 @@ export function PreviewSearchPanel({
     if (!range) return;
     const api = highlightApi();
     if (api) api.registry.set(ACTIVE_HIGHLIGHT, api.create([range]));
-    (range.startContainer.parentElement ?? containerRef.current)?.scrollIntoView({ block: "center" });
+    const host = containerRef.current;
+    if (!host) return;
+    centerRectInContainer(host, range.getBoundingClientRect());
   }, [open, active, ranges, containerRef]);
 
   useEffect(() => clearHighlights, []);
@@ -237,9 +235,6 @@ export function PreviewSearchPanel({
           onClick={() => step(1)}
         >
           <Icon name="arrow-down" size={14} />
-        </button>
-        <button type="button" className="find-icon" aria-label={t("关闭")} title={t("关闭")} onClick={close}>
-          <Icon name="close" size={14} />
         </button>
       </div>
     </div>
