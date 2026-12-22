@@ -907,6 +907,7 @@ describe("Sidebar tab switching", () => {
         gitWorkspacePaths={[]}
         gitRefreshToken={0}
         gitHistoryPageSize={50}
+        gitBranchSource="remote"
         onGitOpenFile={noop}
         onGitNotice={noop}
         onOpenSearch={noop}

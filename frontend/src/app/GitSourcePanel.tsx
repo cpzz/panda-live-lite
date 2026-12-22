@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { localeTag, t } from "../i18n";
 import type {
   GitChange,
@@ -9,7 +10,10 @@ import type {
   GitSnapshot,
   PandaBridge,
 } from "../shared/bridge";
+import { confirmStore } from "../services/confirm";
+import type { GitBranchSource } from "../shared/settings";
 import { joinDocumentPath } from "../utils/paths";
+import { CreateBranchDialog, SwitchBranchDialog, SwitchBranchWaitDialog } from "./GitBranchDialogs";
 import { Icon, type IconName } from "./icons";
 
 const DEFAULT_HISTORY_PAGE_SIZE = 50;
@@ -62,6 +66,8 @@ interface GitSourcePanelProps {
   refreshToken: number;
   /** Number of commits loaded per page, from Git settings. */
   historyPageSize: number;
+  /** Default source for the new-branch dialog, from Git settings. */
+  branchSource: GitBranchSource;
   /** Whether the Git sidebar tab is visible; loading is deferred until first activation. */
   active: boolean;
   onOpenFile(path: string): void;
@@ -602,6 +608,7 @@ export function GitSourcePanel({
   workspacePaths,
   refreshToken,
   historyPageSize,
+  branchSource,
   active,
   onOpenFile,
   onNotice,
@@ -617,6 +624,9 @@ export function GitSourcePanel({
     id: 0,
   });
   const [filterOpen, setFilterOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchingBranch, setSwitchingBranch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -881,16 +891,66 @@ export function GitSourcePanel({
     [state.selectedRepo, patch],
   );
 
-  const checkout = useCallback(
-    (ref: string) => {
-      if (!ref || ref === state.snapshot?.branch) return;
-      void runGitAction(t("切换分支"), async () => {
-        await bridge.git.checkout(root, ref);
-        onNotice("info", t("已切换到 {0}", ref));
-      });
-    },
-    [bridge, root, runGitAction, onNotice, state.snapshot],
-  );
+  const showWarning = useCallback((title: string, message: string): void => {
+    void confirmStore.ask({
+      title,
+      message,
+      buttons: [t("确定")],
+      defaultButton: t("确定"),
+      tone: "warning",
+    });
+  }, []);
+
+  const openSwitchBranch = useCallback((): void => {
+    if (!root || busy || operation) return;
+    setSwitchOpen(true);
+  }, [root, busy, operation]);
+
+  const confirmSwitchBranch = useCallback((branch: string): void => {
+    setSwitchOpen(false);
+    if (!branch || !root) return;
+    setSwitchingBranch(branch);
+    void (async () => {
+      patch({ busy: t("切换分支"), error: "" });
+      try {
+        await bridge.git.checkout(root, branch);
+        await load();
+        onNotice("info", t("已切换到 {0}", branch));
+      } catch (error) {
+        const text = describeGitError(error);
+        patch({ error: text });
+        setSwitchingBranch("");
+        showWarning(t("无法切换分支"), text);
+      } finally {
+        patch({ busy: "" });
+        setSwitchingBranch("");
+      }
+    })();
+  }, [bridge, root, load, onNotice, patch, showWarning]);
+
+  const openCreateBranch = useCallback((): void => {
+    if (!root || busy || operation) return;
+    setCreateOpen(true);
+  }, [root, busy, operation]);
+
+  const confirmCreateBranch = useCallback((name: string, startPoint: string): void => {
+    setCreateOpen(false);
+    if (!root) return;
+    void (async () => {
+      patch({ busy: t("新建分支"), error: "" });
+      try {
+        await bridge.git.createBranch(root, name, startPoint);
+        await load();
+        onNotice("info", t("已创建并切换到分支 {0}", name));
+      } catch (error) {
+        const text = describeGitError(error);
+        patch({ error: text });
+        showWarning(t("无法创建分支"), text);
+      } finally {
+        patch({ busy: "" });
+      }
+    })();
+  }, [bridge, root, load, onNotice, patch, showWarning]);
 
   const finishOperation = useCallback(
     (kind: "abort" | "continue") => {
@@ -954,6 +1014,8 @@ export function GitSourcePanel({
   const branchChoices = currentBranch && !branchOptions.includes(currentBranch)
     ? [currentBranch, ...branchOptions]
     : branchOptions;
+  const baseRef = state.snapshot?.upstream || state.snapshot?.defaultBranch || "";
+  const baseIsRemote = Boolean(baseRef && (state.snapshot?.remoteBranches ?? []).includes(baseRef));
 
   const renderChangeRow = (change: GitChange, group: ChangeGroup) => (
     <li className="git-source-row" key={`${group}:${change.path}`}>
@@ -1048,21 +1110,27 @@ export function GitSourcePanel({
       </div>
 
       <div className="git-source-branch-row">
-        <div className="git-source-repo">
-          <Icon name="git" size={14} />
-          <select
-            className="git-source-select"
-            aria-label={t("切换分支")}
-            title={`${t("分支")}: ${currentBranch || t("无分支")}`}
-            value={currentBranch}
-            disabled={busy || Boolean(operation) || branchChoices.length === 0}
-            onChange={(event) => checkout(event.target.value)}
-          >
-            {branchChoices.map((branch) => (
-              <option key={branch} value={branch}>{branch}</option>
-            ))}
-            {branchChoices.length === 0 && <option value="">{currentBranch || t("无分支")}</option>}
-          </select>
+        <div className="git-source-repo" aria-label={t("分支")}>
+          <div className="git-branch-labels">
+            <div className="git-branch-line">
+              <Icon name="git-branch" size={16} />
+              <span className="git-branch-label current" title={currentBranch || t("无分支")}>
+                <span className="git-branch-label-text">{currentBranch || t("无分支")}</span>
+              </span>
+            </div>
+            <div className="git-branch-line">
+              <Icon name={baseIsRemote || !baseRef ? "cloud" : "git-compare"} size={16} />
+              <span
+                className={`git-branch-label base ${baseIsRemote ? "remote" : "local"}`}
+                title={baseRef ? `${t("上游分支")}: ${baseRef}` : undefined}
+              >
+                <span className="git-branch-label-text">{baseRef}</span>
+                {baseRef && (
+                  <em className="git-branch-origin">{baseIsRemote ? t("远端") : t("本地")}</em>
+                )}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1091,6 +1159,27 @@ export function GitSourcePanel({
             onClick={push}
           >
             <Icon name="upload" size={14} />
+          </button>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="git-tool-button"
+            aria-label={t("切换分支")}
+            title={t("切换分支")}
+            disabled={!root || busy || Boolean(operation)}
+            onClick={openSwitchBranch}
+          >
+            <Icon name="git-branch" size={14} />
+          </button>
+          <button
+            type="button"
+            className="git-tool-button"
+            aria-label={t("新建分支")}
+            title={t("新建分支")}
+            disabled={!root || busy || Boolean(operation)}
+            onClick={openCreateBranch}
+          >
+            <Icon name="git-branch-plus" size={14} />
           </button>
           {tab === "history" && (
             <>
@@ -1294,6 +1383,36 @@ export function GitSourcePanel({
           </button>
         </div>
       )}
+      {switchOpen &&
+        createPortal(
+          <SwitchBranchDialog
+            branches={branchChoices}
+            currentBranch={currentBranch}
+            busy={busy}
+            onCancel={() => setSwitchOpen(false)}
+            onConfirm={confirmSwitchBranch}
+          />,
+          document.body,
+        )}
+      {switchingBranch &&
+        createPortal(
+          <SwitchBranchWaitDialog branch={switchingBranch} />,
+          document.body,
+        )}
+      {createOpen &&
+        createPortal(
+          <CreateBranchDialog
+            branches={branchChoices}
+            remoteBranches={state.snapshot?.remoteBranches ?? []}
+            baseRef={baseRef}
+            currentBranch={currentBranch}
+            initialSource={branchSource}
+            busy={busy}
+            onCancel={() => setCreateOpen(false)}
+            onCreate={confirmCreateBranch}
+          />,
+          document.body,
+        )}
     </div>
   );
 }

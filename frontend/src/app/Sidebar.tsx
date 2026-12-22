@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import type { OutlineItem } from "../formats/outline";
+import type { GitBranchSource } from "../shared/settings";
 import type { PandaBridge } from "../shared/bridge";
 import { FileTree, type TreeDocument } from "./FileTree";
 import { GitSourcePanel } from "./GitSourcePanel";
@@ -36,6 +37,7 @@ interface SidebarProps {
   gitWorkspacePaths: string[];
   gitRefreshToken: number;
   gitHistoryPageSize: number;
+  gitBranchSource: GitBranchSource;
   onGitOpenFile(path: string): void;
   onGitNotice(kind: "info" | "error", message: string): void;
   /** Open the standalone workspace search dialog. */
@@ -68,6 +70,7 @@ export function Sidebar({
   gitWorkspacePaths,
   gitRefreshToken,
   gitHistoryPageSize,
+  gitBranchSource,
   onGitOpenFile,
   onGitNotice,
   onOpenSearch,
@@ -140,6 +143,7 @@ export function Sidebar({
         workspacePaths={gitWorkspacePaths}
         refreshToken={gitRefreshToken}
         historyPageSize={gitHistoryPageSize}
+        branchSource={gitBranchSource}
         active={!hidden && tab === "source"}
         onOpenFile={onGitOpenFile}
         onNotice={onGitNotice}

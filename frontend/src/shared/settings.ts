@@ -39,9 +39,13 @@ export interface GitDiffFlags {
   ignoreCrAtEol: boolean;
 }
 
+export type GitBranchSource = "remote" | "local";
+
 export interface GitSettings {
   /** Git executable or command prefix; supports quoted paths and `wsl git`. */
   command: string;
+  /** Default source for creating a new branch; dialogs may override temporarily. */
+  branchSource: GitBranchSource;
   /** Default baseline; `auto` uses the file's latest commit. */
   baseline: GitBaselineMode;
   /** Commit reference used when `baseline` is `commit`. */
@@ -128,6 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
   math: { macros: "\\Pr = \\operatorname{Pr}", singleDollar: true },
   git: {
     command: "git",
+    branchSource: "remote",
     baseline: "auto",
     ref: "",
     flags: { ignoreWhitespace: false, ignoreBlankLines: false, ignoreCrAtEol: true },
@@ -217,6 +222,11 @@ export function mergeSettings(raw: unknown): Settings {
         typeof git.command === "string" && git.command.trim().length > 0
           ? git.command
           : DEFAULT_SETTINGS.git.command,
+      branchSource: pickEnum(
+        git.branchSource,
+        ["remote", "local"] as const,
+        DEFAULT_SETTINGS.git.branchSource,
+      ),
       baseline: pickEnum(
         git.baseline,
         ["auto", "head", "previous", "index", "commit"] as const,

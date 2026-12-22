@@ -398,5 +398,19 @@
   "结果已截断": "results truncated",
   "没有找到匹配": "No matches found",
   "输入关键字开始搜索": "Enter a query to start searching",
-  "{0}…": "{0}…"
+  "{0}…": "{0}…",
+  "新建分支默认来源": "Default source for new branches",
+  "选择本地分支": "Select local branch",
+  "无法切换分支": "Cannot switch branch",
+  "新建分支": "New branch",
+  "起点分支": "Start point",
+  "无可用分支": "No branches available",
+  "输入新分支名": "Enter new branch name",
+  "将基于 {0} 创建并切换到新分支。": "Create and switch to a new branch based on {0}.",
+  "创建后会自动切换到新分支。": "You will switch to the new branch after creation.",
+  "已创建并切换到分支 {0}": "Created and switched to branch {0}",
+  "无法创建分支": "Cannot create branch",
+  "上游分支": "Upstream branch",
+  "远端": "Remote",
+  "本地": "Local"
 }

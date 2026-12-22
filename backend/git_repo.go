@@ -34,6 +34,7 @@ const (
 )
 
 var repoRefPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/~^@{}-]{0,119}$`)
+var repoBranchNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$`)
 
 // GitChange is one working-tree entry in the repository status.
 type GitChange struct {
@@ -66,17 +67,19 @@ type GitRemote struct {
 
 // GitSnapshot is the full repository state shown in the source control panel.
 type GitSnapshot struct {
-	InRepo    bool        `json:"inRepo"`
-	Root      string      `json:"root"`
-	Branch    string      `json:"branch"`
-	Detached  bool        `json:"detached"`
-	Upstream  string      `json:"upstream"`
-	Ahead     int         `json:"ahead"`
-	Behind    int         `json:"behind"`
-	Remotes   []GitRemote `json:"remotes"`
-	Branches  []string    `json:"branches"`
-	Operation string      `json:"operation"`
-	Changes   []GitChange `json:"changes"`
+	InRepo         bool        `json:"inRepo"`
+	Root           string      `json:"root"`
+	Branch         string      `json:"branch"`
+	Detached       bool        `json:"detached"`
+	Upstream       string      `json:"upstream"`
+	Ahead          int         `json:"ahead"`
+	Behind         int         `json:"behind"`
+	Remotes        []GitRemote `json:"remotes"`
+	Branches       []string    `json:"branches"`
+	RemoteBranches []string    `json:"remoteBranches"`
+	DefaultBranch  string      `json:"defaultBranch"`
+	Operation      string      `json:"operation"`
+	Changes        []GitChange `json:"changes"`
 }
 
 // GitRepoCommit is one entry in the repository commit history.
@@ -111,7 +114,12 @@ type GitCommitDetail struct {
 }
 
 func emptyGitSnapshot() GitSnapshot {
-	return GitSnapshot{Remotes: []GitRemote{}, Branches: []string{}, Changes: []GitChange{}}
+	return GitSnapshot{
+		Remotes:        []GitRemote{},
+		Branches:       []string{},
+		RemoteBranches: []string{},
+		Changes:        []GitChange{},
+	}
 }
 
 // runGitRepo executes a Git command with an explicit timeout and optional
@@ -215,6 +223,8 @@ func (a *App) GitSnapshot(path string) (GitSnapshot, error) {
 	}
 	branchOut, branchErr := runGitRepo(root, gitStatusTimeout, "", false,
 		"for-each-ref", "--format=%(refname:short)", "refs/heads/")
+	remoteBranchOut, remoteBranchErr := runGitRepo(root, gitStatusTimeout, "", false,
+		"for-each-ref", "--format=%(refname:short)", "refs/remotes/")
 	snapshot := emptyGitSnapshot()
 	snapshot.InRepo = true
 	snapshot.Root = root
@@ -228,7 +238,49 @@ func (a *App) GitSnapshot(path string) (GitSnapshot, error) {
 			}
 		}
 	}
+	if remoteBranchErr == nil {
+		for _, line := range strings.Split(remoteBranchOut, "\n") {
+			value := strings.TrimSpace(line)
+			if value == "" || strings.HasSuffix(value, "/HEAD") {
+				continue
+			}
+			snapshot.RemoteBranches = append(snapshot.RemoteBranches, value)
+		}
+	}
+	snapshot.DefaultBranch = detectDefaultBranch(root, snapshot.Branches, snapshot.RemoteBranches)
 	return snapshot, nil
+}
+
+// detectDefaultBranch resolves the repository's default branch, preferring the
+// remote HEAD symbolic ref and falling back to conventional main/master names.
+func detectDefaultBranch(root string, branches, remoteBranches []string) string {
+	if out, err := runGitRepo(root, gitStatusTimeout, "", false,
+		"symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if value := strings.TrimSpace(out); value != "" {
+			return value
+		}
+	}
+	for _, wanted := range []string{"origin/main", "origin/master"} {
+		for _, candidate := range remoteBranches {
+			if candidate == wanted {
+				return candidate
+			}
+		}
+	}
+	for _, candidate := range remoteBranches {
+		parts := strings.SplitN(candidate, "/", 2)
+		if len(parts) == 2 && (parts[1] == "main" || parts[1] == "master") {
+			return candidate
+		}
+	}
+	for _, wanted := range []string{"main", "master"} {
+		for _, candidate := range branches {
+			if candidate == wanted {
+				return candidate
+			}
+		}
+	}
+	return ""
 }
 
 func changeKind(indexStatus, worktreeStatus string, untracked, conflicted bool) string {
@@ -809,6 +861,60 @@ func (a *App) GitCheckout(root, ref string) (GitSnapshot, error) {
 		return emptyGitSnapshot(), err
 	}
 	return a.GitSnapshot(root)
+}
+
+// GitCreateBranch creates a local branch from a validated start point and
+// switches HEAD to it. An empty start point uses HEAD.
+func (a *App) GitCreateBranch(root, name, startPoint string) (GitSnapshot, error) {
+	trimmedName := strings.TrimSpace(name)
+	if !validRepoBranchName(root, trimmedName) {
+		return emptyGitSnapshot(), repoError(errGitInvalidRef + "Invalid branch name: " + name)
+	}
+	trimmedStart := strings.TrimSpace(startPoint)
+	if trimmedStart != "" && !repoRefPattern.MatchString(trimmedStart) {
+		return emptyGitSnapshot(), repoError(errGitInvalidRef + "Invalid start point: " + startPoint)
+	}
+	if _, err := runGitRepo(root, gitStatusTimeout, "", false,
+		"check-ref-format", "--branch", trimmedName); err != nil {
+		return emptyGitSnapshot(), repoError(errGitInvalidRef + "Invalid branch name: " + name)
+	}
+	args := []string{"checkout", "-b", trimmedName}
+	if trimmedStart != "" {
+		args = append(args, trimmedStart)
+	}
+	if _, err := runGitRepo(root, gitStatusTimeout, "", false, args...); err != nil {
+		return emptyGitSnapshot(), err
+	}
+	return a.GitSnapshot(root)
+}
+
+func validRepoBranchName(root, name string) bool {
+	if !repoBranchNamePattern.MatchString(name) {
+		return false
+	}
+	if strings.Contains(name, "..") || strings.Contains(name, "//") || strings.Contains(name, "@{") {
+		return false
+	}
+	if strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, ".lock") {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	for _, segment := range parts {
+		if strings.HasPrefix(segment, ".") || strings.HasSuffix(segment, ".lock") {
+			return false
+		}
+	}
+	// A local branch named "<remote>/..." would collide with remote-tracking refs.
+	if len(parts) > 1 {
+		if out, err := runGitRepo(root, gitStatusTimeout, "", false, "remote"); err == nil {
+			for _, line := range strings.Split(out, "\n") {
+				if strings.TrimSpace(line) == parts[0] {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 // GitAbort aborts the in-progress merge, rebase or cherry-pick in root.

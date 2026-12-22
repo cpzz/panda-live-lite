@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitSourcePanel } from "../../src/app/GitSourcePanel";
+import { confirmStore } from "../../src/services/confirm";
 import type { GitSnapshot, PandaBridge } from "../../src/shared/bridge";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,6 +33,8 @@ function snapshot(overrides: Partial<GitSnapshot> = {}): GitSnapshot {
     behind: 0,
     remotes: [{ name: "origin", url: "https://example.com/repo.git" }],
     branches: ["main"],
+    remoteBranches: ["origin/main"],
+    defaultBranch: "origin/main",
     operation: "",
     changes: [],
     ...overrides,
@@ -48,6 +51,7 @@ function makeBridge(overrides: {
   pull?: ReturnType<typeof vi.fn>;
   push?: ReturnType<typeof vi.fn>;
   checkout?: ReturnType<typeof vi.fn>;
+  createBranch?: ReturnType<typeof vi.fn>;
   commitDetail?: ReturnType<typeof vi.fn>;
   repos?: ReturnType<typeof vi.fn>;
 } = {}): PandaBridge {
@@ -63,6 +67,7 @@ function makeBridge(overrides: {
       pull: overrides.pull ?? vi.fn(async () => snapshot()),
       push: overrides.push ?? vi.fn(async () => snapshot()),
       checkout: overrides.checkout ?? vi.fn(async () => snapshot()),
+      createBranch: overrides.createBranch ?? vi.fn(async () => snapshot()),
       commitDetail: overrides.commitDetail ?? vi.fn(async () => ({
         hash: "aaa", shortHash: "aaa1111", subject: "subject",
         author: "Author", date: "2026-01-01", body: "", rawMessage: "subject",
@@ -84,6 +89,7 @@ function mount(
   refreshToken = 0,
   pageSize = 50,
   onOpenFile = vi.fn(),
+  branchSource: "remote" | "local" = "remote",
 ): void {
   act(() => {
     root.render(
@@ -93,6 +99,7 @@ function mount(
         workspacePaths={["/repo"]}
         refreshToken={refreshToken}
         historyPageSize={pageSize}
+        branchSource={branchSource}
         active={active}
         onOpenFile={onOpenFile}
         onNotice={vi.fn()}
@@ -236,8 +243,14 @@ describe("GitSourcePanel", () => {
     expect(host.querySelector(".git-source-head .git-source-repo")).not.toBeNull();
     expect(host.querySelector(".git-source-head .git-source-actions")).toBeNull();
     const branchRow = host.querySelector(".git-source-branch-row")!;
-    expect(branchRow.textContent).toContain("main");
-    expect(branchRow.textContent).not.toContain("origin/main");
+    const lines = [...branchRow.querySelectorAll(".git-branch-line")];
+    expect(lines.length).toBe(2);
+    expect(lines[0]!.querySelector("svg")).not.toBeNull();
+    expect(lines[1]!.querySelector("svg")).not.toBeNull();
+    expect(lines[0]!.querySelector(".git-branch-label.current")?.textContent).toBe("main");
+    expect(lines[1]!.querySelector(".git-branch-label.base")?.textContent).toContain("origin/main");
+    expect(branchRow.querySelector(".git-branch-origin")?.textContent).toBe("远端");
+    expect(branchRow.querySelector("select")).toBeNull();
     expect(host.querySelector(".git-source-actions-row .git-source-actions")).not.toBeNull();
   });
 
@@ -251,7 +264,7 @@ describe("GitSourcePanel", () => {
     expect(host.querySelector(".git-source-head .git-source-counts")).toBeNull();
   });
 
-  it("switches branch from a native select like the repo picker", async () => {
+  it("switches branch from a local-branch dialog", async () => {
     const checkout = vi.fn(async () => snapshot({ branch: "feature" }));
     const bridge = makeBridge({
       checkout,
@@ -261,14 +274,26 @@ describe("GitSourcePanel", () => {
     await flush();
     const branchRow = host.querySelector(".git-source-branch-row")!;
     expect(branchRow.querySelector(".git-source-repo svg")).not.toBeNull();
-    const branchSelect = branchRow.querySelector<HTMLSelectElement>(".git-source-select")!;
-    expect(branchSelect.value).toBe("main");
     await act(async () => {
-      branchSelect.value = "feature";
-      branchSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      buttonsByLabel("切换分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    expect(dialog).not.toBeNull();
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    expect([...select.options].map((option) => option.value)).toEqual(["main", "feature"]);
+    await act(async () => {
+      select.value = "feature";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const confirm = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "确定",
+    )!;
+    await act(async () => {
+      confirm.click();
     });
     await flush();
     expect(checkout).toHaveBeenCalledWith("/repo", "feature");
+    expect(document.querySelector(".git-branch-dialog")).toBeNull();
   });
 
   it("shows commit file status icons and colors", async () => {
@@ -585,22 +610,23 @@ describe("GitSourcePanel", () => {
     expect(logFiltered).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the search toggle only on the history tab, after push and separated by a divider", async () => {
+  it("separates switch branch from push and shows the search toggle only on the history tab", async () => {
     mount(makeBridge());
     await flush();
     const actions = host.querySelector(".git-source-actions")!;
     expect(actions.querySelector(".git-filter-toggle")).toBeNull();
-    expect(actions.querySelector(".toolbar-divider")).toBeNull();
+    expect(actions.querySelectorAll(".toolbar-divider").length).toBe(1);
+    expect(actions.querySelector(".toolbar-divider")?.nextElementSibling?.getAttribute("aria-label")).toBe("切换分支");
 
     const historyTab = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-tab")]
       .find((button) => button.textContent === "历史")!;
     await act(async () => historyTab.click());
     const labels = [...actions.querySelectorAll<HTMLButtonElement>("button")]
       .map((button) => button.getAttribute("aria-label"));
-    expect(labels).toEqual(["拉取", "推送", "打开历史提交搜索面板"]);
+    expect(labels).toEqual(["拉取", "推送", "切换分支", "新建分支", "打开历史提交搜索面板"]);
     const toggle = actions.querySelector<HTMLButtonElement>(".git-filter-toggle")!;
     expect(toggle.textContent).toBe("");
-    expect(actions.querySelector(".toolbar-divider")).not.toBeNull();
+    expect(actions.querySelectorAll(".toolbar-divider").length).toBe(2);
   });
 
   it("closes the search panel with the close button and with Escape", async () => {
@@ -636,6 +662,7 @@ describe("GitSourcePanel", () => {
           workspacePaths={["/repo"]}
           refreshToken={0}
           historyPageSize={50}
+          branchSource="remote"
           active
           onOpenFile={vi.fn()}
           onNotice={vi.fn()}
@@ -649,8 +676,12 @@ describe("GitSourcePanel", () => {
     const repoTrigger = host.querySelector(".git-source-head .git-source-repo-trigger");
     expect(repoTrigger).not.toBeNull();
     expect(repoTrigger?.hasAttribute("disabled")).toBe(true);
-    const branchSelect = host.querySelector<HTMLSelectElement>(".git-source-branch-row .git-source-select")!;
-    expect(branchSelect.options).toHaveLength(1);
+    const branchLabels = host.querySelector(".git-source-branch-row .git-branch-labels")!;
+    expect(branchLabels).not.toBeNull();
+    const baseLine = branchLabels.querySelectorAll(".git-branch-line")[1]!;
+    const baseLabel = baseLine.querySelector(".git-branch-label.base")!;
+    expect(baseLabel.textContent).toBe("");
+    expect(baseLine.querySelector("svg")).not.toBeNull();
     expect(host.querySelector(".git-source-actions-row")).not.toBeNull();
     expect(host.querySelector(".git-source-tabs")).not.toBeNull();
     expect(host.querySelector(".git-source-body .placeholder")?.textContent).toContain("读取 Git 状态");
@@ -665,6 +696,237 @@ describe("GitSourcePanel", () => {
     expect(host.querySelector(".git-source-body")?.textContent).not.toContain("读取 Git 状态");
     expect(host.querySelector(".git-source-message")).not.toBeNull();
     expect(host.querySelector(".git-source-head .git-source-repo-trigger")).toBe(repoTrigger);
-    expect(host.querySelector(".git-source-branch-row .git-source-select")).toBe(branchSelect);
+    expect(host.querySelector(".git-source-branch-row .git-branch-labels")).toBe(branchLabels);
+    expect(branchLabels.querySelectorAll(".git-branch-line")[1]).toBe(baseLine);
+    expect(baseLabel.textContent).toContain("origin/main");
+    expect(baseLabel.querySelector(".git-branch-origin")?.textContent).toBe("远端");
+  });
+
+  it("creates a branch from a remote start point with the short name pre-filled", async () => {
+    const createBranch = vi.fn(async () => snapshot({ branch: "feature", upstream: "origin/feature" }));
+    const bridge = makeBridge({
+      createBranch,
+      snapshot: vi.fn(async () => snapshot({
+        branches: ["main", "feature"],
+        remoteBranches: ["origin/main", "origin/feature"],
+        defaultBranch: "origin/main",
+        upstream: "origin/feature",
+      })),
+    });
+    mount(bridge);
+    await flush();
+    await act(async () => {
+      buttonsByLabel("新建分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    expect(dialog).not.toBeNull();
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    expect(select.value).toBe("origin/feature");
+    const input = dialog.querySelector<HTMLInputElement>("input[type=text]")!;
+    expect(input.value).toBe("feature");
+    const confirm = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "确定",
+    )!;
+    await act(async () => {
+      confirm.click();
+    });
+    await flush();
+    expect(createBranch).toHaveBeenCalledWith("/repo", "feature", "origin/feature");
+  });
+
+  it("uses the same upstream branch as the sidebar for the create dialog start point", async () => {
+    const bridge = makeBridge({
+      snapshot: vi.fn(async () => snapshot({
+        branch: "feature",
+        branches: ["main", "feature"],
+        remoteBranches: ["origin/main", "origin/feature/NOS_ADV_00013-RCS_DEV"],
+        defaultBranch: "origin/main",
+        upstream: "origin/feature/NOS_ADV_00013-RCS_DEV",
+      })),
+    });
+    mount(bridge);
+    await flush();
+    const sidebarBase = host.querySelector(".git-source-branch-row .git-branch-label.base")!;
+    expect(sidebarBase.textContent).toContain("origin/feature/NOS_ADV_00013-RCS_DEV");
+
+    await act(async () => {
+      buttonsByLabel("新建分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    expect(select.value).toBe("origin/feature/NOS_ADV_00013-RCS_DEV");
+    expect(dialog.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("feature/NOS_ADV_00013-RCS_DEV");
+    act(() => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "取消")!.click());
+  });
+
+  it("uses the default branch source from settings in the create dialog", async () => {
+    const bridge = makeBridge({
+      snapshot: vi.fn(async () => snapshot({
+        branches: ["main", "feature"],
+        remoteBranches: ["origin/main", "origin/feature"],
+        defaultBranch: "origin/main",
+        upstream: "origin/feature",
+      })),
+    });
+    mount(bridge, true, 0, 50, vi.fn(), "local");
+    await flush();
+    await act(async () => {
+      buttonsByLabel("新建分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    expect(select.value).toBe("main");
+    expect(dialog.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
+    const cancel = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "取消",
+    )!;
+    act(() => cancel.click());
+  });
+
+  it("orders create-branch fields and toggles remote start points with a checkbox", async () => {
+    const bridge = makeBridge({
+      snapshot: vi.fn(async () => snapshot({
+        branches: ["main", "feature"],
+        remoteBranches: ["origin/main", "origin/feature"],
+        defaultBranch: "origin/main",
+        upstream: "origin/feature",
+      })),
+    });
+    mount(bridge);
+    await flush();
+    await act(async () => {
+      buttonsByLabel("新建分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    const fields = [...dialog.querySelectorAll(".git-branch-field")];
+    expect(fields.map((field) => field.querySelector("span")?.textContent)).toEqual(["新分支名", "起点分支"]);
+    expect(fields[0]!.querySelector("input[type=text]")).not.toBeNull();
+    expect(fields[1]!.querySelector("select")).not.toBeNull();
+    const checkbox = dialog.querySelector<HTMLInputElement>(".git-branch-check input[type=checkbox]")!;
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.checked).toBe(true);
+    expect(dialog.querySelector(".git-branch-check")?.textContent).toBe("远端分支");
+    const select = fields[1]!.querySelector<HTMLSelectElement>("select")!;
+    expect([...select.options].map((option) => option.value)).toEqual(["origin/main", "origin/feature"]);
+
+    await act(async () => {
+      checkbox.click();
+    });
+    expect(checkbox.checked).toBe(false);
+    expect([...select.options].map((option) => option.value)).toEqual(["main", "feature"]);
+    expect(dialog.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
+
+    await act(async () => {
+      checkbox.click();
+    });
+    expect(checkbox.checked).toBe(true);
+    expect(dialog.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("feature");
+    act(() => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "取消")!.click());
+  });
+
+  it("opens the switch dialog even with local changes and reports the git checkout error", async () => {
+    const gitError = "error: Your local changes to the following files would be overwritten by checkout:\n\tnote.md\nPlease commit your changes or stash them before you switch branches.\nAborting.";
+    const checkout = vi.fn(async () => {
+      throw new Error(gitError);
+    });
+    const bridge = makeBridge({
+      checkout,
+      snapshot: vi.fn(async () => snapshot({
+        branches: ["main", "feature"],
+        changes: [{
+          path: "note.md", kind: "modified", staged: false, unstaged: true,
+          untracked: false, conflicted: false, submodule: false,
+          indexStatus: ".M", worktreeStatus: "..",
+        }],
+      })),
+    });
+    mount(bridge);
+    await flush();
+    await act(async () => {
+      buttonsByLabel("切换分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    expect(dialog).not.toBeNull();
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      select.value = "feature";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const confirm = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "确定",
+    )!;
+    await act(async () => {
+      confirm.click();
+    });
+    await flush();
+    expect(checkout).toHaveBeenCalledWith("/repo", "feature");
+    expect(confirmStore.getState()?.tone).toBe("warning");
+    expect(confirmStore.getState()?.message).toContain("note.md");
+    act(() => confirmStore.answer("确定"));
+  });
+
+  it("shows a blocking wait dialog until git checkout finishes", async () => {
+    let finishCheckout!: (value: GitSnapshot) => void;
+    const checkout = vi.fn(async () => new Promise<GitSnapshot>((resolve) => { finishCheckout = resolve; }));
+    const bridge = makeBridge({
+      checkout,
+      snapshot: vi.fn(async () => snapshot({ branches: ["main", "feature"] })),
+    });
+    mount(bridge);
+    await flush();
+    await act(async () => {
+      buttonsByLabel("切换分支")[0]!.click();
+    });
+    const select = document.querySelector<HTMLFormElement>(".git-branch-dialog")!.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      select.value = "feature";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      [...document.querySelectorAll<HTMLButtonElement>(".git-branch-dialog button")]
+        .find((button) => button.textContent === "确定")!.click();
+    });
+    const wait = document.querySelector<HTMLElement>(".git-branch-wait-dialog")!;
+    expect(wait).not.toBeNull();
+    expect(wait.getAttribute("aria-busy")).toBe("true");
+    expect(wait.textContent).toContain("正在切换到 feature");
+    expect(wait.querySelectorAll("button").length).toBe(0);
+    expect(checkout).toHaveBeenCalledWith("/repo", "feature");
+
+    await act(async () => { finishCheckout(snapshot({ branch: "feature" })); });
+    await flush();
+    expect(document.querySelector(".git-branch-wait-dialog")).toBeNull();
+    expect(confirmStore.getState()).toBeNull();
+  });
+
+  it("shows a warning when checkout fails", async () => {
+    const checkout = vi.fn(async () => {
+      throw new Error("checkout failed");
+    });
+    const bridge = makeBridge({
+      checkout,
+      snapshot: vi.fn(async () => snapshot({ branches: ["main", "feature"] })),
+    });
+    mount(bridge);
+    await flush();
+    await act(async () => {
+      buttonsByLabel("切换分支")[0]!.click();
+    });
+    const dialog = document.querySelector<HTMLFormElement>(".git-branch-dialog")!;
+    const select = dialog.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      select.value = "feature";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const confirm = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "确定",
+    )!;
+    await act(async () => {
+      confirm.click();
+    });
+    await flush();
+    expect(document.querySelector(".git-branch-wait-dialog")).toBeNull();
+    expect(confirmStore.getState()?.message).toContain("checkout failed");
+    act(() => confirmStore.answer("确定"));
   });
 });

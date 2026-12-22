@@ -2212,6 +2212,7 @@ function Main() {
           gitWorkspacePaths={rootPaths}
           gitRefreshToken={gitRefreshToken}
           gitHistoryPageSize={settings.git.historyPageSize}
+          gitBranchSource={settings.git.branchSource}
           onGitOpenFile={openGitFile}
           onGitNotice={(kind, notice) => noticeStore.showNotice(kind, notice)}
           onOpenSearch={() => setWorkspaceSearchOpen(true)}

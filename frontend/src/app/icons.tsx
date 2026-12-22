@@ -269,6 +269,26 @@ const ICONS = {
       <path d="M18 10.5c0 3.2-3.5 3.6-7 4" />
     </>
   ),
+  "git-branch": (
+    <>
+      <circle cx="6" cy="5" r="2.5" />
+      <circle cx="6" cy="19" r="2.5" />
+      <circle cx="18" cy="7" r="2.5" />
+      <path d="M6 7.5v9" />
+      <path d="M18 9.5c0 4.5-3 5.5-7 5.5H6" />
+    </>
+  ),
+  cloud: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />,
+  "git-branch-plus": (
+    <>
+      <circle cx="6" cy="5" r="2.5" />
+      <circle cx="6" cy="19" r="2.5" />
+      <path d="M6 7.5v9" />
+      <path d="M6 14.5c0-3 2.5-4.5 6-4.5h2" />
+      <path d="M17 7v6" />
+      <path d="M14 10h6" />
+    </>
+  ),
   download: (
     <>
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

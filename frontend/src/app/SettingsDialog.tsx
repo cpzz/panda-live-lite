@@ -317,6 +317,18 @@ export function SettingsDialog({
                   {gitBrowseError ||
                     t("默认使用系统 PATH 中的 git；可填写带引号的绝对路径，或填写 wsl git。")}
                 </p>
+                <label className="settings-field">
+                  <span>{t("新建分支默认来源")}</span>
+                  <select
+                    value={settings.git.branchSource}
+                    onChange={(event) =>
+                      patchGit({ branchSource: event.target.value as Settings["git"]["branchSource"] })
+                    }
+                  >
+                    <option value="remote">{t("远端分支")}</option>
+                    <option value="local">{t("本地分支")}</option>
+                  </select>
+                </label>
                 <label className="settings-check">
                   <input
                     type="checkbox"

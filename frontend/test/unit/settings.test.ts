@@ -33,6 +33,7 @@ describe("Lite settings schema", () => {
     expect(Object.keys(DEFAULT_SETTINGS.math).sort()).toEqual(["macros", "singleDollar"]);
     expect(Object.keys(DEFAULT_SETTINGS.git).sort()).toEqual([
       "baseline",
+      "branchSource",
       "command",
       "flags",
       "historyPageSize",

@@ -97,6 +97,8 @@ export interface PandaBridge {
     repos(paths: string[]): Promise<GitRepo[]>;
     /** Switch HEAD to a local branch or commit reference. */
     checkout(root: string, ref: string): Promise<GitSnapshot>;
+    /** Create a new local branch from a local or remote start point and switch to it. */
+    createBranch(root: string, name: string, startPoint: string): Promise<GitSnapshot>;
     /** Abort the in-progress merge/rebase/cherry-pick. */
     abort(root: string): Promise<GitSnapshot>;
     /** Continue the in-progress merge/rebase/cherry-pick. */
@@ -195,6 +197,8 @@ export interface GitSnapshot {
   behind: number;
   remotes: GitRemote[];
   branches: string[];
+  remoteBranches: string[];
+  defaultBranch: string;
   operation: string;
   changes: GitChange[];
 }
@@ -540,6 +544,9 @@ function createBridge(): PandaBridge {
       },
       checkout(root, ref) {
         return goMain.GitCheckout(root, ref);
+      },
+      createBranch(root, name, startPoint) {
+        return goMain.GitCreateBranch(root, name, startPoint);
       },
       abort(root) {
         return goMain.GitAbort(root);

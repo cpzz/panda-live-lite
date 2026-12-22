@@ -658,6 +658,82 @@ html {
   border-bottom: 1px solid var(--border);
 }
 
+.git-branch-labels {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.git-branch-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.git-branch-line > svg {
+  flex: 0 0 auto;
+}
+
+.git-branch-label {
+  display: inline-flex;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.git-branch-label-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-branch-label.current {
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.git-branch-label.base {
+  overflow: hidden;
+  color: var(--muted);
+}
+
+.git-branch-label.base.remote {
+  border-color: var(--accent-border, var(--border));
+}
+
+.git-branch-origin {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--border);
+  color: var(--fg);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.git-branch-label.base.remote .git-branch-origin {
+  background: var(--accent-soft, var(--border));
+  color: var(--accent, var(--fg));
+}
+
 .git-source-operation {
   display: flex;
   align-items: center;
@@ -3001,6 +3077,137 @@ body.resizing * {
   min-height: 32px;
   font-size: var(--fs-sm);
   font-weight: 500;
+}
+
+/* Branch switch / create dialogs: compact form matching the new-document dialog. */
+.git-branch-dialog.dialog {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 92vw;
+  max-height: 88vh;
+  resize: none;
+}
+
+.git-branch-dialog :focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.git-branch-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+}
+
+.git-branch-dialog-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.git-branch-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+
+.git-branch-field {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 320px);
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.git-branch-field select,
+.git-branch-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+.git-branch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 88px;
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.git-branch-check input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent, var(--fg));
+  cursor: pointer;
+}
+
+.git-branch-hint {
+  margin: -4px 0 0 88px;
+  width: 320px;
+  max-width: calc(100% - 88px);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  min-height: 3em;
+  overflow-wrap: anywhere;
+}
+
+.git-branch-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.git-branch-dialog-actions .dialog-button {
+  min-width: 72px;
+  min-height: 32px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.git-branch-wait {
+  display: flex;
+  min-width: 240px;
+  align-items: center;
+  gap: 10px;
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+.git-branch-spinner {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent, var(--fg));
+  border-radius: 50%;
+  animation: git-branch-spin 0.8s linear infinite;
+}
+
+@keyframes git-branch-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* New document dialog: compact form for choosing name, type and destination. */

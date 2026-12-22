@@ -349,3 +349,57 @@ func TestGitLogFilteredAuthor(t *testing.T) {
 		t.Fatalf("message log = %+v, %v", message, err)
 	}
 }
+
+func TestGitRepoCreateBranchAndRemoteBranches(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	base := t.TempDir()
+	bare := filepath.Join(base, "origin.git")
+	gitTestCommand(t, base, "init", "-q", "-b", "main", "--bare", bare)
+	repo := filepath.Join(base, "work")
+	gitTestCommand(t, base, "clone", "-q", filepath.ToSlash(bare), repo)
+	gitTestCommand(t, repo, "config", "user.email", "test@example.com")
+	gitTestCommand(t, repo, "config", "user.name", "Test User")
+	if err := os.WriteFile(filepath.Join(repo, "note.md"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "note.md")
+	gitTestCommand(t, repo, "commit", "-q", "-m", "first")
+	gitTestCommand(t, repo, "push", "-q", "-u", "origin", "main")
+	gitTestCommand(t, repo, "checkout", "-qb", "feature")
+	gitTestCommand(t, repo, "push", "-q", "-u", "origin", "feature")
+	gitTestCommand(t, repo, "checkout", "-q", "main")
+
+	app := &App{}
+	snapshot, err := app.GitSnapshot(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.RemoteBranches) != 2 {
+		t.Fatalf("remote branches = %v, want origin/main and origin/feature", snapshot.RemoteBranches)
+	}
+	if snapshot.DefaultBranch != "origin/main" {
+		t.Errorf("default branch = %q, want origin/main", snapshot.DefaultBranch)
+	}
+	if snapshot.Upstream != "origin/main" {
+		t.Errorf("upstream = %q, want origin/main", snapshot.Upstream)
+	}
+
+	created, err := app.GitCreateBranch(repo, "from-remote", "origin/feature")
+	if err != nil || created.Branch != "from-remote" || created.Upstream != "origin/feature" {
+		t.Fatalf("create from remote = %+v, %v", created, err)
+	}
+	created, err = app.GitCreateBranch(repo, "from-local", "main")
+	if err != nil || created.Branch != "from-local" {
+		t.Fatalf("create from local = %+v, %v", created, err)
+	}
+	for _, invalid := range []string{"--upload-pack", "a..b", "bad name", "origin/feature", "a/", "a.lock"} {
+		if _, err := app.GitCreateBranch(repo, invalid, "main"); err == nil {
+			t.Errorf("invalid branch name %q accepted", invalid)
+		}
+	}
+	if _, err := app.GitCreateBranch(repo, "valid", "--upload-pack"); err == nil {
+		t.Error("option-like start point accepted")
+	}
+}
