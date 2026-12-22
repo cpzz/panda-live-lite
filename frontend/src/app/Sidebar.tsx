@@ -112,28 +112,28 @@ export function Sidebar({
           <span>{t("Git")}</span>
         </button>
       </div>
-      {tab === "files" && !hidden ? (
-        <FileTree
-          bridge={bridge}
-          rootPaths={rootPaths}
-          activePath={activePath}
-          onOpenFile={onOpenFile}
-          onOpenFileDialog={onOpenFileDialog}
-          onNewDocument={onNewDocument}
-          onAddRoot={onAddRoot}
-          onRename={onRename}
-          onRemoveRoot={onRemoveRoot}
-          onReorderRoots={onReorderRoots}
-          refreshToken={refreshToken}
-          renamedNode={renamedNode}
-          documents={documents}
-          onActivateDocument={onActivateDocument}
-          onRenameUntitled={onRenameUntitled}
-          onOpenSearch={onOpenSearch}
-        />
-      ) : tab === "outline" && !hidden ? (
+      <FileTree
+        bridge={bridge}
+        hidden={hidden || tab !== "files"}
+        rootPaths={rootPaths}
+        activePath={activePath}
+        onOpenFile={onOpenFile}
+        onOpenFileDialog={onOpenFileDialog}
+        onNewDocument={onNewDocument}
+        onAddRoot={onAddRoot}
+        onRename={onRename}
+        onRemoveRoot={onRemoveRoot}
+        onReorderRoots={onReorderRoots}
+        refreshToken={refreshToken}
+        renamedNode={renamedNode}
+        documents={documents}
+        onActivateDocument={onActivateDocument}
+        onRenameUntitled={onRenameUntitled}
+        onOpenSearch={onOpenSearch}
+      />
+      {tab === "outline" && !hidden && (
         <OutlinePanel items={outline} onSelect={onSelectHeading} />
-      ) : null}
+      )}
       <GitSourcePanel
         bridge={bridge}
         path={gitPath}

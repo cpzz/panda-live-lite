@@ -22,6 +22,8 @@ export interface TreeDocument {
 
 interface FileTreeProps {
   bridge: PandaBridge;
+  /** Keep the tree mounted while another sidebar tab is active. */
+  hidden?: boolean;
   rootPaths: string[];
   activePath: string;
   onOpenFile(path: string): void;
@@ -238,6 +240,7 @@ function PathMenuPopup({
 /** Multi-root file tree for editable text files with active-file highlight and reveal. */
 export function FileTree({
   bridge,
+  hidden = false,
   rootPaths,
   activePath,
   onOpenFile,
@@ -495,8 +498,10 @@ export function FileTree({
 
   // Follow the active tab: expand every parent directory, then scroll the
   // highlighted row into view. Manual expand/collapse never moves the viewport.
+  // Re-run when the tree becomes visible again so returning to this tab
+  // re-reveals the focused file without expanding unrelated folders.
   useEffect(() => {
-    if (!activePath) return;
+    if (hidden || !activePath) return;
     let cancelled = false;
     const owner = rootPathsRef.current.find((root) =>
       normalizePath(activePath).startsWith(`${normalizePath(root)}/`),
@@ -538,7 +543,7 @@ export function FileTree({
     return () => {
       cancelled = true;
     };
-  }, [activePath, loadDirectory, scrollToRow]);
+  }, [activePath, hidden, loadDirectory, scrollToRow]);
 
   const locateRoot = (rootPath: string): void => {
     setExpanded((previous) => new Set(previous).add(rootPath));
@@ -725,7 +730,7 @@ export function FileTree({
   };
 
   return (
-    <div className="file-tree">
+    <div className="file-tree" hidden={hidden}>
       <div className="workspace-toolbar" role="toolbar" aria-label={t("工作区工具栏")}>
         <select
           className="folder-select"

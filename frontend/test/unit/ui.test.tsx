@@ -1,8 +1,9 @@
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileTree } from "../../src/app/FileTree";
 import { SettingsDialog } from "../../src/app/SettingsDialog";
+import { Sidebar, type SidebarTab } from "../../src/app/Sidebar";
 import { formatFileSize, formatModifiedAt, StatusBar } from "../../src/app/StatusBar";
 import { TabBar, orderDocuments, reorderDocuments } from "../../src/app/TabBar";
 import type { OpenDocument } from "../../src/app/TabBar";
@@ -87,6 +88,7 @@ const nativeClientWidth = Object.getOwnPropertyDescriptor(Element.prototype, "cl
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollTo = vi.fn();
 });
 
 afterEach(() => {
@@ -854,5 +856,147 @@ describe("Lite viewer UI", () => {
     const dots = [...element.querySelectorAll(".tab-dirty-dot")];
     expect(dots).toHaveLength(1);
     expect(dots[0]?.getAttribute("aria-label")).toBe("未保存");
+  });
+});
+
+describe("Sidebar tab switching", () => {
+  const noop = () => {};
+
+  const listDirectorySpy = vi.fn(async (path: string) => {
+    if (path === "C:\\docs") {
+      return [
+        { name: "a.md", path: "C:\\docs\\a.md", isDir: false, isEditable: true },
+        { name: "sub", path: "C:\\docs\\sub", isDir: true, isEditable: false },
+      ];
+    }
+    if (path === "C:\\docs\\sub") {
+      return [{ name: "b.md", path: "C:\\docs\\sub\\b.md", isDir: false, isEditable: true }];
+    }
+    return [];
+  });
+
+  function SidebarHarness({ activePath = "C:\\docs\\a.md" }: { activePath?: string } = {}) {
+    const [tab, setTab] = useState<SidebarTab>("files");
+    const bridge = {
+      fs: {
+        listDirectory: listDirectorySpy,
+      },
+    } as unknown as PandaBridge;
+    return (
+      <Sidebar
+        bridge={bridge}
+        tab={tab}
+        onTabChange={setTab}
+        rootPaths={["C:\\docs", "D:\\notes"]}
+        activePath={activePath}
+        outline={[]}
+        onOpenFile={noop}
+        onOpenFileDialog={noop}
+        onNewDocument={noop}
+        onAddRoot={noop}
+        onRename={noop}
+        onRemoveRoot={noop}
+        onReorderRoots={noop}
+        onSelectHeading={noop}
+        refreshToken={0}
+        renamedNode={null}
+        documents={[]}
+        onActivateDocument={noop}
+        onRenameUntitled={noop}
+        gitPath=""
+        gitWorkspacePaths={[]}
+        gitRefreshToken={0}
+        gitHistoryPageSize={50}
+        onGitOpenFile={noop}
+        onGitNotice={noop}
+        onOpenSearch={noop}
+      />
+    );
+  }
+
+  const rootRow = (element: HTMLElement, root: string): HTMLElement | undefined =>
+    [...element.querySelectorAll<HTMLElement>(".tree-row.root-row")].find(
+      (row) => row.dataset["root"] === root,
+    );
+
+  const rootExpanded = (element: HTMLElement, root: string): string | null =>
+    rootRow(element, root)
+      ?.querySelector<HTMLElement>(".tree-toggle")
+      ?.getAttribute("aria-expanded") ?? null;
+
+  const rowByPath = (element: HTMLElement, path: string): HTMLElement | undefined =>
+    [...element.querySelectorAll<HTMLElement>(".tree-row[data-path]")].find(
+      (row) => row.dataset["path"] === path,
+    );
+
+  const rowExpanded = (element: HTMLElement, path: string): string | null =>
+    rowByPath(element, path)
+      ?.querySelector<HTMLElement>(".tree-toggle")
+      ?.getAttribute("aria-expanded") ?? null;
+
+  const flushTree = async (): Promise<void> => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  const clickTab = (element: HTMLElement, label: string): void => {
+    const tab = [...element.querySelectorAll<HTMLButtonElement>(".sidebar-tab")].find(
+      (item) => item.getAttribute("aria-label") === label,
+    );
+    if (!tab) throw new Error(`tab ${label} not found`);
+    act(() => tab.click());
+  };
+
+  const collapseAllRoots = (element: HTMLElement): void => {
+    for (const root of ["C:\\docs", "D:\\notes"]) {
+      if (rootExpanded(element, root) === "true") {
+        const toggle = rootRow(element, root)?.querySelector<HTMLButtonElement>(".tree-toggle");
+        act(() => toggle!.click());
+      }
+    }
+  };
+
+  it("keeps the file tree mounted and hidden while switching tabs", async () => {
+    const element = mount(<SidebarHarness />);
+    await flushTree();
+
+    const tree = element.querySelector(".file-tree");
+    expect(tree).not.toBeNull();
+    expect(tree?.hasAttribute("hidden")).toBe(false);
+
+    clickTab(element, "大纲");
+    expect(element.querySelector(".file-tree")).toBe(tree);
+    expect(tree?.hasAttribute("hidden")).toBe(true);
+    expect(element.querySelector(".outline-panel")).not.toBeNull();
+
+    clickTab(element, "工作区");
+    await flushTree();
+    expect(element.querySelector(".file-tree")).toBe(tree);
+    expect(tree?.hasAttribute("hidden")).toBe(false);
+    expect(element.querySelector(".outline-panel")).toBeNull();
+  });
+
+  it("reveals only the focused file's parent chain when returning from another tab", async () => {
+    const element = mount(<SidebarHarness activePath={"C:\\docs\\sub\\b.md"} />);
+    await flushTree();
+
+    expect(rowExpanded(element, "C:\\docs\\sub")).toBe("true");
+    const subToggle = rowByPath(element, "C:\\docs\\sub")?.querySelector<HTMLButtonElement>(
+      ".tree-toggle",
+    );
+    act(() => subToggle!.click());
+    collapseAllRoots(element);
+    expect(rootExpanded(element, "C:\\docs")).toBe("false");
+    expect(rootExpanded(element, "D:\\notes")).toBe("false");
+
+    clickTab(element, "大纲");
+    clickTab(element, "工作区");
+    await flushTree();
+
+    expect(rootExpanded(element, "C:\\docs")).toBe("true");
+    expect(rowExpanded(element, "C:\\docs\\sub")).toBe("true");
+    expect(rootExpanded(element, "D:\\notes")).toBe("false");
+    expect(rowByPath(element, "C:\\docs\\sub\\b.md")?.classList.contains("active")).toBe(true);
   });
 });

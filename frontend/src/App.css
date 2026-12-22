@@ -928,6 +928,10 @@ html {
   min-height: 0;
 }
 
+.file-tree[hidden] {
+  display: none;
+}
+
 .tree-row {
   display: flex;
   align-items: center;
