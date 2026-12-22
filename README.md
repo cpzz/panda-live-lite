@@ -31,7 +31,9 @@ Panda Live Lite 是一款本地文本阅读与编辑工具，支持 Markdown 完
 
 预览渲染按类型分派：Markdown 走完整排版管线；`.html` / `.htm` / `.xhtml` 通过本地回环服务在沙箱 iframe 中渲染完整页面并铺满预览区，保留编辑/分栏模式按钮组；自带 `data-theme` 明暗样式的 HTML 会跟随应用主题切换（无主题样式的页面保持原样）；`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp` / `.bmp` / `.ico` 以位图显示，作为只读文档且不显示模式按钮组；`.svg` 直接渲染图形；`.mmd` / `.mermaid` / `.puml` / `.uml` / `.plantuml` 走沙箱渲染为图表；`.tex` / `.latex` 公式交给 KaTeX，其余文档结构（标题、章节、列表、代码块、注释）由内置轻量解析器渲染：支持 `\documentclass` / `\usepackage` 导言跳过、`\title` / `\author` / `\date` 与 `\maketitle`、`\section` 系列标题、`$...$` 行内公式、`\[...\]` / `equation` / `align` 显示公式、`itemize` / `enumerate` 列表、`lstlisting` / `verbatim` 代码块（复用 Shiki 高亮）；另支持简单 `\newcommand` 宏展开、`tabular` 表格、`\href` / `\url`、`\footnote`、单文件 `\label` / `\ref` / `\eqref`，以及基于当前文档目录的 `\input` / `\include` 与 `\includegraphics`；正文段落按 LaTeX 习惯默认两端对齐，并支持 `\centering` / `\raggedright` / `\raggedleft` 与 `center` / `flushleft` / `flushright` 环境，文档预览不使用独立预览的灰色卡片背景；这是可读预览而非完整 TeX 引擎，宏包、TikZ、BibTeX、复杂交叉引用与多文件工程仍不在支持范围，纯公式文件仍整篇按 KaTeX 渲染；`.mathml` / `.mml` 以原生 MathML 渲染；CSV/TSV 显示表格。`.pdf` 作为只读文档用 PDF.js 渲染，支持连续/单页、页码与缩放，PDF 书签写入侧栏大纲并可跳转对应页。Markdown、HTML 与位图采用页面整体 CSS 缩放（整页重排），独立预览采用等比缩放；所有可渲染文件默认按自然尺寸与页宽中较小者显示。状态栏提供「默认显示」「页宽显示」与缩放控件，支持 Ctrl + 鼠标滚轮缩放，超出页宽时预览区出现水平滚动条。其余文本格式（含 JSON/YAML）只有编辑模式，不显示模式按钮组。`.puml` / `.uml` / `.plantuml` 因 Shiki 无对应语法，源码以纯文本编辑。Windows 文件关联仍只覆盖 `.md` / `.markdown`。
 
-不包含：Git、HTML/PDF 导出、Office 预览、扩展系统。
+标签栏最右侧提供导出菜单，除 PDF 文档外的所有文档均可导出独立 HTML 与 PDF（包含未保存修改，内联图片、图表与 KaTeX 字体，支持渲染预览的代码块输出渲染结果，导出文件可离线打开）；支持大纲的文档还会输出可折叠大纲边栏，PDF 附带原生书签。PDF 导出调用系统 Edge 无头打印，需本机安装 Edge。
+
+不包含：Git、Office 预览、扩展系统。
 
 ## 环境要求
 

@@ -42,12 +42,19 @@ type windowRect struct {
 
 func init() {
 	openFileDialog = showCenteredFileDialog
+	saveFileDialog = showCenteredSaveDialog
 	openDirectoryDialog = showCenteredDirectoryDialog
 }
 
 func showCenteredFileDialog(ctx context.Context, options wailsruntime.OpenDialogOptions) (string, error) {
 	return showWithDialogPosition(ctx, func() (string, error) {
 		return wailsruntime.OpenFileDialog(ctx, options)
+	})
+}
+
+func showCenteredSaveDialog(ctx context.Context, options wailsruntime.SaveDialogOptions) (string, error) {
+	return showWithDialogPosition(ctx, func() (string, error) {
+		return wailsruntime.SaveFileDialog(ctx, options)
 	})
 }
 

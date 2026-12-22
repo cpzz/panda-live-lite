@@ -52,6 +52,14 @@ export interface PandaBridge {
     /** Search file names and contents across selected workspace roots. */
     searchWorkspace(request: WorkspaceSearchRequest, workspacePaths: string[]): Promise<WorkspaceSearchResult>;
   };
+  export: {
+    /** Native Save As dialog for an exported file; empty when cancelled. */
+    saveAs(defaultDir: string, defaultName: string, extension: string, filterName: string): Promise<string>;
+    /** Write generated standalone HTML to the user-chosen path. */
+    writeHtml(path: string, html: string): Promise<void>;
+    /** Render standalone HTML to PDF with optional bookmark JSON via system Edge headless. */
+    pdf(html: string, path: string, bookmarks: string): Promise<void>;
+  };
   html: {
     /** Start a loopback preview session serving an HTML document. */
     openSession(path: string, content: string): Promise<HtmlPreviewSession>;
@@ -459,6 +467,17 @@ function createBridge(): PandaBridge {
       },
       searchWorkspace(request, workspacePaths) {
         return goMain.SearchWorkspace(request, workspacePaths);
+      },
+    },
+    export: {
+      saveAs(defaultDir, defaultName, extension, filterName) {
+        return goMain.SaveExportFileDialog(defaultDir, defaultName, extension, filterName);
+      },
+      async writeHtml(path, html) {
+        await goMain.WriteExportFile(path, html);
+      },
+      async pdf(html, path, bookmarks) {
+        await goMain.ExportPdf(html, path, bookmarks);
       },
     },
     html: {

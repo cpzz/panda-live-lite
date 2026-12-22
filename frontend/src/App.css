@@ -4451,3 +4451,44 @@ body.resizing * {
 .pdf-text-layer .markedContent {
   display: contents;
 }
+
+.export-menu-host {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.tab-export-button {
+  display: inline-flex;
+  min-width: 28px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.tab-export-button:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.export-menu {
+  min-width: 0;
+  width: max-content;
+  max-width: 320px;
+}
+
+.export-menu .tab-menu-action {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.export-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

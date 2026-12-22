@@ -18,6 +18,7 @@ import {
   WindowToggleMaximise,
 } from "../wailsjs/runtime/runtime";
 import { ConfirmDialog } from "./app/ConfirmDialog";
+import { ExportMenu } from "./app/ExportMenu";
 import { Icon, PandaMark } from "./app/icons";
 import { NewDocumentDialog, type NewDocumentRequest } from "./app/NewDocumentDialog";
 import { PromptDialog } from "./app/PromptDialog";
@@ -61,10 +62,12 @@ import {
 } from "./app/view-position";
 import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/outline";
 import { getLocale, localeTag, t } from "./i18n";
+import { exportCapabilitiesForPath, exportDocument, type ExportFormat } from "./services/export-service";
 import { mathOptionsSignature } from "./services/math-settings";
 import { noticeStore, type NoticeKind } from "./services/notice-store";
 import type { SearchMode } from "./services/search";
 import { promptStore } from "./services/prompt";
+import { resolveTheme } from "./services/theme";
 import { loadSession, restoreSession, saveSession } from "./services/session-store";
 import { settingsStore } from "./services/settings-store";
 import {
@@ -292,6 +295,7 @@ function Main() {
   const previewAvailable = !activePath || activePreviewTarget !== null;
   const wysiwygAvailable = activePreviewTarget?.kind === "markdown";
   const activeLanguage = useMemo(() => editorLanguageForPath(activePath), [activePath]);
+  const exportCapabilities = useMemo(() => exportCapabilitiesForPath(activePath), [activePath]);
   const storedMode = viewModeForPath(modeByPath, activePath);
   const mode = !previewAvailable
     ? "source"
@@ -320,6 +324,9 @@ function Main() {
   const pageZoom = usePageZoom(pageZoomKey, Boolean(pageKind) && mode !== "source" && mode !== "wysiwyg");
   const activeGitState = activePath ? gitStates.get(documentPathKey(activePath)) : undefined;
   const gitEnabled = Boolean(activeGitState?.enabled && activePath && !isUntitledPath(activePath));
+  const modeBarVisible = Boolean(
+    activePath && !gitEnabled && previewAvailable && activePreviewTarget?.kind !== "image",
+  );
   const gitFlags = activeGitState?.flags ?? settings.git.flags;
   const gitView = useGitDiff({
     bridge,
@@ -412,6 +419,20 @@ function Main() {
     },
     [previewAvailable, wysiwygAvailable, activePath, mode, captureViewLine],
   );
+
+  const handleExport = async (format: ExportFormat): Promise<void> => {
+    if (!activePath) return;
+    try {
+      const saved = await exportDocument(
+        { path: activePath, content: activeContent, outline },
+        format,
+        resolveTheme(),
+      );
+      if (saved) noticeStore.showNotice("info", t("已导出 {0}：{1}", format.toUpperCase(), saved));
+    } catch (reason) {
+      noticeStore.showNotice("error", reason instanceof Error ? reason.message : String(reason));
+    }
+  };
 
   const jumpToOutline = (item: OutlineItem): void => {
     if (!activePath) return;
@@ -2216,17 +2237,28 @@ function Main() {
                 onToggleLock={toggleLock}
                 onReorder={reorderTabs}
                 trailing={
-                  activePath && !gitEnabled && previewAvailable && activePreviewTarget?.kind !== "image" ? (
-                    <>
-                      <span className="tabstrip-divider" aria-hidden="true" />
-                      <ModeBar
-                        mode={mode}
-                        onModeChange={changeMode}
-                        previewAvailable={previewAvailable}
-                        wysiwygAvailable={wysiwygAvailable}
-                      />
-                    </>
-                  ) : null
+                  <>
+                    {modeBarVisible && (
+                      <>
+                        <span className="tabstrip-divider" aria-hidden="true" />
+                        <ModeBar
+                          mode={mode}
+                          onModeChange={changeMode}
+                          previewAvailable={previewAvailable}
+                          wysiwygAvailable={wysiwygAvailable}
+                        />
+                      </>
+                    )}
+                    {(exportCapabilities.html || exportCapabilities.pdf) && (
+                      <>
+                        {modeBarVisible && <span className="tabstrip-divider" aria-hidden="true" />}
+                        <ExportMenu
+                          capabilities={exportCapabilities}
+                          onExport={(format) => void handleExport(format)}
+                        />
+                      </>
+                    )}
+                  </>
                 }
               />
             </div>
