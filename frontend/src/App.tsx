@@ -64,7 +64,7 @@ import { buildOutline, outlineFormatForPath, type OutlineItem } from "./formats/
 import { getLocale, localeTag, t } from "./i18n";
 import { exportCapabilitiesForPath, exportDocument, type ExportFormat } from "./services/export-service";
 import { mathOptionsSignature } from "./services/math-settings";
-import { noticeStore, type NoticeKind } from "./services/notice-store";
+import { noticeStore, selectNoticeMessage, type NoticeKind } from "./services/notice-store";
 import type { SearchMode } from "./services/search";
 import { promptStore } from "./services/prompt";
 import { resolveTheme } from "./services/theme";
@@ -926,6 +926,7 @@ function Main() {
   useEffect(() => {
     let disposed = false;
     const bootstrap = async (): Promise<void> => {
+      noticeStore.load();
       await settingsStore.load(bridge);
       const saved = await loadSession(bridge);
       const restoredSession = await restoreSession(bridge, saved);
@@ -2486,9 +2487,9 @@ function Main() {
             aria-hidden="true"
             onClick={() => setNoticesOpen(false)}
           />
-          <div className="notice-popover" role="dialog" aria-label={t("通知历史")}>
+          <div className="notice-popover" role="dialog" aria-label={t("历史消息")}>
             <div className="notice-popover-head">
-              <span className="notice-popover-title">{t("通知历史")}</span>
+              <span className="notice-popover-title">{t("历史消息")}</span>
               <button
                 type="button"
                 className="dialog-button"
@@ -2525,7 +2526,14 @@ function Main() {
                       <span className={`notice-kind notice-kind-${entry.kind}`}>
                         {t(NOTICE_KIND_LABELS[entry.kind])}
                       </span>
-                      <span className="notice-message" title={entry.message}>
+                      <span
+                        className="notice-message"
+                        title={entry.message}
+                        onDoubleClick={(event) => {
+                          event.preventDefault();
+                          selectNoticeMessage(event.currentTarget);
+                        }}
+                      >
                         {entry.message}
                       </span>
                       <span className="notice-time">{formatNoticeClock(entry.at)}</span>

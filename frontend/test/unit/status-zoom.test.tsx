@@ -281,7 +281,7 @@ describe("status bar notification entry", () => {
         noticeControls={{ count: 3, open: false, onToggle }}
       />,
     );
-    const entry = button("通知历史");
+    const entry = button("历史消息");
     expect(entry.querySelector(".notice-badge")?.textContent).toBe("3");
     expect(entry.getAttribute("aria-expanded")).toBe("false");
     act(() => entry.click());
@@ -292,12 +292,12 @@ describe("status bar notification entry", () => {
     mount(
       <StatusBar {...props()} noticeControls={{ count: 100, open: true, onToggle: () => {} }} />,
     );
-    expect(button("通知历史").querySelector(".notice-badge")?.textContent).toBe("99+");
-    expect(button("通知历史").getAttribute("aria-expanded")).toBe("true");
+    expect(button("历史消息").querySelector(".notice-badge")?.textContent).toBe("99+");
+    expect(button("历史消息").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("renders no badge when the count is zero", () => {
     mount(<StatusBar {...props()} noticeControls={{ count: 0, open: false, onToggle: () => {} }} />);
-    expect(button("通知历史").querySelector(".notice-badge")).toBeNull();
+    expect(button("历史消息").querySelector(".notice-badge")).toBeNull();
   });
 });

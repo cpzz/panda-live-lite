@@ -22,12 +22,37 @@ export interface NoticeState {
 const MAX_TOASTS = 3;
 const MAX_NOTICES = 200;
 const TOAST_TTL_MS = 3000;
+const HISTORY_STORAGE_KEY = "panda.notice-history";
+
+function parseNoticeHistory(raw: string | null): NoticeEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is NoticeEntry => {
+        if (typeof item !== "object" || item === null) return false;
+        const entry = item as Partial<NoticeEntry>;
+        return (
+          typeof entry.id === "number" &&
+          typeof entry.message === "string" &&
+          (entry.kind === "info" || entry.kind === "error") &&
+          typeof entry.at === "number" &&
+          (entry.level === "low" || entry.level === "medium" || entry.level === "high")
+        );
+      })
+      .slice(0, MAX_NOTICES);
+  } catch {
+    return [];
+  }
+}
 
 export class NoticeStore {
   private state: NoticeState = { toasts: [], notices: [] };
   private readonly listeners = new Set<(state: NoticeState) => void>();
   private seq = 0;
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+  private storage?: Storage;
 
   readonly getState = (): NoticeState => this.state;
 
@@ -37,6 +62,22 @@ export class NoticeStore {
       this.listeners.delete(listener);
     };
   };
+
+  /** Restore persisted history and enable write-through on subsequent changes. */
+  load(storage?: Storage): void {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    if (!target) return;
+    this.storage = target;
+    let entries: NoticeEntry[] = [];
+    try {
+      entries = parseNoticeHistory(target.getItem(HISTORY_STORAGE_KEY));
+    } catch {
+      // Storage may be unavailable; keep the in-memory history.
+    }
+    this.state = { toasts: this.state.toasts, notices: entries };
+    for (const entry of entries) this.seq = Math.max(this.seq, entry.id);
+    this.emit();
+  }
 
   /** Emit a transient toast and write it to history. */
   showNotice(kind: NoticeKind, message: string): void {
@@ -95,8 +136,32 @@ export class NoticeStore {
 
   private commit(patch: Partial<NoticeState>): void {
     this.state = { ...this.state, ...patch };
+    if (patch.notices) this.persist();
+    this.emit();
+  }
+
+  private persist(): void {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(this.state.notices));
+    } catch {
+      // Persistence is best-effort; in-memory state stays authoritative.
+    }
+  }
+
+  private emit(): void {
     for (const listener of this.listeners) listener(this.state);
   }
+}
+
+/** Select the complete text of a notice cell, including text hidden by ellipsis. */
+export function selectNoticeMessage(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 export const noticeStore = new NoticeStore();

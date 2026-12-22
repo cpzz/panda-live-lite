@@ -216,8 +216,8 @@ export function StatusBar({
                   : "statusbar-button notice-button"
               }
               aria-expanded={noticeControls.open}
-              aria-label={t("通知历史")}
-              title={t("通知历史")}
+              aria-label={t("历史消息")}
+              title={t("历史消息")}
               onClick={noticeControls.onToggle}
             >
               <Icon name="bell" size={12} />
