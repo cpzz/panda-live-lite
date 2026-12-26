@@ -67,19 +67,28 @@ function injectHeightReporter(source: string): string {
   return index >= 0 ? source.slice(0, index) + HEIGHT_SCRIPT + source.slice(index) : source + HEIGHT_SCRIPT;
 }
 
+/** Fence languages are matched case-insensitively: ```html, ```HTML and ```Html all preview. */
 function isHtmlCodeBlock(pre: HTMLPreElement): boolean {
   const code = pre.firstElementChild;
-  return code?.tagName === "CODE" && code.classList.contains("language-html");
+  if (code?.tagName !== "CODE") return false;
+  for (const name of code.classList) {
+    if (name.toLowerCase() === "language-html") return true;
+  }
+  return false;
 }
 
 /**
  * Virtual entry path for one embedded block. Reusing the markdown file's
  * directory keeps relative CSS/JS references inside the snippet working.
+ * Untitled documents carry the virtual "untitled:/" scheme; it is stripped so
+ * the backend resolves the session root against a real directory instead of
+ * failing on the scheme prefix.
  */
 function virtualHtmlPath(filePath: string | null, index: number): string {
   if (!filePath) return `panda-html-block-${index}.html`;
-  const name = filePath.replace(/\.[^./\\]+$/, ".html");
-  return name === filePath ? `panda-html-block-${index}.html` : name;
+  const base = filePath.startsWith("untitled:/") ? filePath.slice("untitled:/".length) : filePath;
+  const name = base.replace(/\.[^./\\]+$/, ".html");
+  return name === base ? `panda-html-block-${index}.html` : name;
 }
 
 /**

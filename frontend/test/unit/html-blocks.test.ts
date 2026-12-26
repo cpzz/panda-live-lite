@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderMarkdownToHtml } from "../../src/formats/markdown/preview";
+import { highlightCodeBlocks } from "../../src/render/code-highlight";
 import {
   HTML_FILE_DRAG_EVENT,
   MSG_HTML_FILE_DRAG,
@@ -191,6 +193,78 @@ describe("Markdown embedded html blocks", () => {
 
     expect(mocks.closeSession).toHaveBeenCalledWith("late-session");
     expect(host.querySelector(".html-block-frame")).toBeNull();
+  });
+
+  it("matches fence languages case-insensitively (HTML, Html)", async () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<pre><code class="language-HTML">upper</code></pre>` +
+      `<pre><code class="language-Html">mixed</code></pre>` +
+      `<pre><code class="language-js">script</code></pre>`;
+
+    const dispose = mountHtmlBlocks(host, "note.md", () => "light", () => false);
+
+    expect(host.querySelectorAll(".html-block")).toHaveLength(2);
+    expect(host.querySelector("code.language-js")).not.toBeNull();
+
+    await flush();
+
+    expect(mocks.openSession).toHaveBeenCalledTimes(2);
+    expect(host.querySelectorAll(".html-block-frame")).toHaveLength(2);
+    dispose();
+  });
+
+  it("strips the untitled scheme so the backend gets a plain file name", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = htmlBlock("&lt;p&gt;hi&lt;/p&gt;");
+
+    const dispose = mountHtmlBlocks(host, "untitled:/untitled.md", () => "light", () => false);
+    await flush();
+
+    expect(mocks.openSession).toHaveBeenCalledWith(
+      "untitled.html",
+      expect.stringContaining("<p>hi</p>"),
+    );
+    dispose();
+  });
+
+  it("runs the full RenderedMarkdown pipeline with an uppercase fence", async () => {
+    // Mirrors the real RenderedMarkdown ordering: Effect A mounts html blocks
+    // synchronously, then Effect B runs diagrams + highlighting + copy buttons.
+    const markdown = [
+      "# Demo",
+      "",
+      "```HTML",
+      "<style>p { color: red; }</style>",
+      "<p>hello</p>",
+      "```",
+      "",
+      "```js",
+      "let x = 1;",
+      "```",
+    ].join("\n");
+    const html = await renderMarkdownToHtml(markdown);
+    const host = document.createElement("article");
+    host.className = "markdown-body";
+    host.innerHTML = html;
+    document.body.append(host);
+
+    const dispose = mountHtmlBlocks(host, "C:\\docs\\note.md", () => "light", () => false);
+    await highlightCodeBlocks(host, "light");
+    await flush();
+
+    // The uppercase fence is picked up by mountHtmlBlocks before highlighting.
+    expect(host.querySelectorAll(".html-block")).toHaveLength(1);
+    expect(host.querySelectorAll(".html-block-frame")).toHaveLength(1);
+    expect(mocks.openSession).toHaveBeenCalledWith(
+      "C:\\docs\\note.html",
+      expect.stringContaining("<p>hello</p>"),
+    );
+    // The js fence stays a code block and survives highlighting untouched.
+    expect(host.textContent).toContain("let x = 1;");
+
+    dispose();
+    host.remove();
   });
 
   it("renders every html fence with its own session and iframe", async () => {

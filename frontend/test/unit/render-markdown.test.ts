@@ -46,4 +46,27 @@ describe("Markdown preview pipeline", () => {
     expect(html).not.toContain("<script");
     expect(html).not.toContain("onclick");
   });
+
+  it("keeps raw block elements but drops style and script tags", async () => {
+    // Inline raw HTML (div/table/etc.) survives sanitization; raw <style> and
+    // <script> blocks are stripped, so full documents belong in ```html fences.
+    const html = await renderMarkdownToHtml(
+      [
+        "<div class='card'>",
+        "  <h3>Raw HTML card</h3>",
+        "  <p>Inline <b>bold</b> and <a href='#x'>anchor</a>.</p>",
+        "</div>",
+        "",
+        "<style>.card{border:1px solid #ccc}</style>",
+        "",
+        "<table><tr><td>cell</td></tr></table>",
+      ].join("\n"),
+    );
+
+    expect(html).toContain('class="card"');
+    expect(html).toContain("<h3>Raw HTML card</h3>");
+    expect(html).toContain("<td>cell</td>");
+    expect(html).not.toContain("<style");
+    expect(html).not.toContain("<script");
+  });
 });
