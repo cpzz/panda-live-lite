@@ -1307,6 +1307,11 @@ body.resizing * {
   user-select: none !important;
 }
 
+/* Embedded preview frames swallow pointer events in WebView2 during a drag. */
+body.resizing iframe {
+  pointer-events: none;
+}
+
 .source-pane[hidden],
 .preview-pane[hidden],
 .wysiwyg-wrap[hidden],

@@ -109,6 +109,7 @@ import {
   sidebarMaxWidth,
   SIDEBAR_WIDTH_KEY,
 } from "./utils/sidebar-width";
+import { startResizeDrag } from "./utils/resize-drag";
 import { activePathAfterClose } from "./utils/tabs";
 import { jumpPdfPage, VIEWER_OPEN_EVENT, type ViewerOpenDetail } from "./shared/viewer-events";
 import "./styles/theme.css";
@@ -521,7 +522,12 @@ function Main() {
       setSidebarWidth(clamped);
       return;
     }
-    app.style.setProperty("--sidebar-width", `${clamped}px`);
+    // Set the variable on the sidebar itself so a drag does not invalidate
+    // styles for the entire app subtree on every pointermove.
+    (app.querySelector<HTMLElement>(".sidebar") ?? app).style.setProperty(
+      "--sidebar-width",
+      `${clamped}px`,
+    );
   }, [sidebarWidth]);
 
   const startWatchingDocument = useCallback((path: string): void => {
@@ -2001,18 +2007,14 @@ function Main() {
     if (!container) return;
     const rect = container.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const onMove = (move: PointerEvent): void => {
-      const ratio = ((move.clientX - rect.left) / rect.width) * 100;
-      setSplitRatio(Math.min(75, Math.max(25, ratio)));
-    };
-    const onUp = (): void => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      setResizing(false);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
     setResizing(true);
+    startResizeDrag(event.currentTarget, event.pointerId, {
+      onMove: (move) => {
+        const ratio = ((move.clientX - rect.left) / rect.width) * 100;
+        setSplitRatio(Math.min(75, Math.max(25, ratio)));
+      },
+      onEnd: () => setResizing(false),
+    });
   };
 
   const beginSidebarResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -2021,27 +2023,24 @@ function Main() {
     const startX = event.clientX;
     const startWidth = sidebarWidthRef.current;
     const app = appRef.current;
+    const sidebar = app?.querySelector<HTMLElement>(".sidebar") ?? app;
     const container = app?.querySelector<HTMLElement>(".app-main");
     const limit = sidebarMaxWidth(container?.clientWidth ?? 0);
-    const onMove = (move: PointerEvent): void => {
-      const next = clampSidebarWidth(startWidth + move.clientX - startX, limit);
-      sidebarWidthRef.current = next;
-      app?.style.setProperty("--sidebar-width", `${next}px`);
-    };
-    const onUp = (): void => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      document.body.classList.remove("resizing");
-      setSidebarWidth(sidebarWidthRef.current);
-      try {
-        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidthRef.current));
-      } catch {
-        // Persistence is best-effort; in-memory width stays authoritative.
-      }
-    };
-    document.body.classList.add("resizing");
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    startResizeDrag(event.currentTarget, event.pointerId, {
+      onMove: (move) => {
+        const next = clampSidebarWidth(startWidth + move.clientX - startX, limit);
+        sidebarWidthRef.current = next;
+        sidebar?.style.setProperty("--sidebar-width", `${next}px`);
+      },
+      onEnd: () => {
+        setSidebarWidth(sidebarWidthRef.current);
+        try {
+          localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidthRef.current));
+        } catch {
+          // Persistence is best-effort; in-memory width stays authoritative.
+        }
+      },
+    });
   };
 
   if (!settings) return <div className="app-loading">{t("加载中")}…</div>;
